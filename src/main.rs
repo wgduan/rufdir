@@ -1733,14 +1733,15 @@ impl Theme {
                 visuals.extreme_bg_color = egui::Color32::from_rgb(0x16, 0x11, 0x0F);
                 visuals.faint_bg_color = egui::Color32::from_rgb(0x30, 0x25, 0x20);
                 visuals.override_text_color = Some(egui::Color32::from_rgb(0xF3, 0xE7, 0xDC));
-                visuals.selection.bg_fill = egui::Color32::from_rgb(0xB4, 0x5F, 0x3C);
+                // 高亮底色压暗一档：暖白文字在选中行 / 当前标签上对比更清晰。
+                visuals.selection.bg_fill = egui::Color32::from_rgb(0x7A, 0x3B, 0x25);
                 visuals.selection.stroke = egui::Stroke::new(
                     1.0_f32,
-                    egui::Color32::from_rgb(0xE0, 0x8A, 0x63),
+                    egui::Color32::from_rgb(0xBE, 0x6B, 0x48),
                 );
-                visuals.hyperlink_color = egui::Color32::from_rgb(0xE0, 0x8A, 0x63);
-                let hovered = egui::Color32::from_rgba_premultiplied(0xB4, 0x5F, 0x3C, 42);
-                let active = egui::Color32::from_rgb(0x8F, 0x47, 0x2C);
+                visuals.hyperlink_color = egui::Color32::from_rgb(0xBE, 0x6B, 0x48);
+                let hovered = egui::Color32::from_rgba_premultiplied(0x7A, 0x3B, 0x25, 52);
+                let active = egui::Color32::from_rgb(0x5E, 0x2C, 0x1C);
                 let border = egui::Color32::from_rgb(0x5A, 0x43, 0x37);
                 for style in [
                     &mut visuals.widgets.noninteractive,
@@ -2695,8 +2696,8 @@ impl FileExplorerApp {
             theme,
             applied_theme: None,
             // 上次退出（或上次点开关）时侧栏是收起的，就按收起状态启动；
-            // 配置里缺 Sidebar 段或 Collapsed 键时默认收起（关闭侧栏）。
-            sidebar_collapsed: load_sidebar_collapsed().unwrap_or(true),
+            // 配置里缺 Sidebar 段或 Collapsed 键时默认展开，直接显示驱动器与收藏。
+            sidebar_collapsed: load_sidebar_collapsed().unwrap_or(false),
             ui_icons: HashMap::new(),
             shell_icons: HashMap::new(),
             prev_delete_down: false,
