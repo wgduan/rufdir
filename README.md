@@ -1,0 +1,69 @@
+# Rufdir
+
+A dual-pane file manager for Windows, built with Rust and [eframe/egui](https://github.com/emilk/egui). It emphasizes multi-tab browsing, drag-and-drop transfers between panes, and fully persisted UI state.
+
+> Rufdir is currently Windows-only: it calls Win32 APIs for drive enumeration, hidden/system attributes, clipboard file operations, and the Recycle Bin.
+
+## Features
+
+- **Dual-pane layout** — horizontal or vertical split; add/remove panes from the toolbar. Each pane has its own independent tabs.
+- **Tabs** — middle-click a tab to close it, double-click the empty tab-bar area to create a new one, right-click a tab to add its folder to favorites. Tab width is clamped so labels stay readable.
+- **Collapsible sidebar** — drive list and favorites; collapse it into a narrow icon rail and open each as a popup menu. The collapsed state is remembered.
+- **Drag and drop** — drag files/folders onto another pane, onto a folder row, or onto a breadcrumb segment to drop into that subdirectory. A confirmation dialog offers **Copy / Move / Cancel** (Copy is the default, so Enter copies). Press **Esc** mid-drag to cancel.
+- **Drag from Explorer** — files copied or cut in Windows Explorer can be pasted here, with cut/paste correctly treated as a move.
+- **Themes** — Dark, Light, and Rust. The selected theme is saved and restored on startup.
+- **System configuration** — the gear button in the toolbar opens a dialog to control whether hidden/system directories are shown, with **Apply** (session only), **Save** (persist), and **Cancel** (revert).
+- **Persistence** — favorites, pane layout and tabs, sidebar state, theme, window position/size, and system settings are written to `config.ini` next to the executable.
+- **Fonts** — uses Noto Sans SC W325, with a build-time patch to `epaint` for smoother subpixel glyph positioning.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste selected files (clipboard interoperates with Explorer) |
+| `Ctrl+A` | Select all items in the active pane |
+| `Delete` | Move selection to the Recycle Bin |
+| `Shift+Delete` | Permanently delete selection (with confirmation) |
+| `Esc` | Cancel a drag, clear cut markers, or close/confirm dialogs |
+
+Shortcuts are ignored while the address bar is being edited or a dialog is open.
+
+## Building
+
+You need a stable Rust toolchain. The Windows SDK `rc.exe` is **not** required to build — the compiled icon resource (`resources/rufdir.res`) is checked in and linked by `build.rs`.
+
+```bash
+cargo build --release
+```
+
+The executable is written to `target/release/rufdir.exe`. On first run it creates a `config.ini` beside itself; edit that file or use the gear dialog to change settings.
+
+The `[patch.crates-io]` entry in `Cargo.toml` points to `vendor/epaint`, a local copy of epaint carrying Rufdir's glyph-positioning patch. Keep that directory when cloning or building.
+
+### Changing the application icon
+
+Replace `resources/icons/rufdir4.png` with the new artwork and run:
+
+```bash
+python tools/make_icon.py
+cargo build --release
+```
+
+The script generates `resources/icons/rufdir.png` (embedded as the window icon), the multi-size `.ico`, and `resources/rufdir.res` (linked into the executable). Windows SDK `rc.exe` must be available for the `.res` step.
+
+## Configuration
+
+`config.ini` lives next to `rufdir.exe` and is rewritten automatically on exit. An empty pane path shows the drive list.
+
+```ini
+[Favorites]        # path=display name, one per line
+[Panes]            # Layout, ActivePane, Pane0=active index|path|path...
+[Sidebar]          # Collapsed=0/1
+[System]           # ShowHiddenSystem=0/1
+[Theme]            # Mode=dark|light|rust
+[Window]           # Position=x,y / Size=w,h / Maximized=0/1
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
