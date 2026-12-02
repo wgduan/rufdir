@@ -131,7 +131,7 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 | 保存 | 立即生效并写入 `config.ini` |
 | 取消 | 丢弃草稿，回滚到上次保存的值（`Esc` 等同取消） |
 
-切换语言会同步刷新标签标题、列标题、收藏默认名、驱动器类型名等所有缓存文案，无需重启。
+切换语言会同步刷新标签标题、列标题、收藏默认名、驱动器类型名等所有缓存文案，无需重启。「系统配置」和「关于」窗口的标题栏文字固定使用默认字号 **12 px**，不随界面字号放大；窗口内容仍按当前字号显示。
 
 ### 5.3 字体与字号
 
@@ -184,7 +184,7 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 
 ## 8. 关于窗口
 
-点击工具栏最右侧的「关于」按钮，可查看：版本 `0.1.0`、构建日期 `2026-12-02`、运行平台 `Windows (x64)`、技术栈 `Rust · eframe / egui 0.29.1`、当前界面字体与字号（中文系统默认 `Microsoft YaHei · 12 px`，英文系统默认 `Segoe UI · 12 px`，按完整字体名显示，随系统配置变化）、许可协议 `MIT`、版权所有 `© 2026 David Duan`。按 `Esc`、点「关闭」或标题栏 `×` 均可关闭。
+点击工具栏最右侧的「关于」按钮，可查看：版本 `0.1.0`、构建日期 `2026-12-02`、运行平台 `Windows (x64)`、技术栈 `Rust · eframe / egui 0.29.1`、当前界面字体与字号（中文系统默认 `Microsoft YaHei · 12 px`，英文系统默认 `Segoe UI · 12 px`，按完整字体名显示，随系统配置变化）、许可协议 `MIT`、版权所有 `© 2026 David Duan`。按 `Esc`、点「关闭」或标题栏 `×` 均可关闭；标题栏文字固定为默认字号 12 px。
 
 ## 9. 常见问题与注意事项
 
@@ -323,7 +323,7 @@ Gear → System Settings → from top to bottom the dialog shows Language, Appea
 | Save | Takes effect immediately and writes `config.ini` |
 | Cancel | Discards the draft and reverts to the last saved values (`Esc` does the same) |
 
-Switching language refreshes tab titles, column headers, favorite default names, drive type labels and all other cached text — no restart needed.
+Switching language refreshes tab titles, column headers, favorite default names, drive type labels and all other cached text — no restart needed. The System Settings and About title bars always use the default **12 px** text size and do not scale with the UI font size; the content inside still follows it.
 
 ### 5.3 Font and Size
 
@@ -376,7 +376,7 @@ File shortcuts are suspended while editing the address bar or filter box, and wh
 
 ## 8. About Dialog
 
-The rightmost toolbar button shows: version `0.1.0`, build date `2026-12-02`, platform `Windows (x64)`, built with `Rust · eframe / egui 0.29.1`, the current UI font and text size (default `Microsoft YaHei · 12 px` on Chinese Windows, `Segoe UI · 12 px` otherwise, shown by full name and following System Settings), license `MIT`, and `© 2026 David Duan`. Close it with `Esc`, the Close button, or the title-bar `×`.
+The rightmost toolbar button shows: version `0.1.0`, build date `2026-12-02`, platform `Windows (x64)`, built with `Rust · eframe / egui 0.29.1`, the current UI font and text size (default `Microsoft YaHei · 12 px` on Chinese Windows, `Segoe UI · 12 px` otherwise, shown by full name and following System Settings), license `MIT`, and `© 2026 David Duan`. Close it with `Esc`, the Close button, or the title-bar `×`; its title bar text stays at the default 12 px.
 
 ## 9. Tips and Troubleshooting
 

@@ -4421,7 +4421,7 @@ impl FileExplorerApp {
         // 用局部副本交给 Window::open，避免 `&mut self.about_open` 与闭包里
         // `&mut self.ui_icons` 同时借用 self；收尾时再同步回字段。
         let mut open = true;
-        let _ = egui::Window::new(crate::tr("About Rufdir", "关于 Rufdir"))
+        let _ = egui::Window::new(default_size_window_title("About Rufdir", "关于 Rufdir"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
@@ -4515,7 +4515,7 @@ impl FileExplorerApp {
         // 窗口才按同一比例调整，避免大字号下内容被裁掉。
         let scale = (f32::from(self.config_current.font_size) / f32::from(FONT_SIZE_DEFAULT))
             .clamp(0.9, 2.0);
-        egui::Window::new(crate::tr("System Settings", "系统配置"))
+        egui::Window::new(default_size_window_title("System Settings", "系统配置"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
@@ -6292,6 +6292,14 @@ fn install_font_size(ctx: &egui::Context, size: f32) {
             }
         });
     }
+}
+
+/// 系统配置 / 关于窗口的标题栏固定使用出厂默认字号，不随用户设置的界面字号放大。
+/// egui 的 `Window` 标题默认走 `TextStyle::Heading`（被 `install_font_size`
+/// 设成当前字号 × 1.44），用 `RichText::size` 显式覆盖即可；窗口 Id 仍由标题
+/// 文本生成，不受影响。
+fn default_size_window_title(en: &'static str, zh: &'static str) -> egui::RichText {
+    egui::RichText::new(crate::tr(en, zh)).size(f32::from(FONT_SIZE_DEFAULT))
 }
 
 /// 窗口 / 任务栏图标：直接内嵌精简后的 `rufdir.png`（256×256、带透明通道）。
