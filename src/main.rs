@@ -2585,7 +2585,7 @@ struct FileExplorerApp {
     crumb_menu: Option<CrumbMenu>,
     /// 本程序标记的剪切项，用于列表中的淡化显示（Windows 的 ghosted 效果）。
     cut_paths: HashSet<PathBuf>,
-    /// 当前配色（浅色 / 深色 / 铁锈），默认深色。
+    /// 当前配色（浅色 / 深色 / 铁锈），默认铁锈色。
     theme: Theme,
     /// 已确认下发给 egui 的配色；None 表示首帧尚未强制应用，避免窗口初始化覆盖样式。
     /// 不能只比较 dark_mode，因为深色和铁锈都属于暗色。
@@ -2668,10 +2668,11 @@ impl FileExplorerApp {
             layout,
             drives: refresh_drives(),
             favorites: match load_favorites() {
-                // 有配置文件就按文件来（空文件也尊重，不清淡回默认值）。
-                Some(list) => list,
-                // 首次运行：用系统默认目录。
-                None => default_favorites(),
+                // 配置里显式写了收藏项就按文件来；段为空（或没有配置）时
+                // 说明是首次运行 / 出厂模板，自动填入本机系统文件夹。
+                // new() 末尾的 persist_config 会把结果写回配置文件。
+                Some(list) if !list.is_empty() => list,
+                _ => default_favorites(),
             },
             active_pane,
             status: String::new(),
@@ -2693,8 +2694,9 @@ impl FileExplorerApp {
             cut_paths: HashSet::new(),
             theme,
             applied_theme: None,
-            // 上次退出（或上次点开关）时侧栏是收起的，就按收起状态启动。
-            sidebar_collapsed: load_sidebar_collapsed().unwrap_or(false),
+            // 上次退出（或上次点开关）时侧栏是收起的，就按收起状态启动；
+            // 配置里缺 Sidebar 段或 Collapsed 键时默认收起（关闭侧栏）。
+            sidebar_collapsed: load_sidebar_collapsed().unwrap_or(true),
             ui_icons: HashMap::new(),
             shell_icons: HashMap::new(),
             prev_delete_down: false,
@@ -5171,10 +5173,10 @@ fn load_theme() -> Option<Theme> {
     None
 }
 
-/// 启动时的配色：命令行/环境变量 > 配置文件里上次用的 > 默认深色。
+/// 启动时的配色：命令行/环境变量 > 配置文件里上次用的 > 默认铁锈色。
 /// 运行中在配色菜单里选另一种时会立即写回配置文件。
 fn resolve_theme() -> Theme {
-    resolve_theme_arg().or_else(load_theme).unwrap_or(Theme::Dark)
+    resolve_theme_arg().or_else(load_theme).unwrap_or(Theme::Rust)
 }
 
 /// 界面字号：默认 16px（在 15px 基础上再大一档；W325 在此字号下
@@ -5256,7 +5258,7 @@ fn main() -> eframe::Result<()> {
     // 否则启动时恢复的分栏会按默认值过滤隐藏 / 系统目录。
     let system = load_system_config();
     set_show_hidden_system(system.show_hidden_system);
-    // 配色只解析一次：命令行 > 配置里上次用的 > 默认深色。
+    // 配色只解析一次：命令行 > 配置里上次用的 > 默认铁锈色。
     let theme = resolve_theme();
     eframe::run_native(
         &title,
@@ -5703,12 +5705,14 @@ fn write_config(
     let mut text = String::from(
         "# Rufdir configuration\n\
          # [Favorites] one directory per line: path=display name (name optional, defaults to folder name)\n\
+         #   Left empty on first run; Rufdir fills it with your system folders and saves back.\n\
          # [Panes] saved tabs of each pane: PaneN=active index|path|path...\n\
-         # An empty path shows the drive list; lines starting with # or ; are comments.\n\
+         #   An empty path shows the drive list; lines starting with # or ; are comments.\n\
          # [Sidebar] whether the sidebar is collapsed into a narrow icon rail (1 = collapsed).\n\
          # [System] whether hidden/system directories are shown in the file list (1 = show).\n\
          # [Theme] last used color scheme: dark, light or rust.\n\
          # [Window] last window position (outer top-left) and inner size, in logical pixels.\n\
+         #   Left empty on first run; Rufdir uses the default size and lets Windows place the window.\n\
          # Rewritten automatically on exit; manual edits take effect on next start.\n\n[Favorites]\n",
     );
     for (label, entry) in favorites {
@@ -5753,8 +5757,9 @@ fn write_config(
             Theme::Rust => "rust",
         }
     ));
+    // [Window] 段头始终保留：没有几何数据时留空，启动时按默认尺寸/位置开窗。
+    text.push_str("\n[Window]\n");
     if let Some(window) = window {
-        text.push_str("\n[Window]\n");
         text.push_str(&format!(
             "Position={:.0},{:.0}\n",
             window.pos.x, window.pos.y

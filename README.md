@@ -64,6 +64,8 @@ The script generates `resources/icons/rufdir.png` (embedded as the window icon),
 [Window]           # Position=x,y / Size=w,h / Maximized=0/1
 ```
 
+The shipped `config.ini` is a clean template with no machine-specific paths: `[Favorites]` and `[Window]` are empty, pane paths are blank, the sidebar is collapsed, and the theme is Rust. On first launch Rufdir fills in system folders (home, Desktop, Downloads, Documents, Pictures, Music, Videos), opens the drive list in both panes, uses the default window size and lets Windows place the window, then saves the result back to `config.ini`. The default theme is Rust; Light and Dark are available from the theme menu.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
