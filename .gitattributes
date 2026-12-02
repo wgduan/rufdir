@@ -1,0 +1,9 @@
+# 统一以 LF 存储/检出，屏蔽 Windows 全局 core.autocrlf 带来的换行噪声
+* text=auto eol=lf
+
+# 二进制资源：禁止任何换行或编码转换
+*.png  binary
+*.ico  binary
+*.ttf  binary
+*.otf  binary
+*.res  binary
