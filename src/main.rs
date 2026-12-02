@@ -68,132 +68,183 @@ impl Language {
     }
 }
 
-/// 界面字体。`[System] Font=<id>`，默认随包发布的 Noto Sans SC W325。
-///
-/// 内置字体之外，其余选项直接读 Windows 系统字体目录里的文件，因此不增大
-/// 发布包；文件缺失或无法解析时自动回退到内置字体。加字体只需：加枚举变体
-/// → 填进 `ALL` → 补 `config_value` / `file_name` / `label` 分派，配置界面
-/// 与读写层都不用改。
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum FontChoice {
-    NotoSansScW325,
-    MicrosoftYaHei,
-    SimHei,
-    SimSun,
-    DengXian,
-    KaiTi,
-    FangSong,
+/// 界面字体：下拉框直接列出 Windows 系统字体目录（`%SystemRoot%\Fonts`）里
+/// 所有 TrueType / OpenType 字体，选项名就是字体文件名（不做汉化或美化）。
+/// 配置里 `[System] Font=<文件名去掉扩展名>`；默认字体按系统 UI 语言决定：
+/// 中文系统用微软雅黑 `msyh`，其它系统用 Segoe UI `segoeui`。
+/// 字体文件不随发布包分发；缺失或无法解析时顺次回退到后面的候选字体。
+#[derive(Clone, Debug)]
+struct SystemFont {
+    /// 字体文件名去掉扩展名：既是配置文件里的 ID，也是下拉框显示名。
+    id: String,
+    path: PathBuf,
 }
 
-impl FontChoice {
-    /// 下拉框选项的唯一数据源；顺序即显示顺序，也是字体回退顺序。
-    const ALL: [Self; 7] = [
-        Self::NotoSansScW325,
-        Self::MicrosoftYaHei,
-        Self::SimHei,
-        Self::SimSun,
-        Self::DengXian,
-        Self::KaiTi,
-        Self::FangSong,
-    ];
-    const DEFAULT: Self = Self::NotoSansScW325;
+/// 系统字体目录只扫描一次；下拉框、配置读写与字体安装共用这份快照。
+static SYSTEM_FONTS: OnceLock<Vec<SystemFont>> = OnceLock::new();
 
-    fn config_value(self) -> &'static str {
-        match self {
-            Self::NotoSansScW325 => "noto-sans-sc-w325",
-            Self::MicrosoftYaHei => "msyh",
-            Self::SimHei => "simhei",
-            Self::SimSun => "simsun",
-            Self::DengXian => "dengxian",
-            Self::KaiTi => "kaiti",
-            Self::FangSong => "fangsong",
+fn system_fonts() -> &'static [SystemFont] {
+    SYSTEM_FONTS.get_or_init(enumerate_system_fonts).as_slice()
+}
+
+/// 中文版 Windows：系统 UI 语言或用户 UI 语言的主语言是中文即算。
+#[cfg(windows)]
+fn is_chinese_windows() -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetSystemDefaultUILanguage() -> u16;
+        fn GetUserDefaultUILanguage() -> u16;
+    }
+    let languages = unsafe { [GetSystemDefaultUILanguage(), GetUserDefaultUILanguage()] };
+    languages.iter().any(|lang| lang & 0x3ff == 0x04)
+}
+
+#[cfg(not(windows))]
+fn is_chinese_windows() -> bool {
+    false
+}
+
+/// 出厂默认字体 ID：中文系统微软雅黑，其余 Segoe UI；两者都不存在时依次
+/// 试常见字体，最后退回扫描结果的第一项（列表为空时用 `segoeui` 占位）。
+fn default_font_id() -> String {
+    let preferred = if is_chinese_windows() { "msyh" } else { "segoeui" };
+    for id in [
+        preferred,
+        "msyh",
+        "segoeui",
+        "simsun",
+        "arial",
+        "tahoma",
+        "calibri",
+    ] {
+        if let Some(font) = system_fonts()
+            .iter()
+            .find(|font| font.id.eq_ignore_ascii_case(id))
+        {
+            return font.id.clone();
         }
     }
+    system_fonts()
+        .first()
+        .map(|font| font.id.clone())
+        .unwrap_or_else(|| preferred.to_string())
+}
 
-    /// 字体文件名：内置字体在 resources/fonts/，其余在 Windows Fonts 目录。
-    fn file_name(self) -> &'static str {
-        match self {
-            Self::NotoSansScW325 => "noto-sans-sc-w325.ttf",
-            Self::MicrosoftYaHei => "msyh.ttc",
-            Self::SimHei => "simhei.ttf",
-            Self::SimSun => "simsun.ttc",
-            Self::DengXian => "Deng.ttf",
-            Self::KaiTi => "simkai.ttf",
-            Self::FangSong => "simfang.ttf",
-        }
-    }
-
-    fn is_bundled(self) -> bool {
-        matches!(self, Self::NotoSansScW325)
-    }
-
-    fn label(self) -> &'static str {
-        match self {
-            Self::NotoSansScW325 => {
-                crate::tr("Noto Sans SC W325 (bundled)", "Noto Sans SC W325（内置）")
-            }
-            Self::MicrosoftYaHei => crate::tr("Microsoft YaHei", "微软雅黑"),
-            Self::SimHei => crate::tr("SimHei", "黑体 SimHei"),
-            Self::SimSun => crate::tr("SimSun", "宋体 SimSun"),
-            Self::DengXian => crate::tr("DengXian", "等线 DengXian"),
-            Self::KaiTi => crate::tr("KaiTi", "楷体 KaiTi"),
-            Self::FangSong => crate::tr("FangSong", "仿宋 FangSong"),
-        }
-    }
-
-    /// 兼容三种写法：历史编号 `--font=1`、配置值 `Font=simhei`，
-    /// 以及显示名 / 文件名片段（如 `RUFDIR_FONT=w325`）。
-    fn from_config(value: &str) -> Option<Self> {
-        let needle = value.trim().to_ascii_lowercase();
-        if needle.is_empty() {
-            return None;
-        }
-        if let Ok(number) = needle.parse::<usize>() {
-            return Self::ALL.get(number.saturating_sub(1)).copied();
-        }
-        if let Some(font) = Self::ALL.iter().copied().find(|f| f.config_value() == needle) {
-            return Some(font);
-        }
-        Self::ALL.iter().copied().find(|f| {
-            f.file_name().to_ascii_lowercase().contains(&needle)
-                || f.config_value().contains(&needle)
-                || f.label().to_ascii_lowercase().contains(&needle)
-        })
-    }
-
-    /// 按优先级排好的字体文件候选：选中的排最前，其余顺次兜底。
-    /// 同时兼容「字体目录与 exe 同级」和「源码目录里 target/release 下运行」。
-    fn candidates(self) -> Vec<PathBuf> {
-        let mut bundled_dirs: Vec<PathBuf> = Vec::new();
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(dir) = exe.parent() {
-                bundled_dirs.push(dir.join("resources/fonts"));
-                bundled_dirs.push(dir.join("../../resources/fonts"));
-            }
-        }
-        if let Ok(cwd) = std::env::current_dir() {
-            bundled_dirs.push(cwd.join("resources/fonts"));
-        }
-        let system_fonts = std::env::var_os("SystemRoot")
+/// 扫描系统字体目录，把 .ttf / .ttc / .otf / .otc 全部列进下拉框。
+/// .fon 等位图字体 egui 无法解析，不列入；默认字体置顶，其余按文件名排序。
+fn enumerate_system_fonts() -> Vec<SystemFont> {
+    #[cfg(windows)]
+    {
+        let dir = std::env::var_os("SystemRoot")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("C:/Windows"))
             .join("Fonts");
-        let paths_for = |font: FontChoice| -> Vec<PathBuf> {
-            if font.is_bundled() {
-                bundled_dirs
-                    .iter()
-                    .map(|dir| dir.join(font.file_name()))
-                    .collect()
-            } else {
-                vec![system_fonts.join(font.file_name())]
-            }
-        };
-        let mut candidates = paths_for(self);
-        for font in Self::ALL.iter().copied().filter(|&f| f != self) {
-            candidates.extend(paths_for(font));
+        let preferred = if is_chinese_windows() { "msyh" } else { "segoeui" };
+        let mut fonts: Vec<SystemFont> = fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.ok())
+            .filter_map(|entry| {
+                let path = entry.path();
+                if !path.is_file() {
+                    return None;
+                }
+                let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+                if !matches!(extension.as_str(), "ttf" | "ttc" | "otf" | "otc") {
+                    return None;
+                }
+                let id = path.file_stem()?.to_str()?.to_string();
+                if id.is_empty() {
+                    return None;
+                }
+                Some(SystemFont { id, path })
+            })
+            .collect();
+        fonts.sort_by(|a, b| {
+            a.id
+                .to_ascii_lowercase()
+                .cmp(&b.id.to_ascii_lowercase())
+                .then_with(|| a.path.cmp(&b.path))
+        });
+        fonts.dedup_by(|a, b| a.id.eq_ignore_ascii_case(&b.id));
+        if let Some(index) = fonts
+            .iter()
+            .position(|font| font.id.eq_ignore_ascii_case(preferred))
+        {
+            let font = fonts.remove(index);
+            fonts.insert(0, font);
         }
-        candidates
+        fonts
     }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
+/// 把配置值 / 命令行值解析成字体 ID。兼容旧版短 ID、内置字体 ID 与编号，
+/// 也接受文件名片段；解析不了返回 None，由调用方使用默认字体。
+fn resolve_font_id(value: &str) -> Option<String> {
+    let requested = value.trim();
+    if requested.is_empty() {
+        return None;
+    }
+    let lower = requested.to_ascii_lowercase();
+    // 旧版内置字体与旧编号：统一迁移到按系统决定的默认字体。
+    if lower == "noto-sans-sc-w325"
+        || lower == "w325"
+        || lower == "noto"
+        || requested.parse::<usize>().is_ok()
+    {
+        return Some(default_font_id());
+    }
+    let alias: &str = match lower.as_str() {
+        "dengxian" => "deng",
+        "kaiti" => "simkai",
+        "fangsong" => "simfang",
+        "microsoft yahei" | "微软雅黑" => "msyh",
+        "segoe ui" => "segoeui",
+        other => other,
+    };
+    if let Some(font) = system_fonts()
+        .iter()
+        .find(|font| font.id.eq_ignore_ascii_case(alias))
+    {
+        return Some(font.id.clone());
+    }
+    system_fonts()
+        .iter()
+        .find(|font| font.id.to_ascii_lowercase().contains(alias))
+        .map(|font| font.id.clone())
+}
+
+fn push_font_path(paths: &mut Vec<PathBuf>, wanted: &str) {
+    if let Some(font) = system_fonts()
+        .iter()
+        .find(|font| font.id.eq_ignore_ascii_case(wanted))
+    {
+        if !paths.iter().any(|path| path == &font.path) {
+            paths.push(font.path.clone());
+        }
+    }
+}
+
+/// 按优先级排好的字体文件：选中的排最前，后面是默认字体与常见兜底字体。
+/// `install_chinese_font` 会把前几个可用字体一起装进字体族，形成字形回退链
+/// （例如英文系统用 Segoe UI 显示中文界面时，由系统中的中文字体补字形）。
+fn font_candidates_for(id: &str) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    push_font_path(&mut paths, id);
+    push_font_path(&mut paths, if is_chinese_windows() { "msyh" } else { "segoeui" });
+    for fallback in ["msyh", "segoeui", "simsun", "arial", "tahoma"] {
+        push_font_path(&mut paths, fallback);
+    }
+    for font in system_fonts().iter().take(4) {
+        if !paths.iter().any(|path| path == &font.path) {
+            paths.push(font.path.clone());
+        }
+    }
+    paths
 }
 
 /// 当前界面语言，启动时由 `[System]` 初始化。0 = English，见 `Language::code`。
@@ -3124,8 +3175,8 @@ impl FileExplorerApp {
             pending_maximize: saved_window.map(|state| state.maximized).unwrap_or(false),
             about_open: false,
             config_open: false,
-            config_draft: system,
-            config_current: system,
+            config_draft: system.clone(),
+            config_current: system.clone(),
             config_saved: system,
         };
         // 启动即落盘一次：既方便用户随后手工编辑，也让旧版本只有 `[收藏栏]`
@@ -3647,7 +3698,7 @@ impl FileExplorerApp {
             self.sidebar_collapsed,
             self.theme,
             self.window_state(),
-            self.config_saved,
+            self.config_saved.clone(),
         ) {
             let message = crate::tf!("{} (failed to save settings: {})", "{}（配置写入失败：{}）", self.status, error);
             self.set_alert(message);
@@ -4206,8 +4257,7 @@ impl FileExplorerApp {
                                 crate::tr("UI font", "界面字体"),
                                 format!(
                                     "{} · {} px",
-                                    self.config_current.font.label(),
-                                    self.config_current.font_size
+                                    self.config_current.font, self.config_current.font_size
                                 ),
                             ),
                             (crate::tr("License", "许可协议"), "MIT".to_string()),
@@ -4362,20 +4412,27 @@ impl FileExplorerApp {
                                         .strong(),
                                 );
                                 ui.add_space(6.0);
+                                let selected_font = self.config_draft.font.clone();
                                 ui.horizontal(|ui| {
                                     ui.label(crate::tr("Font", "字体"));
-                                    // 选项来自 FontChoice::ALL：加字体只改那个数组，这里不用动。
+                                    // 选项来自系统字体目录的完整扫描结果，通常上百项，
+                                    // 因此弹出列表自带滚动区域；名称保持字体文件名原样。
                                     egui::ComboBox::from_id_salt("system_font")
-                                        .selected_text(self.config_draft.font.label())
+                                        .selected_text(selected_font)
                                         .width(220.0)
                                         .show_ui(ui, |ui| {
-                                            for font in FontChoice::ALL {
-                                                ui.selectable_value(
-                                                    &mut self.config_draft.font,
-                                                    font,
-                                                    font.label(),
-                                                );
-                                            }
+                                            egui::ScrollArea::vertical()
+                                                .max_height(260.0)
+                                                .auto_shrink([false, false])
+                                                .show(ui, |ui| {
+                                                    for font in system_fonts() {
+                                                        ui.selectable_value(
+                                                            &mut self.config_draft.font,
+                                                            font.id.clone(),
+                                                            font.id.as_str(),
+                                                        );
+                                                    }
+                                                });
                                         });
                                 });
                                 ui.add_space(4.0);
@@ -4391,8 +4448,8 @@ impl FileExplorerApp {
                                 });
                                 ui.label(
                                     egui::RichText::new(crate::tr(
-                                        "Windows system fonts are not bundled; a missing font falls back to the bundled one. Takes effect after Apply or Save.",
-                                        "系统字体不随包分发，缺失时回退到内置字体；应用或保存后生效。",
+                                        "Lists all .ttf/.ttc/.otf/.otc files in the Windows Fonts folder by file name. Default: Microsoft YaHei on Chinese Windows, Segoe UI otherwise. Takes effect after Apply or Save.",
+                                        "列出 Windows Fonts 目录下全部 .ttf/.ttc/.otf/.otc 字体，按文件名显示。中文系统默认微软雅黑，其它系统默认 Segoe UI；应用或保存后生效。",
                                     ))
                                     .small()
                                     .color(ui.visuals().weak_text_color()),
@@ -4413,15 +4470,15 @@ impl FileExplorerApp {
 
     /// 让草稿值生效；`persist = true` 时同时写回配置文件。
     fn apply_system_config(&mut self, ctx: &egui::Context, persist: bool) {
-        let config = self.config_draft;
-        let previous = self.config_current;
-        let font_ok = self.apply_font_settings(ctx, config);
+        let config = self.config_draft.clone();
+        let previous = self.config_current.clone();
+        let font_ok = self.apply_font_settings(ctx, &config);
         let mut reload = false;
         if config.show_hidden_system != previous.show_hidden_system {
             set_show_hidden_system(config.show_hidden_system);
             reload = true;
         }
-        self.config_current = config;
+        self.config_current = config.clone();
         if config.language != previous.language {
             set_language(config.language);
             self.refresh_localized_views();
@@ -4448,15 +4505,15 @@ impl FileExplorerApp {
 
     /// 取消：丢弃草稿，并撤销本次「应用」带来的临时改动，回到已保存的配置。
     fn cancel_system_config(&mut self, ctx: &egui::Context) {
-        let config = self.config_saved;
-        let previous = self.config_current;
-        let font_ok = self.apply_font_settings(ctx, config);
+        let config = self.config_saved.clone();
+        let previous = self.config_current.clone();
+        let font_ok = self.apply_font_settings(ctx, &config);
         let mut reload = false;
         if config.show_hidden_system != previous.show_hidden_system {
             set_show_hidden_system(config.show_hidden_system);
             reload = true;
         }
-        self.config_current = config;
+        self.config_current = config.clone();
         if config.language != previous.language {
             set_language(config.language);
             self.refresh_localized_views();
@@ -4479,12 +4536,12 @@ impl FileExplorerApp {
     }
 
     /// 应用字体与字号：两者都能在运行时切换，不必重启。返回是否找到可用字体。
-    fn apply_font_settings(&mut self, ctx: &egui::Context, config: SystemConfig) -> bool {
+    fn apply_font_settings(&mut self, ctx: &egui::Context, config: &SystemConfig) -> bool {
         let font_changed = config.font != self.config_current.font;
         let size_changed = config.font_size != self.config_current.font_size;
         let mut font_ok = true;
         if font_changed {
-            font_ok = install_chinese_font(ctx, &config.font.candidates());
+            font_ok = install_chinese_font(ctx, &font_candidates_for(&config.font));
             // 字形宽度变了，行缓存里的排版结果必须按新字体重建。
             self.invalidate_row_caches();
             ctx.request_repaint();
@@ -5573,7 +5630,7 @@ impl eframe::App for FileExplorerApp {
             self.sidebar_collapsed,
             self.theme,
             self.window_state(),
-            self.config_saved,
+            self.config_saved.clone(),
         );
     }
 
@@ -5700,7 +5757,7 @@ impl eframe::App for FileExplorerApp {
                         self.filter_open = false;
                         self.filter_query.clear();
                         // 每次打开都以当前生效值为草稿起点。
-                        self.config_draft = self.config_current;
+                        self.config_draft = self.config_current.clone();
                     }
                 });
             });
@@ -5916,18 +5973,19 @@ fn transfer_paths(sources: &[PathBuf], dest_dir: &Path, is_move: bool) -> (usize
 const ADDRESS_BAR_RIGHT_GAP: f32 = 8.0;
 
 /// 命令行 / 环境变量里显式指定的字体（`--font=` / `RUFDIR_FONT`）。
+/// 接受系统字体目录里的字体文件名（如 `--font=simhei`），也兼容旧版 ID；
 /// 优先级高于配置文件；没指定或值不认识时返回 `None`。
-fn resolve_font_arg() -> Option<FontChoice> {
+fn resolve_font_arg() -> Option<String> {
     let requested = std::env::args()
         .find_map(|a| a.strip_prefix("--font=").map(|s| s.to_string()))
         .or_else(|| std::env::var("RUFDIR_FONT").ok())?;
-    FontChoice::from_config(&requested)
+    resolve_font_id(&requested)
 }
 
 /// 界面字号范围（整数 px），与配置窗口的滑块一致。
 const FONT_SIZE_MIN: u8 = 8;
 const FONT_SIZE_MAX: u8 = 32;
-const FONT_SIZE_DEFAULT: u8 = 16;
+const FONT_SIZE_DEFAULT: u8 = 12;
 
 fn normalize_font_size(value: f32) -> u8 {
     value
@@ -6045,7 +6103,7 @@ fn main() -> eframe::Result<()> {
     // 否则启动时恢复的分栏会按默认值过滤隐藏 / 系统目录；字体与字号也要
     // 在首帧安装字体前确定，所以四项都在 load_system_config 里一次读完。
     let system = load_system_config();
-    let font_candidates = system.font.candidates();
+    let font_candidates = font_candidates_for(&system.font);
     let font_size = f32::from(system.font_size);
     set_show_hidden_system(system.show_hidden_system);
     // 界面语言同样要在建 UI 之前设好。
@@ -6118,31 +6176,37 @@ fn load_font_bytes(path: &Path) -> Option<&'static [u8]> {
     Some(leaked)
 }
 
-/// 安装中文字体：取第一个可用候选，设为 Proportional / Monospace 首选字体。
+/// 安装界面字体：把候选里前几个可用字体一起放进字体族，按优先级形成字形
+/// 回退链。首选字体缺字时（例如 Segoe UI 没有中文字形，而界面是中文），
+/// egui 会自动用后面的系统字体补齐；全部不可用时保留 egui 默认字体。
 /// 启动与运行时切换都走这里（`ctx.set_fonts` 可重复调用）；返回是否成功。
 fn install_chinese_font(ctx: &egui::Context, candidates: &[PathBuf]) -> bool {
+    let mut fonts = FontDefinitions::default();
+    let mut installed: Vec<String> = Vec::new();
     for path in candidates {
         let Some(font_bytes) = load_font_bytes(path) else {
             continue;
         };
-        let mut fonts = FontDefinitions::default();
+        let key = format!("rufdir_font_{}", installed.len());
         fonts
             .font_data
-            .insert("chinese".to_string(), FontData::from_static(font_bytes));
-        fonts
-            .families
-            .entry(FontFamily::Proportional)
-            .or_default()
-            .insert(0, "chinese".to_string());
-        fonts
-            .families
-            .entry(FontFamily::Monospace)
-            .or_default()
-            .insert(0, "chinese".to_string());
-        ctx.set_fonts(fonts);
-        return true;
+            .insert(key.clone(), FontData::from_static(font_bytes));
+        installed.push(key);
+        if installed.len() >= 3 {
+            break;
+        }
     }
-    false
+    if installed.is_empty() {
+        return false;
+    }
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        let list = fonts.families.entry(family).or_default();
+        for (index, key) in installed.iter().enumerate() {
+            list.insert(index, key.clone());
+        }
+    }
+    ctx.set_fonts(fonts);
+    true
 }
 
 fn refresh_drives() -> Vec<DriveInfo> {
@@ -6480,26 +6544,26 @@ fn load_sidebar_collapsed() -> Option<bool> {
 }
 
 /// 系统配置：由工具栏最右侧的配置按钮打开界面修改。
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 struct SystemConfig {
     /// 文件列表是否显示带隐藏 / 系统属性的目录。
     show_hidden_system: bool,
     /// 界面语言，默认英文。
     language: Language,
-    /// 界面字体，默认随包的 Noto Sans SC W325。
-    font: FontChoice,
+    /// 界面字体 ID（系统 Fonts 目录里的字体文件名），默认按系统语言决定。
+    font: String,
     /// 界面字号（整数 px，8~32）。
     font_size: u8,
 }
 
 /// 读取 `[System]` 段。缺段、缺字段或值不认识时按默认处理
-/// （隐藏系统目录 + 英文界面 + 内置字体 16px）。
+/// （隐藏系统目录 + 英文界面 + 系统默认字体 12px）。
 /// 命令行 / 环境变量优先级最高，覆盖后作为本次会话的设置参与三态管理。
 fn load_system_config() -> SystemConfig {
     let mut config = SystemConfig {
         show_hidden_system: false,
         language: Language::English,
-        font: FontChoice::DEFAULT,
+        font: default_font_id(),
         font_size: FONT_SIZE_DEFAULT,
     };
     if let Some(path) = config_path() {
@@ -6531,7 +6595,7 @@ fn load_system_config() -> SystemConfig {
                         }
                     }
                     "Font" => {
-                        if let Some(font) = FontChoice::from_config(value.trim()) {
+                        if let Some(font) = resolve_font_id(value.trim()) {
                             config.font = font;
                         }
                     }
@@ -6582,8 +6646,9 @@ fn write_config(
          # [Panes] saved tabs of each pane: PaneN=active index|path|path...\n\
          #   An empty path shows the drive list; lines starting with # or ; are comments.\n\
          # [Sidebar] whether the sidebar is collapsed into a narrow icon rail (1 = collapsed).\n\
-         # [System] ShowHiddenSystem=0/1; Language=en|zh; Font=<id>; FontSize=8-32 (UI text px).\n\
-         #   Font: noto-sans-sc-w325 (bundled) | msyh | simhei | simsun | dengxian | kaiti | fangsong.\n\
+         # [System] ShowHiddenSystem=0/1; Language=en|zh; Font=<font file name>; FontSize=8-32 (UI text px).\n\
+         #   Font: any .ttf/.ttc/.otf/.otc in the Windows Fonts folder, without extension.\n\
+         #     Empty = Microsoft YaHei on Chinese Windows, Segoe UI otherwise.\n\
          # [Theme] last used color scheme: dark, light or rust.\n\
          # [Window] last window position (outer top-left) and inner size, in logical pixels.\n\
          #   Left empty on first run; Rufdir uses the default size and lets Windows place the window.\n\
@@ -6624,8 +6689,8 @@ fn write_config(
     ));
     text.push_str("# UI language: en = English, zh = Chinese.\n");
     text.push_str(&format!("Language={}\n", system.language.config_value()));
-    text.push_str("# Font: bundled font or a Windows system font.\n");
-    text.push_str(&format!("Font={}\n", system.font.config_value()));
+    text.push_str("# Font: installed Windows font file name; empty uses the system default.\n");
+    text.push_str(&format!("Font={}\n", system.font));
     text.push_str("# FontSize: UI text size in px (8-32).\n");
     text.push_str(&format!("FontSize={}\n", system.font_size));
     text.push_str("\n[Theme]\n");
@@ -6955,5 +7020,45 @@ mod tests {
         assert_eq!(windows_api::pinyin_initial('目'), Some(b'M'));
         assert_eq!(windows_api::pinyin_initial('录'), Some(b'L'));
         assert_eq!(windows_api::pinyin_initial('A'), None);
+    }
+
+    #[test]
+    fn default_font_size_is_twelve() {
+        assert_eq!(FONT_SIZE_DEFAULT, 12);
+        assert_eq!(normalize_font_size(12.4), 12);
+        assert_eq!(normalize_font_size(99.0), FONT_SIZE_MAX);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn font_catalog_reads_every_system_font() {
+        let fonts = system_fonts();
+        assert!(!fonts.is_empty(), "Windows Fonts folder must contain fonts");
+        assert!(fonts
+            .iter()
+            .all(|font| !font.id.is_empty() && font.path.is_file()));
+        let default = default_font_id();
+        assert!(fonts
+            .iter()
+            .any(|font| font.id.eq_ignore_ascii_case(&default)));
+        assert_eq!(resolve_font_id(&default.to_ascii_uppercase()), Some(default));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn font_ids_are_migrated_and_candidates_are_unique() {
+        let default = default_font_id();
+        assert_eq!(resolve_font_id("noto-sans-sc-w325"), Some(default.clone()));
+        assert_eq!(resolve_font_id("w325"), Some(default.clone()));
+        assert_eq!(resolve_font_id("1"), Some(default.clone()));
+        assert_eq!(resolve_font_id("  "), None);
+        assert_eq!(resolve_font_id("dengxian"), resolve_font_id("deng"));
+        let candidates = font_candidates_for(&default);
+        assert!(!candidates.is_empty());
+        let mut seen = std::collections::HashSet::new();
+        for path in &candidates {
+            assert!(path.is_file());
+            assert!(seen.insert(path.clone()), "duplicate candidate: {path:?}");
+        }
     }
 }

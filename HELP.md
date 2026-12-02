@@ -19,7 +19,7 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 - 与 Windows 资源管理器互通的剪贴板操作、Windows 原生右键菜单、回收站删除。
 - 栏内快速过滤，支持中文拼音首字母检索。
 - 英文 / 中文双语界面，浅色 / 深色 / 铁锈三套配色（默认铁锈）。
-- 界面字体（内置字体 + Windows 系统字体）与字号可在系统配置里切换，立即生效。
+- 界面字体（Windows 系统 Fonts 目录里的全部字体）与字号可在系统配置里切换，立即生效。
 - 收藏栏、侧栏、标签、主题、窗口位置与系统设置全部自动保存。
 - 绿色便携：解压即用，不需要安装。
 
@@ -36,7 +36,7 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 5. 首次启动时两栏都显示驱动器列表，侧栏默认展开；窗口由系统按默认尺寸定位。
 6. 退出时，程序会把收藏、分栏与标签、侧栏状态、主题、窗口几何和系统设置写回 `config.ini`。
 
-发布包内容：`rufdir.exe`、`config.ini`、`resources/fonts/noto-sans-sc-w325.ttf` 以及 `resources/icons/` 下的 13 个 SVG 图标，共 16 个文件；运行时请保持 `resources/` 与 exe 的相对位置。
+发布包内容：`rufdir.exe`、`config.ini` 以及 `resources/icons/` 下的 13 个 SVG 图标，共 15 个文件；运行时请保持 `resources/` 与 exe 的相对位置。界面字体直接取自 Windows 系统 Fonts 目录，不随发布包分发。
 
 ## 3. 界面一览
 
@@ -141,12 +141,12 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 
 齿轮 →「系统配置」→「外观」区：
 
-- **字体**下拉框：共 7 项 —— 内置的 `Noto Sans SC W325`（默认，随发布包提供）与 6 款 Windows 系统字体（微软雅黑、黑体、宋体、等线、楷体、仿宋）。系统字体直接从 Windows 字体目录读取，**不随发布包分发**；字体文件缺失或无法解析时自动回退到内置字体，不会让程序崩溃。
-- **字体大小**滑块：8–32 px 整数，默认 16 px；界面所有文字按比例缩放（小字 0.72×、标题 1.44×）。拖动滑块时配置窗口大小**保持不变**，只有「应用 / 保存」真正改变界面字号后，窗口才按生效字号调整；底部按钮栏固定，内容超出时上半部分可滚动。
+- **字体**下拉框：程序启动时扫描 `%SystemRoot%\Fonts`（Windows 系统字体目录），把其中所有 `.ttf` / `.ttc` / `.otf` / `.otc` 字体**全部**列出；选项名就是字体文件名（如 `msyh`、`segoeui`、`simhei`），不做汉化或美化，列表较长时可滚动。位图字体（`.fon`）等 egui 无法解析的格式不列入。默认字体由系统决定：**中文 Windows 用微软雅黑 `msyh`，其它系统用 Segoe UI `segoeui`**，并在列表中置顶。字体文件不随发布包分发。
+- **字体大小**滑块：8–32 px 整数，默认 **12 px**；界面所有文字按比例缩放（小字 0.72×、标题 1.44×）。拖动滑块时配置窗口大小**保持不变**，只有「应用 / 保存」真正改变界面字号后，窗口才按生效字号调整；底部按钮栏固定，内容超出时上半部分可滚动。
 
-字体与字号在「应用 / 保存」后立即生效，无需重启；「取消 / Esc」回滚到上次保存的值（包括已通过「应用」临时生效的改动）。也可用启动参数 `--font=simhei` / 环境变量 `RUFDIR_FONT`、`--font-size=20` / `RUFDIR_FONT_SIZE` 覆盖配置（优先级最高，并作为本次会话的设置参与保存）。配置文件里可用的字体 ID 见第 6 章。
+字体与字号在「应用 / 保存」后立即生效，无需重启；「取消 / Esc」回滚到上次保存的值（包括已通过「应用」临时生效的改动）。也可用启动参数 `--font=simhei` / 环境变量 `RUFDIR_FONT`、`--font-size=20` / `RUFDIR_FONT_SIZE` 覆盖配置（优先级最高，并作为本次会话的设置参与保存）。`Font` 的值就是字体文件名去掉扩展名，见第 6 章。
 
-> 内置字体 `resources/fonts/noto-sans-sc-w325.ttf` 请勿删除：它是所有系统字体缺失时的兜底。
+> 字体文件缺失或无法解析时，程序会顺次使用默认字体与其它常见系统字体；多个可用字体组成字形回退链，例如英文系统用 Segoe UI 显示中文界面时，中文字符会由系统中的中文字体补齐。旧配置里的 `Font=noto-sans-sc-w325` 会自动迁移到系统默认字体。
 
 ## 6. 配置文件 `config.ini`
 
@@ -159,8 +159,8 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 | `[Sidebar]` | `Collapsed` | `0` | 侧栏是否折叠成窄条（默认展开） |
 | `[System]` | `ShowHiddenSystem` | `0` | 是否显示隐藏 / 系统目录 |
 | `[System]` | `Language` | `en` | 界面语言：`en` 英文 / `zh` 中文 |
-| `[System]` | `Font` | `noto-sans-sc-w325` | 字体 ID：`noto-sans-sc-w325`（内置）/ `msyh` / `simhei` / `simsun` / `dengxian` / `kaiti` / `fangsong` |
-| `[System]` | `FontSize` | `16` | 界面字号（px，整数 8–32） |
+| `[System]` | `Font` | 空 | 系统 Fonts 目录里的字体文件名去掉扩展名（如 `msyh` / `segoeui` / `simhei`）；留空 = 中文系统微软雅黑、其它系统 Segoe UI |
+| `[System]` | `FontSize` | `12` | 界面字号（px，整数 8–32） |
 | `[Theme]` | `Mode` | `rust` | 配色：`light` / `dark` / `rust` |
 | `[Window]` | 位置与尺寸 | 空 | 首次启动留空，由系统定位；之后记录位置、大小与最大化状态 |
 
@@ -184,7 +184,7 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 
 ## 8. 关于窗口
 
-点击工具栏最右侧的「关于」按钮，可查看：版本 `0.1.0`、构建日期 `2026-12-02`、运行平台 `Windows (x64)`、技术栈 `Rust · eframe / egui 0.29.1`、当前界面字体与字号（默认 `Noto Sans SC W325 · 16 px`，随系统配置变化）、许可协议 `MIT`、版权所有 `© 2026 David Duan`。按 `Esc`、点「关闭」或标题栏 `×` 均可关闭。
+点击工具栏最右侧的「关于」按钮，可查看：版本 `0.1.0`、构建日期 `2026-12-02`、运行平台 `Windows (x64)`、技术栈 `Rust · eframe / egui 0.29.1`、当前界面字体与字号（中文系统默认 `msyh · 12 px`，英文系统默认 `segoeui · 12 px`，随系统配置变化）、许可协议 `MIT`、版权所有 `© 2026 David Duan`。按 `Esc`、点「关闭」或标题栏 `×` 均可关闭。
 
 ## 9. 常见问题与注意事项
 
@@ -193,7 +193,7 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 - **桌面没出现在收藏里？** 桌面通过 Windows 已知文件夹接口解析，支持重定向与 OneDrive；若目录确实不存在，点击时会在状态栏提示。
 - **配置被改乱了怎么办？** 关闭程序后，用发布包里的干净 `config.ini` 覆盖同目录文件，或直接删除该文件让程序重新生成。
 - **可以换语言而不用重启吗？** 可以，系统配置的「应用 / 保存」会立即刷新整个界面。
-- **选了系统字体但界面没变化？** 该字体文件可能不存在或无法解析，程序会自动回退到内置的 Noto Sans SC W325；内置字体始终随包提供。字号设为较大值（如 32px）并「应用 / 保存」后，配置窗口会按生效字号放大以避免文字重叠；只拖动滑块不会改变窗口大小。
+- **选了字体但界面没变化？** 该字体文件可能已损坏或无法被解析，程序会自动顺次回退到默认字体与其它系统字体，不会崩溃；可换一个字体再「应用 / 保存」。另外，字体集合（`.ttc`）只使用其中的第一个字面。字号设为较大值（如 32px）并「应用 / 保存」后，配置窗口会按生效字号放大以避免文字重叠；只拖动滑块不会改变窗口大小。
 - **软件支持 macOS / Linux 吗？** 暂不支持，核心文件操作依赖 Win32 API。
 
 ---
@@ -210,7 +210,7 @@ Highlights:
 - Clipboard operations interoperable with Windows Explorer, native Windows context menus, and Recycle Bin deletion.
 - Quick filter with Chinese pinyin-initial matching.
 - English / Chinese interface and three color themes: Light, Dark and Rust (Rust by default).
-- Font (bundled font plus Windows system fonts) and text size can be changed in System Settings and take effect immediately.
+- Font (every font in the Windows Fonts folder) and text size can be changed in System Settings and take effect immediately.
 - Favorites, sidebar, tabs, theme, window geometry and system settings are all saved automatically.
 - Portable: just unzip and run; no installation required.
 
@@ -227,7 +227,7 @@ The title bar always shows the app name and version, for example `Rufdir 0.1.0`.
 5. Both panes start on the drive list, the sidebar is expanded, and Windows places the window at its default size.
 6. On exit, favorites, panes and tabs, sidebar state, theme, window geometry and system settings are written back to `config.ini`.
 
-The release contains `rufdir.exe`, `config.ini`, `resources/fonts/noto-sans-sc-w325.ttf` and 13 SVG icons in `resources/icons/` — 16 files in total. Keep the `resources/` folder next to the executable.
+The release contains `rufdir.exe`, `config.ini` and 13 SVG icons in `resources/icons/` — 15 files in total. Keep the `resources/` folder next to the executable. UI fonts come from the Windows Fonts folder and are not shipped with the app.
 
 ## 3. Interface Overview
 
@@ -332,12 +332,12 @@ Tick "Show hidden / system files" in the same dialog to include directories with
 
 Gear → System Settings → the **Appearance** section:
 
-- **Font** drop-down: 7 entries — the bundled `Noto Sans SC W325` (default, shipped with the app) and 6 Windows system fonts (Microsoft YaHei, SimHei, SimSun, DengXian, KaiTi, FangSong). System fonts are read directly from the Windows Fonts folder and are **not shipped with the release**; a missing or unparsable font file falls back to the bundled one instead of crashing.
-- **Font size** slider: integer 8–32 px, default 16 px. All UI text scales proportionally (small text 0.72×, headings 1.44×). **Moving the slider never resizes the settings window**; it only adapts to the applied size after Apply / Save. The button row stays pinned at the bottom and the content area scrolls if it ever overflows.
+- **Font** drop-down: on startup Rufdir scans `%SystemRoot%\Fonts` and lists **every** `.ttf` / `.ttc` / `.otf` / `.otc` file it finds. Entries are shown by their file name (`msyh`, `segoeui`, `simhei`, …) with no localization; the list is long, so it scrolls. Bitmap fonts (`.fon`) and other formats egui cannot parse are skipped. The default is **Microsoft YaHei (`msyh`) on Chinese Windows and Segoe UI (`segoeui`) otherwise**, placed first in the list. Font files are not shipped with the release.
+- **Font size** slider: integer 8–32 px, default **12 px**. All UI text scales proportionally (small text 0.72×, headings 1.44×). **Moving the slider never resizes the settings window**; it only adapts to the applied size after Apply / Save. The button row stays pinned at the bottom and the content area scrolls if it ever overflows.
 
-Both take effect immediately on Apply / Save — no restart needed. Cancel / `Esc` reverts to the last saved values, including changes that were only applied temporarily. Startup flags `--font=simhei` / `RUFDIR_FONT` and `--font-size=20` / `RUFDIR_FONT_SIZE` override the config file (highest priority, and are treated as this session's settings for saving). Font IDs are listed in chapter 6.
+Both take effect immediately on Apply / Save — no restart needed. Cancel / `Esc` reverts to the last saved values, including changes that were only applied temporarily. Startup flags `--font=simhei` / `RUFDIR_FONT` and `--font-size=20` / `RUFDIR_FONT_SIZE` override the config file (highest priority, and are treated as this session's settings for saving). `Font` is simply the font file name without its extension; see chapter 6.
 
-> Do not delete the bundled `resources/fonts/noto-sans-sc-w325.ttf` — it is the fallback whenever a system font is unavailable.
+> If a font file is missing or unparsable, Rufdir falls back to the default font and then to other common system fonts, and never crashes. Several usable fonts also form a glyph fallback chain — for example, when Segoe UI is used on an English system with the Chinese interface, Chinese characters are supplied by a Chinese font installed on that system. A legacy `Font=noto-sans-sc-w325` is migrated to the system default automatically.
 
 ## 6. The `config.ini` File
 
@@ -350,8 +350,8 @@ It lives next to `rufdir.exe`. Lines starting with `#` or `;` are comments. Manu
 | `[Sidebar]` | `Collapsed` | `0` | Whether the sidebar is collapsed into a rail (expanded by default) |
 | `[System]` | `ShowHiddenSystem` | `0` | Show hidden / system directories |
 | `[System]` | `Language` | `en` | UI language: `en` English / `zh` Chinese |
-| `[System]` | `Font` | `noto-sans-sc-w325` | Font ID: `noto-sans-sc-w325` (bundled) / `msyh` / `simhei` / `simsun` / `dengxian` / `kaiti` / `fangsong` |
-| `[System]` | `FontSize` | `16` | UI text size in px (integer 8–32) |
+| `[System]` | `Font` | empty | Font file name in the Windows Fonts folder without its extension (`msyh` / `segoeui` / `simhei`, …); empty = Microsoft YaHei on Chinese Windows, Segoe UI otherwise |
+| `[System]` | `FontSize` | `12` | UI text size in px (integer 8–32) |
 | `[Theme]` | `Mode` | `rust` | Theme: `light` / `dark` / `rust` |
 | `[Window]` | position and size | empty | Empty on first launch (Windows places the window); later stores position, size and maximized state |
 
@@ -375,7 +375,7 @@ File shortcuts are suspended while editing the address bar or filter box, and wh
 
 ## 8. About Dialog
 
-The rightmost toolbar button shows: version `0.1.0`, build date `2026-12-02`, platform `Windows (x64)`, built with `Rust · eframe / egui 0.29.1`, the current UI font and text size (default `Noto Sans SC W325 (bundled) · 16 px`, following System Settings), license `MIT`, and `© 2026 David Duan`. Close it with `Esc`, the Close button, or the title-bar `×`.
+The rightmost toolbar button shows: version `0.1.0`, build date `2026-12-02`, platform `Windows (x64)`, built with `Rust · eframe / egui 0.29.1`, the current UI font and text size (default `msyh · 12 px` on Chinese Windows, `segoeui · 12 px` otherwise, following System Settings), license `MIT`, and `© 2026 David Duan`. Close it with `Esc`, the Close button, or the title-bar `×`.
 
 ## 9. Tips and Troubleshooting
 
@@ -384,5 +384,5 @@ The rightmost toolbar button shows: version `0.1.0`, build date `2026-12-02`, pl
 - **Desktop missing from favorites?** The Desktop path comes from the Windows known-folder API, including redirected and OneDrive desktops. If the folder truly no longer exists, clicking it shows a warning.
 - **Settings got messed up?** Close the program, replace `config.ini` with the clean template from the release archive, or delete it and let Rufdir regenerate it.
 - **Can I switch languages without restarting?** Yes — Apply or Save refreshes the whole interface immediately.
-- **Picked a system font but nothing changed?** That font file may be missing or unparsable, so Rufdir falls back to the bundled Noto Sans SC W325, which always ships with the app. After applying a large size (e.g. 32px) the settings window grows to fit; merely moving the slider never resizes it.
+- **Picked a font but nothing changed?** That font file may be missing or unparsable, so Rufdir falls back to the default font and then to other system fonts without crashing; try another font and Apply / Save. For font collections (`.ttc`) only the first face is used. After applying a large size (e.g. 32px) the settings window grows to fit; merely moving the slider never resizes it.
 - **Any macOS / Linux build?** Not yet; core file operations depend on Win32 APIs.
