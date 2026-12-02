@@ -6,12 +6,18 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// 界面语言。`[System] Language=en|zh`，默认英文。
+///
+/// 以后要增加语言，配置界面的下拉框无需改动，只需：
+/// 1. 在枚举里加变体并加进 `ALL`；
+/// 2. 补齐 `config_value` / `from_config` / `label` / `code` 的分派；
+/// 3. 文案层 `tr()` / `tf!` 目前是「中文 / 其他英文」二元分派，改为按
+///    `current_language()` 查多语言表；`favorite_label_for()` 同理。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Language {
     English,
@@ -19,6 +25,9 @@ enum Language {
 }
 
 impl Language {
+    /// 下拉框选项的唯一数据源；加语言时只改这里，界面自动多出一项。
+    const ALL: [Self; 2] = [Self::English, Self::Chinese];
+
     fn config_value(self) -> &'static str {
         match self {
             Self::English => "en",
@@ -34,23 +43,45 @@ impl Language {
         }
     }
 
+    /// 用各语言自己的名字显示，是语言选择器的惯例。
     fn label(self) -> &'static str {
         match self {
             Self::English => "English",
             Self::Chinese => "中文",
         }
     }
+
+    /// 全局状态存编码而不是 bool：以后加语言不用再改存储层。
+    fn code(self) -> u8 {
+        match self {
+            Self::English => 0,
+            Self::Chinese => 1,
+        }
+    }
+
+    fn from_code(code: u8) -> Self {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|language| language.code() == code)
+            .unwrap_or(Self::English)
+    }
 }
 
-/// 当前界面语言：false = 英文，true = 中文。启动时由 `[System]` 初始化。
-static UI_CHINESE: AtomicBool = AtomicBool::new(false);
+/// 当前界面语言，启动时由 `[System]` 初始化。0 = English，见 `Language::code`。
+static UI_LANGUAGE: AtomicU8 = AtomicU8::new(0);
 
+fn current_language() -> Language {
+    Language::from_code(UI_LANGUAGE.load(Ordering::Relaxed))
+}
+
+/// `tr()` / `tf!` 仍按二元文案分派：中文用中文，其余暂用英文。
 fn is_chinese() -> bool {
-    UI_CHINESE.load(Ordering::Relaxed)
+    current_language() == Language::Chinese
 }
 
 fn set_language(language: Language) {
-    UI_CHINESE.store(language == Language::Chinese, Ordering::Relaxed);
+    UI_LANGUAGE.store(language.code(), Ordering::Relaxed);
 }
 
 /// 取一条界面文案。所有界面文字都通过这里按当前语言选择。
@@ -3890,20 +3921,23 @@ impl FileExplorerApp {
                 ui.add_space(12.0);
                 ui.separator();
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new(crate::tr("Language", "语言")).strong());
-                ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.radio_value(
-                        &mut self.config_draft.language,
-                        Language::English,
-                        Language::English.label(),
-                    );
-                    ui.radio_value(
-                        &mut self.config_draft.language,
-                        Language::Chinese,
-                        Language::Chinese.label(),
-                    );
+                    ui.label(egui::RichText::new(crate::tr("Language", "语言")).strong());
+                    // 选项来自 Language::ALL：以后加语言只需扩充那个数组，这里不用改。
+                    egui::ComboBox::from_id_salt("system_language")
+                        .selected_text(self.config_draft.language.label())
+                        .width(140.0)
+                        .show_ui(ui, |ui| {
+                            for language in Language::ALL {
+                                ui.selectable_value(
+                                    &mut self.config_draft.language,
+                                    language,
+                                    language.label(),
+                                );
+                            }
+                        });
                 });
+                ui.add_space(4.0);
                 ui.label(
                     egui::RichText::new(crate::tr(
                         "Takes effect on the whole interface after Apply or Save.",

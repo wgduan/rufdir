@@ -12,7 +12,7 @@ A dual-pane file manager for Windows, built with Rust and [eframe/egui](https://
 - **Drag and drop** — drag files/folders onto another pane, onto a folder row, or onto a breadcrumb segment to drop into that subdirectory. A confirmation dialog offers **Copy / Move / Cancel** (Copy is the default, so Enter copies). Press **Esc** mid-drag to cancel.
 - **Drag from Explorer** — files copied or cut in Windows Explorer can be pasted here, with cut/paste correctly treated as a move.
 - **Themes** — Dark, Light, and Rust. The selected theme is saved and restored on startup.
-- **System configuration** — the gear button in the toolbar opens a dialog to control whether hidden/system directories are shown and to switch the UI between English and Chinese, with **Apply** (session only), **Save** (persist), and **Cancel** (revert).
+- **System configuration** — the gear button in the toolbar opens a dialog to control whether hidden/system directories are shown and to pick the UI language from a drop-down (currently English / 中文), with **Apply** (session only), **Save** (persist), and **Cancel** (revert). The language list is data-driven, so adding more languages later does not require changing the dialog.
 - **About dialog** — the info button to the right of the gear shows version, build date, tech stack and license; fully localized.
 - **Persistence** — favorites, pane layout and tabs, sidebar state, theme, window position/size, and system settings are written to `config.ini` next to the executable.
 - **Fonts** — uses Noto Sans SC W325, with a build-time patch to `epaint` for smoother subpixel glyph positioning.
