@@ -123,7 +123,7 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 
 ### 5.2 界面语言
 
-齿轮 →「系统配置」→ 在「语言」下拉框中选择 `English` 或 `中文`。窗口右下角三个按钮语义如下：
+齿轮 →「系统配置」→ 窗口从上到下依次是「语言」、「外观」（字体与字号）、「文件列表」（显示隐藏 / 系统文件）；在「语言」下拉框中选择 `English` 或 `中文`。窗口右下角三个按钮语义如下：
 
 | 按钮 | 效果 |
 | --- | --- |
@@ -133,11 +133,7 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 
 切换语言会同步刷新标签标题、列标题、收藏默认名、驱动器类型名等所有缓存文案，无需重启。
 
-### 5.3 隐藏 / 系统文件
-
-同一窗口勾选「显示隐藏 / 系统文件」后，带 Hidden 或 System 属性的目录会出现在文件列表中；默认关闭。三个按钮的三态语义与语言设置相同。
-
-### 5.4 字体与字号
+### 5.3 字体与字号
 
 齿轮 →「系统配置」→「外观」区：
 
@@ -147,6 +143,10 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 字体与字号在「应用 / 保存」后立即生效，无需重启；「取消 / Esc」回滚到上次保存的值（包括已通过「应用」临时生效的改动）。也可用启动参数 `--font=simhei` / 环境变量 `RUFDIR_FONT`、`--font-size=20` / `RUFDIR_FONT_SIZE` 覆盖配置（优先级最高，并作为本次会话的设置参与保存）。配置文件里 `Font` 的值是字体文件名去掉扩展名（界面显示的是完整名称），也接受直接写完整字体名，如 `Font=Microsoft YaHei`；见第 6 章。
 
 > 字体文件缺失或无法解析时，程序会顺次使用默认字体与其它常见系统字体；多个可用字体组成字形回退链，例如英文系统用 Segoe UI 显示中文界面时，中文字符会由系统中的中文字体补齐。旧配置里的 `Font=noto-sans-sc-w325` 会自动迁移到系统默认字体。
+
+### 5.4 隐藏 / 系统文件
+
+同一窗口最下方的「文件列表」区勾选「显示隐藏 / 系统文件」后，带 Hidden 或 System 属性的目录会出现在文件列表中；默认关闭。三个按钮的三态语义与语言设置相同。
 
 ## 6. 配置文件 `config.ini`
 
@@ -315,7 +315,7 @@ Click the theme button and choose Light, Dark or Rust; the active one is marked 
 
 ### 5.2 Language
 
-Gear → System Settings → choose `English` or `中文` from the Language drop-down. The three buttons work as follows:
+Gear → System Settings → from top to bottom the dialog shows Language, Appearance (font and size), then File list (show hidden / system files); choose `English` or `中文` from the Language drop-down. The three buttons work as follows:
 
 | Button | Effect |
 | --- | --- |
@@ -325,11 +325,7 @@ Gear → System Settings → choose `English` or `中文` from the Language drop
 
 Switching language refreshes tab titles, column headers, favorite default names, drive type labels and all other cached text — no restart needed.
 
-### 5.3 Hidden / System Files
-
-Tick "Show hidden / system files" in the same dialog to include directories with Hidden or System attributes; it is off by default. Apply / Save / Cancel behave exactly as for the language setting.
-
-### 5.4 Font and Size
+### 5.3 Font and Size
 
 Gear → System Settings → the **Appearance** section:
 
@@ -339,6 +335,10 @@ Gear → System Settings → the **Appearance** section:
 Both take effect immediately on Apply / Save — no restart needed. Cancel / `Esc` reverts to the last saved values, including changes that were only applied temporarily. Startup flags `--font=simhei` / `RUFDIR_FONT` and `--font-size=20` / `RUFDIR_FONT_SIZE` override the config file (highest priority, and are treated as this session's settings for saving). In `config.ini`, `Font` is the font file name without its extension (the drop-down shows the full name), but a full font name such as `Font=Microsoft YaHei` is accepted too; see chapter 6.
 
 > If a font file is missing or unparsable, Rufdir falls back to the default font and then to other common system fonts, and never crashes. Several usable fonts also form a glyph fallback chain — for example, when Segoe UI is used on an English system with the Chinese interface, Chinese characters are supplied by a Chinese font installed on that system. A legacy `Font=noto-sans-sc-w325` is migrated to the system default automatically.
+
+### 5.4 Hidden / System Files
+
+Tick "Show hidden / system files" in the File list section at the bottom of the same dialog to include directories with Hidden or System attributes; it is off by default. Apply / Save / Cancel behave exactly as for the language setting.
 
 ## 6. The `config.ini` File
 

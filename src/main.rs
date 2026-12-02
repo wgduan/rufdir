@@ -4564,26 +4564,7 @@ impl FileExplorerApp {
                         egui::ScrollArea::vertical()
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                ui.label(
-                                    egui::RichText::new(crate::tr("File list", "文件列表"))
-                                        .strong(),
-                                );
-                                ui.add_space(6.0);
-                                ui.checkbox(
-                                    &mut self.config_draft.show_hidden_system,
-                                    crate::tr("Show hidden / system files", "显示隐藏 / 系统文件"),
-                                );
-                                ui.label(
-                                    egui::RichText::new(crate::tr(
-                                        "When enabled, directories with Hidden or System attributes are shown in the file list; when disabled they are filtered out.",
-                                        "开启后，带隐藏或系统属性的目录会显示在文件列表中；关闭时自动过滤。",
-                                    ))
-                                    .small()
-                                    .color(ui.visuals().weak_text_color()),
-                                );
-                                ui.add_space(12.0);
-                                ui.separator();
-                                ui.add_space(8.0);
+                                // 控件顺序：语言 → 字体 / 字号 → 显示隐藏 / 系统文件。
                                 ui.horizontal(|ui| {
                                     ui.label(
                                         egui::RichText::new(crate::tr("Language", "语言"))
@@ -4658,6 +4639,26 @@ impl FileExplorerApp {
                                     egui::RichText::new(crate::tr(
                                         "Shows each font's full name from its name table, sorted alphabetically; fonts without a readable name fall back to the file name. Default: Microsoft YaHei on Chinese Windows, Segoe UI otherwise. Takes effect after Apply or Save.",
                                         "按字体文件 name 表里的完整名称显示并排序；少数读不到名称的字体回退到文件名。中文系统默认微软雅黑，其它系统默认 Segoe UI；应用或保存后生效。",
+                                    ))
+                                    .small()
+                                    .color(ui.visuals().weak_text_color()),
+                                );
+                                ui.add_space(12.0);
+                                ui.separator();
+                                ui.add_space(8.0);
+                                ui.label(
+                                    egui::RichText::new(crate::tr("File list", "文件列表"))
+                                        .strong(),
+                                );
+                                ui.add_space(6.0);
+                                ui.checkbox(
+                                    &mut self.config_draft.show_hidden_system,
+                                    crate::tr("Show hidden / system files", "显示隐藏 / 系统文件"),
+                                );
+                                ui.label(
+                                    egui::RichText::new(crate::tr(
+                                        "When enabled, directories with Hidden or System attributes are shown in the file list; when disabled they are filtered out.",
+                                        "开启后，带隐藏或系统属性的目录会显示在文件列表中；关闭时自动过滤。",
                                     ))
                                     .small()
                                     .color(ui.visuals().weak_text_color()),
