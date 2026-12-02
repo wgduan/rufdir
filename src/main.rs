@@ -13,6 +13,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(windows)]
 mod windows_api {
+    use std::ffi::{c_void, OsString};
+    use std::os::windows::ffi::OsStringExt;
+    use std::path::PathBuf;
+
     #[link(name = "kernel32")]
     extern "system" {
         fn GetLogicalDrives() -> u32;
@@ -75,6 +79,63 @@ mod windows_api {
         } else {
             None
         }
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct KnownFolderId {
+        data1: u32,
+        data2: u16,
+        data3: u16,
+        data4: [u8; 8],
+    }
+
+    /// FOLDERID_Desktop：桌面可能被重定向到 OneDrive 或其它盘，
+    /// 不能简单用 USERPROFILE\Desktop。
+    const FOLDERID_DESKTOP: KnownFolderId = KnownFolderId {
+        data1: 0xB4BF_CC3A,
+        data2: 0xDB2C,
+        data3: 0x424C,
+        data4: [0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41],
+    };
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHGetKnownFolderPath(
+            folder_id: *const KnownFolderId,
+            flags: u32,
+            token: *mut c_void,
+            path: *mut *mut u16,
+        ) -> i32;
+    }
+
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoTaskMemFree(ptr: *mut c_void);
+    }
+
+    /// 取系统登记的桌面路径（含重定向 / OneDrive），失败时返回 None。
+    pub fn desktop_folder() -> Option<PathBuf> {
+        let mut wide: *mut u16 = std::ptr::null_mut();
+        let hr = unsafe {
+            SHGetKnownFolderPath(
+                &FOLDERID_DESKTOP,
+                0,
+                std::ptr::null_mut(),
+                &mut wide,
+            )
+        };
+        if hr != 0 || wide.is_null() {
+            return None;
+        }
+        let mut len = 0usize;
+        while unsafe { *wide.add(len) } != 0 {
+            len += 1;
+        }
+        let slice = unsafe { std::slice::from_raw_parts(wide, len) };
+        let path = PathBuf::from(OsString::from_wide(slice));
+        unsafe { CoTaskMemFree(wide as *mut c_void) };
+        Some(path)
     }
 }
 
@@ -5787,8 +5848,22 @@ fn default_favorites() -> Vec<(String, PathBuf)> {
         .unwrap_or_else(|| PathBuf::from("C:\\"));
 
     let mut favorites = vec![("主目录".to_string(), home.clone())];
+    // 桌面紧跟主目录：优先取系统登记的桌面路径（支持重定向 / OneDrive），
+    // 取不到时退回 USERPROFILE\Desktop。
+    #[cfg(windows)]
+    let desktop = windows_api::desktop_folder().or_else(|| {
+        let fallback = home.join("Desktop");
+        fallback.is_dir().then_some(fallback)
+    });
+    #[cfg(not(windows))]
+    let desktop = {
+        let fallback = home.join("Desktop");
+        fallback.is_dir().then_some(fallback)
+    };
+    if let Some(path) = desktop.filter(|path| path.is_dir()) {
+        favorites.push(("桌面".to_string(), path));
+    }
     let folders = [
-        ("桌面", "Desktop"),
         ("文档", "Documents"),
         ("下载", "Downloads"),
         ("图片", "Pictures"),
