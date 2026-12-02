@@ -8,7 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// 界面语言。`[System] Language=en|zh`，默认英文。
@@ -65,6 +65,134 @@ impl Language {
             .copied()
             .find(|language| language.code() == code)
             .unwrap_or(Self::English)
+    }
+}
+
+/// 界面字体。`[System] Font=<id>`，默认随包发布的 Noto Sans SC W325。
+///
+/// 内置字体之外，其余选项直接读 Windows 系统字体目录里的文件，因此不增大
+/// 发布包；文件缺失或无法解析时自动回退到内置字体。加字体只需：加枚举变体
+/// → 填进 `ALL` → 补 `config_value` / `file_name` / `label` 分派，配置界面
+/// 与读写层都不用改。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum FontChoice {
+    NotoSansScW325,
+    MicrosoftYaHei,
+    SimHei,
+    SimSun,
+    DengXian,
+    KaiTi,
+    FangSong,
+}
+
+impl FontChoice {
+    /// 下拉框选项的唯一数据源；顺序即显示顺序，也是字体回退顺序。
+    const ALL: [Self; 7] = [
+        Self::NotoSansScW325,
+        Self::MicrosoftYaHei,
+        Self::SimHei,
+        Self::SimSun,
+        Self::DengXian,
+        Self::KaiTi,
+        Self::FangSong,
+    ];
+    const DEFAULT: Self = Self::NotoSansScW325;
+
+    fn config_value(self) -> &'static str {
+        match self {
+            Self::NotoSansScW325 => "noto-sans-sc-w325",
+            Self::MicrosoftYaHei => "msyh",
+            Self::SimHei => "simhei",
+            Self::SimSun => "simsun",
+            Self::DengXian => "dengxian",
+            Self::KaiTi => "kaiti",
+            Self::FangSong => "fangsong",
+        }
+    }
+
+    /// 字体文件名：内置字体在 resources/fonts/，其余在 Windows Fonts 目录。
+    fn file_name(self) -> &'static str {
+        match self {
+            Self::NotoSansScW325 => "noto-sans-sc-w325.ttf",
+            Self::MicrosoftYaHei => "msyh.ttc",
+            Self::SimHei => "simhei.ttf",
+            Self::SimSun => "simsun.ttc",
+            Self::DengXian => "Deng.ttf",
+            Self::KaiTi => "simkai.ttf",
+            Self::FangSong => "simfang.ttf",
+        }
+    }
+
+    fn is_bundled(self) -> bool {
+        matches!(self, Self::NotoSansScW325)
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::NotoSansScW325 => {
+                crate::tr("Noto Sans SC W325 (bundled)", "Noto Sans SC W325（内置）")
+            }
+            Self::MicrosoftYaHei => crate::tr("Microsoft YaHei", "微软雅黑"),
+            Self::SimHei => crate::tr("SimHei", "黑体 SimHei"),
+            Self::SimSun => crate::tr("SimSun", "宋体 SimSun"),
+            Self::DengXian => crate::tr("DengXian", "等线 DengXian"),
+            Self::KaiTi => crate::tr("KaiTi", "楷体 KaiTi"),
+            Self::FangSong => crate::tr("FangSong", "仿宋 FangSong"),
+        }
+    }
+
+    /// 兼容三种写法：历史编号 `--font=1`、配置值 `Font=simhei`，
+    /// 以及显示名 / 文件名片段（如 `RUFDIR_FONT=w325`）。
+    fn from_config(value: &str) -> Option<Self> {
+        let needle = value.trim().to_ascii_lowercase();
+        if needle.is_empty() {
+            return None;
+        }
+        if let Ok(number) = needle.parse::<usize>() {
+            return Self::ALL.get(number.saturating_sub(1)).copied();
+        }
+        if let Some(font) = Self::ALL.iter().copied().find(|f| f.config_value() == needle) {
+            return Some(font);
+        }
+        Self::ALL.iter().copied().find(|f| {
+            f.file_name().to_ascii_lowercase().contains(&needle)
+                || f.config_value().contains(&needle)
+                || f.label().to_ascii_lowercase().contains(&needle)
+        })
+    }
+
+    /// 按优先级排好的字体文件候选：选中的排最前，其余顺次兜底。
+    /// 同时兼容「字体目录与 exe 同级」和「源码目录里 target/release 下运行」。
+    fn candidates(self) -> Vec<PathBuf> {
+        let mut bundled_dirs: Vec<PathBuf> = Vec::new();
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                bundled_dirs.push(dir.join("resources/fonts"));
+                bundled_dirs.push(dir.join("../../resources/fonts"));
+            }
+        }
+        if let Ok(cwd) = std::env::current_dir() {
+            bundled_dirs.push(cwd.join("resources/fonts"));
+        }
+        let system_fonts = std::env::var_os("SystemRoot")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("C:/Windows"))
+            .join("Fonts");
+        let paths_for = |font: FontChoice| -> Vec<PathBuf> {
+            if font.is_bundled() {
+                bundled_dirs
+                    .iter()
+                    .map(|dir| dir.join(font.file_name()))
+                    .collect()
+            } else {
+                vec![system_fonts.join(font.file_name())]
+            }
+        };
+        let mut candidates = paths_for(self);
+        for font in Self::ALL.iter().copied().filter(|&f| f != self) {
+            candidates.extend(paths_for(font));
+        }
+        candidates
     }
 }
 
@@ -4074,7 +4202,14 @@ impl FileExplorerApp {
                             (crate::tr("Build date", "构建日期"), "2026-12-02".to_string()),
                             (crate::tr("Platform", "运行平台"), "Windows (x64)".to_string()),
                             (crate::tr("Built with", "技术栈"), "Rust · eframe / egui 0.29.1".to_string()),
-                            (crate::tr("UI font", "界面字体"), "Noto Sans SC W325".to_string()),
+                            (
+                                crate::tr("UI font", "界面字体"),
+                                format!(
+                                    "{} · {} px",
+                                    self.config_current.font.label(),
+                                    self.config_current.font_size
+                                ),
+                            ),
                             (crate::tr("License", "许可协议"), "MIT".to_string()),
                             (crate::tr("Copyright", "版权所有"), "© 2026 David Duan".to_string()),
                         ];
@@ -4117,6 +4252,9 @@ impl FileExplorerApp {
         let mut apply = false;
         let mut save = false;
         let mut cancel = escape;
+        // 字号变大时窗口同步放大，避免固定尺寸把内容裁掉 / 与底部按钮重叠。
+        let scale = (f32::from(self.config_draft.font_size) / f32::from(FONT_SIZE_DEFAULT))
+            .clamp(0.9, 2.0);
         egui::Window::new(crate::tr("System Settings", "系统配置"))
             .collapsible(false)
             .resizable(false)
@@ -4124,7 +4262,7 @@ impl FileExplorerApp {
             // 明确固定尺寸：窗口高度未定时，跨轴居中的布局会把窗口撑到
             // 接近整个屏幕高，按钮也会落到正中而不是右下角。
             // 不显示标题栏的 X：关闭一律走「取消」按钮或 Esc，语义单一。
-            .fixed_size([420.0, 285.0])
+            .fixed_size([460.0 * scale, 400.0 * scale])
             .show(ctx, |ui| {
                 ui.label(egui::RichText::new(crate::tr("File list", "文件列表")).strong());
                 ui.add_space(6.0);
@@ -4168,6 +4306,46 @@ impl FileExplorerApp {
                     .small()
                     .color(ui.visuals().weak_text_color()),
                 );
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(crate::tr("Appearance", "外观")).strong());
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(crate::tr("Font", "字体"));
+                    // 选项来自 FontChoice::ALL：加字体只改那个数组，这里不用动。
+                    egui::ComboBox::from_id_salt("system_font")
+                        .selected_text(self.config_draft.font.label())
+                        .width(220.0)
+                        .show_ui(ui, |ui| {
+                            for font in FontChoice::ALL {
+                                ui.selectable_value(
+                                    &mut self.config_draft.font,
+                                    font,
+                                    font.label(),
+                                );
+                            }
+                        });
+                });
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(crate::tr("Font size", "字体大小"));
+                    ui.add(
+                        egui::Slider::new(
+                            &mut self.config_draft.font_size,
+                            FONT_SIZE_MIN..=FONT_SIZE_MAX,
+                        )
+                        .suffix(" px"),
+                    );
+                });
+                ui.label(
+                    egui::RichText::new(crate::tr(
+                        "Windows system fonts are not bundled; a missing font falls back to the bundled one. Takes effect after Apply or Save.",
+                        "系统字体不随包分发，缺失时回退到内置字体；应用或保存后生效。",
+                    ))
+                    .small()
+                    .color(ui.visuals().weak_text_color()),
+                );
                 // 底部按钮栏：bottom_up 让按钮贴住窗口下沿，Align::RIGHT 让整行靠右。
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
                     ui.horizontal(|ui| {
@@ -4196,39 +4374,43 @@ impl FileExplorerApp {
                 });
             });
         if apply {
-            self.apply_system_config(false);
+            self.apply_system_config(ctx, false);
         } else if save {
-            self.apply_system_config(true);
+            self.apply_system_config(ctx, true);
             self.config_open = false;
         } else if cancel {
-            self.cancel_system_config();
+            self.cancel_system_config(ctx);
             self.config_open = false;
         }
     }
 
     /// 让草稿值生效；`persist = true` 时同时写回配置文件。
-    fn apply_system_config(&mut self, persist: bool) {
+    fn apply_system_config(&mut self, ctx: &egui::Context, persist: bool) {
         let config = self.config_draft;
         let previous = self.config_current;
+        let font_ok = self.apply_font_settings(ctx, config);
         let mut reload = false;
         if config.show_hidden_system != previous.show_hidden_system {
             set_show_hidden_system(config.show_hidden_system);
             reload = true;
         }
+        self.config_current = config;
         if config.language != previous.language {
             set_language(config.language);
-            self.config_current = config;
             self.refresh_localized_views();
-        } else {
-            self.config_current = config;
         }
         if reload {
             self.reload_all_tabs();
         }
-        if persist {
+        if !font_ok {
+            self.set_alert(crate::tr(
+                "No usable font file found; the previous font is kept.",
+                "未找到可用字体文件，已保留原字体。",
+            ));
+        } else if persist {
             self.config_saved = config;
             self.persist_config();
-            self.set_info(crate::tr("System settings saved", "系统配置已保存").to_string());
+            self.set_info(crate::tr("System settings saved", "系统配置已保存"));
         } else {
             self.set_info(crate::tr(
                 "System settings applied (not saved to config file)",
@@ -4238,29 +4420,61 @@ impl FileExplorerApp {
     }
 
     /// 取消：丢弃草稿，并撤销本次「应用」带来的临时改动，回到已保存的配置。
-    fn cancel_system_config(&mut self) {
+    fn cancel_system_config(&mut self, ctx: &egui::Context) {
         let config = self.config_saved;
         let previous = self.config_current;
+        let font_ok = self.apply_font_settings(ctx, config);
         let mut reload = false;
         if config.show_hidden_system != previous.show_hidden_system {
             set_show_hidden_system(config.show_hidden_system);
             reload = true;
         }
+        self.config_current = config;
         if config.language != previous.language {
             set_language(config.language);
-            self.config_current = config;
             self.refresh_localized_views();
-        } else {
-            self.config_current = config;
         }
         self.config_draft = config;
         if reload {
             self.reload_all_tabs();
         }
-        self.set_info(crate::tr(
-            "System settings changes canceled",
-            "已取消系统配置修改",
-        ));
+        if font_ok {
+            self.set_info(crate::tr(
+                "System settings changes canceled",
+                "已取消系统配置修改",
+            ));
+        } else {
+            self.set_alert(crate::tr(
+                "No usable font file found; the previous font is kept.",
+                "未找到可用字体文件，已保留原字体。",
+            ));
+        }
+    }
+
+    /// 应用字体与字号：两者都能在运行时切换，不必重启。返回是否找到可用字体。
+    fn apply_font_settings(&mut self, ctx: &egui::Context, config: SystemConfig) -> bool {
+        let font_changed = config.font != self.config_current.font;
+        let size_changed = config.font_size != self.config_current.font_size;
+        let mut font_ok = true;
+        if font_changed {
+            font_ok = install_chinese_font(ctx, &config.font.candidates());
+            // 字形宽度变了，行缓存里的排版结果必须按新字体重建。
+            self.invalidate_row_caches();
+            ctx.request_repaint();
+        }
+        if size_changed {
+            install_font_size(ctx, f32::from(config.font_size));
+        }
+        font_ok
+    }
+
+    /// 字体或语言切换后丢弃行缓存，让文字按新字形重新排版。
+    fn invalidate_row_caches(&mut self) {
+        for pane in &mut self.panes {
+            for tab in &mut pane.tabs {
+                tab.row_cache = None;
+            }
+        }
     }
 
     /// 语言切换后刷新那些缓存了文案的视图（驱动器类型名、虚拟标签标题）。
@@ -5674,67 +5888,33 @@ fn transfer_paths(sources: &[PathBuf], dest_dir: &Path, is_move: bool) -> (usize
 /// 地址栏（面包屑 / 输入框）右侧留白，避免长路径直接顶到分栏右边界。
 const ADDRESS_BAR_RIGHT_GAP: f32 = 8.0;
 
-/// 字体清单：(显示名, 文件名)。只保留默认字体 W325，随程序放在
-/// resources/fonts/ 下。它是把 noto-sans-sc.ttf 的可变轴固定在
-/// wght=325 后生成的静态字体（约 10MB，笔画实、无淡灰边）：以参考
-/// 截图为准（中文墨迹高 12px、汉字步进 13px、行高 21px，属常规偏细
-/// 且笔画饱满），W325 在 14px 下峰值覆盖率 1.00/0.86 仍饱和，比
-/// W350 细一档又不会退回 W300 的发虚。
-const FONT_CHOICES: &[(&str, &str)] = &[
-    ("Noto Sans SC W325", "noto-sans-sc-w325.ttf"),
-];
-
-/// 解析字体选择：命令行 --font=... > 环境变量 RUFDIR_FONT > 默认 W325。
-/// 值可以是编号 1，也可以是显示名/文件名片段（不区分大小写）。
-/// 返回按优先级排列的候选路径列表。
-fn resolve_font_choice() -> Vec<PathBuf> {
+/// 命令行 / 环境变量里显式指定的字体（`--font=` / `RUFDIR_FONT`）。
+/// 优先级高于配置文件；没指定或值不认识时返回 `None`。
+fn resolve_font_arg() -> Option<FontChoice> {
     let requested = std::env::args()
         .find_map(|a| a.strip_prefix("--font=").map(|s| s.to_string()))
-        .or_else(|| std::env::var("RUFDIR_FONT").ok())
-        .unwrap_or_else(|| "1".to_string());
-    let needle = requested.to_ascii_lowercase();
-    let mut index = 0usize;
-    if let Ok(n) = needle.parse::<usize>() {
-        if (1..=FONT_CHOICES.len()).contains(&n) {
-            index = n - 1;
-        }
-    } else {
-        for (i, (label, file)) in FONT_CHOICES.iter().enumerate() {
-            if label.to_ascii_lowercase().contains(&needle)
-                || file.to_ascii_lowercase().contains(&needle)
-            {
-                index = i;
-                break;
-            }
-        }
-    }
+        .or_else(|| std::env::var("RUFDIR_FONT").ok())?;
+    FontChoice::from_config(&requested)
+}
 
-    // 同时兼容「字体目录与 exe 同级」和「源码目录里 target/release 下运行」两种布局。
-    let mut fonts_dirs: Vec<PathBuf> = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            fonts_dirs.push(dir.join("resources/fonts"));
-            fonts_dirs.push(dir.join("../../resources/fonts"));
-        }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        fonts_dirs.push(cwd.join("resources/fonts"));
-    }
+/// 界面字号范围（整数 px），与配置窗口的滑块一致。
+const FONT_SIZE_MIN: u8 = 8;
+const FONT_SIZE_MAX: u8 = 32;
+const FONT_SIZE_DEFAULT: u8 = 16;
 
-    let mut candidates = Vec::new();
-    // 选中的字体排在最前，其余按原顺序作为回退。
-    for i in std::iter::once(index).chain((0..FONT_CHOICES.len()).filter(|&i| i != index)) {
-        for dir in &fonts_dirs {
-            candidates.push(dir.join(FONT_CHOICES[i].1));
-        }
-    }
-    // 附带字体都找不到时回退到系统字体，保证中文不会变方框。
-    candidates.extend([
-        PathBuf::from("C:/Windows/Fonts/msyh.ttc"),
-        PathBuf::from("C:/Windows/Fonts/msyhl.ttc"),
-        PathBuf::from("C:/Windows/Fonts/simhei.ttf"),
-    ]);
-    candidates
+fn normalize_font_size(value: f32) -> u8 {
+    value
+        .round()
+        .clamp(f32::from(FONT_SIZE_MIN), f32::from(FONT_SIZE_MAX))
+        as u8
+}
+
+/// 命令行 / 环境变量里显式指定的字号（`--font-size=` / `RUFDIR_FONT_SIZE`）。
+fn resolve_font_size_arg() -> Option<u8> {
+    let requested = std::env::args()
+        .find_map(|a| a.strip_prefix("--font-size=").map(|s| s.to_string()))
+        .or_else(|| std::env::var("RUFDIR_FONT_SIZE").ok())?;
+    requested.parse::<f32>().ok().map(normalize_font_size)
 }
 
 /// 命令行 / 环境变量里显式指定的配色（`--theme=light|dark|rust` / `RUFDIR_THEME`）。
@@ -5796,37 +5976,28 @@ fn resolve_theme() -> Theme {
     resolve_theme_arg().or_else(load_theme).unwrap_or(Theme::Rust)
 }
 
-/// 界面字号：默认 16px（在 15px 基础上再大一档；W325 在此字号下
-/// 峰值覆盖率仍饱和，笔画不会发虚），可用 `--font-size=...` / `RUFDIR_FONT_SIZE` 覆盖。
-/// 限制在 8~32 之间，解析失败时回退 16。
-fn resolve_font_size() -> f32 {
-    let requested = std::env::args()
-        .find_map(|a| a.strip_prefix("--font-size=").map(|s| s.to_string()))
-        .or_else(|| std::env::var("RUFDIR_FONT_SIZE").ok())
-        .unwrap_or_else(|| "16".to_string());
-    requested
-        .parse::<f32>()
-        .ok()
-        .filter(|s| (8.0..=32.0).contains(s))
-        .unwrap_or(16.0)
-}
-
-/// 只调整字号，字体族/颜色/间距保持不变。
+/// 只调整字号，字体族/颜色/间距保持不变。启动与运行时切换都走这里。
 /// 其余 TextStyle 按 egui 默认比例缩放：Small 0.72×、Heading 1.44×。
+///
+/// egui 为 Dark / Light 各存一份 Style，`set_visuals` 会根据当前配色换用
+/// 其中一份。只改当前那份的话，启动时设置主题或运行中切换配色都会把字号
+/// 悄悄还原成默认值，所以这里两套 Style 一起改。
 fn install_font_size(ctx: &egui::Context, size: f32) {
-    let mut style = (*ctx.style()).clone();
-    for (text_style, font_id) in style.text_styles.iter_mut() {
-        let new_size = match text_style {
-            egui::TextStyle::Small => size * 0.72,
-            egui::TextStyle::Body
-            | egui::TextStyle::Button
-            | egui::TextStyle::Monospace => size,
-            egui::TextStyle::Heading => size * 1.44,
-            _ => continue,
-        };
-        font_id.size = new_size;
+    for theme in [egui::Theme::Dark, egui::Theme::Light] {
+        ctx.style_mut_of(theme, |style| {
+            for (text_style, font_id) in style.text_styles.iter_mut() {
+                let new_size = match text_style {
+                    egui::TextStyle::Small => size * 0.72,
+                    egui::TextStyle::Body
+                    | egui::TextStyle::Button
+                    | egui::TextStyle::Monospace => size,
+                    egui::TextStyle::Heading => size * 1.44,
+                    _ => continue,
+                };
+                font_id.size = new_size;
+            }
+        });
     }
-    ctx.set_style(style);
 }
 
 /// 窗口 / 任务栏图标：直接内嵌精简后的 `rufdir.png`（256×256、带透明通道）。
@@ -5843,8 +6014,15 @@ fn app_icon() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result<()> {
-    let font_candidates = resolve_font_choice();
-    let font_size = resolve_font_size();
+    // 系统配置要在建 Tab（构造时就会列目录）之前读出并设到全局开关上，
+    // 否则启动时恢复的分栏会按默认值过滤隐藏 / 系统目录；字体与字号也要
+    // 在首帧安装字体前确定，所以四项都在 load_system_config 里一次读完。
+    let system = load_system_config();
+    let font_candidates = system.font.candidates();
+    let font_size = f32::from(system.font_size);
+    set_show_hidden_system(system.show_hidden_system);
+    // 界面语言同样要在建 UI 之前设好。
+    set_language(system.language);
     // 上次退出时记下的窗口几何：有就按原位置/大小开窗，没有就用默认尺寸。
     let saved_window = load_window_geometry();
     let inner_size = saved_window
@@ -5871,19 +6049,13 @@ fn main() -> eframe::Result<()> {
 
     // 标题栏统一显示「软件名 + 版本号」，字体名与字号不再挤占标题栏。
     let title = format!("Rufdir {}", env!("CARGO_PKG_VERSION"));
-    // 系统配置要在建 Tab（构造时就会列目录）之前读出并设到全局开关上，
-    // 否则启动时恢复的分栏会按默认值过滤隐藏 / 系统目录。
-    let system = load_system_config();
-    set_show_hidden_system(system.show_hidden_system);
-    // 界面语言同样要在建 UI 之前设好。
-    set_language(system.language);
     // 配色只解析一次：命令行 > 配置里上次用的 > 默认铁锈色。
     let theme = resolve_theme();
     eframe::run_native(
         &title,
         options,
         Box::new(move |context| {
-            install_chinese_font(context, &font_candidates);
+            install_chinese_font(&context.egui_ctx, &font_candidates);
             install_font_size(&context.egui_ctx, font_size);
             // 先按初始配色设置一次，避免首帧闪一下浅色再切深色。
             context.egui_ctx.set_visuals(theme.visuals());
@@ -5892,34 +6064,58 @@ fn main() -> eframe::Result<()> {
     )
 }
 
-fn install_chinese_font(context: &eframe::CreationContext<'_>, candidates: &[PathBuf]) {
-    // candidates 由 resolve_font_choice 按优先级排好（附带字体 → 系统字体兜底）。
-    // 只加载第一个可读的文件，避免把多个中文字体同时常驻进内存。
-    for path in candidates {
-        if let Ok(bytes) = fs::read(path) {
-            // 把字体字节一次性泄漏为 'static 切片。FontData 用 Cow::Owned 时，
-            // FontDefinitions 会被 egui 克隆、ab_glyph 解析时又克隆一次，
-            // 中文字体因此常驻多份；Cow::Borrowed 让所有副本共享同一份数据
-            // （进程生命周期内字体本来就需要一直存在）。
-            let font_bytes: &'static [u8] = Box::leak(bytes.into_boxed_slice());
-            let mut fonts = FontDefinitions::default();
-            fonts
-                .font_data
-                .insert("chinese".to_string(), FontData::from_static(font_bytes));
-            fonts
-                .families
-                .entry(FontFamily::Proportional)
-                .or_default()
-                .insert(0, "chinese".to_string());
-            fonts
-                .families
-                .entry(FontFamily::Monospace)
-                .or_default()
-                .insert(0, "chinese".to_string());
-            context.egui_ctx.set_fonts(fonts);
-            return;
+/// 已加载字体字节缓存：切换字体时反复 `set_fonts` 不再重复泄漏同一份数据。
+static FONT_CACHE: OnceLock<Mutex<HashMap<PathBuf, &'static [u8]>>> = OnceLock::new();
+
+fn load_font_bytes(path: &Path) -> Option<&'static [u8]> {
+    let cache = FONT_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(map) = cache.lock() {
+        if let Some(bytes) = map.get(path) {
+            return Some(*bytes);
         }
     }
+    let bytes = fs::read(path).ok()?;
+    // egui 在 set_fonts 之后解析字体，解析失败会直接 panic；这里先按 face 0
+    // 验一次，无法解析的系统字体（含某些 TTC）会被跳过，回退到下一个候选。
+    if ab_glyph::FontRef::try_from_slice_and_index(&bytes, 0).is_err() {
+        return None;
+    }
+    // 把字体字节一次性泄漏为 'static 切片。FontData 用 Cow::Owned 时，
+    // FontDefinitions 会被 egui 克隆、ab_glyph 解析时又克隆一次，中文字体
+    // 因此常驻多份；Cow::Borrowed 让所有副本共享同一份数据
+    // （进程生命周期内字体本来就需要一直存在）。
+    let leaked: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+    if let Ok(mut map) = cache.lock() {
+        map.insert(path.to_path_buf(), leaked);
+    }
+    Some(leaked)
+}
+
+/// 安装中文字体：取第一个可用候选，设为 Proportional / Monospace 首选字体。
+/// 启动与运行时切换都走这里（`ctx.set_fonts` 可重复调用）；返回是否成功。
+fn install_chinese_font(ctx: &egui::Context, candidates: &[PathBuf]) -> bool {
+    for path in candidates {
+        let Some(font_bytes) = load_font_bytes(path) else {
+            continue;
+        };
+        let mut fonts = FontDefinitions::default();
+        fonts
+            .font_data
+            .insert("chinese".to_string(), FontData::from_static(font_bytes));
+        fonts
+            .families
+            .entry(FontFamily::Proportional)
+            .or_default()
+            .insert(0, "chinese".to_string());
+        fonts
+            .families
+            .entry(FontFamily::Monospace)
+            .or_default()
+            .insert(0, "chinese".to_string());
+        ctx.set_fonts(fonts);
+        return true;
+    }
+    false
 }
 
 fn refresh_drives() -> Vec<DriveInfo> {
@@ -6263,48 +6459,70 @@ struct SystemConfig {
     show_hidden_system: bool,
     /// 界面语言，默认英文。
     language: Language,
+    /// 界面字体，默认随包的 Noto Sans SC W325。
+    font: FontChoice,
+    /// 界面字号（整数 px，8~32）。
+    font_size: u8,
 }
 
 /// 读取 `[System]` 段。缺段、缺字段或值不认识时按默认处理
-/// （隐藏系统目录 + 英文界面）。
+/// （隐藏系统目录 + 英文界面 + 内置字体 16px）。
+/// 命令行 / 环境变量优先级最高，覆盖后作为本次会话的设置参与三态管理。
 fn load_system_config() -> SystemConfig {
     let mut config = SystemConfig {
         show_hidden_system: false,
         language: Language::English,
+        font: FontChoice::DEFAULT,
+        font_size: FONT_SIZE_DEFAULT,
     };
-    let Some(path) = config_path() else {
-        return config;
-    };
-    let Ok(text) = fs::read_to_string(&path) else {
-        return config;
-    };
-    let mut in_section = false;
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
-            continue;
-        }
-        if line.starts_with('[') && line.ends_with(']') {
-            in_section = line[1..line.len() - 1].trim() == "System";
-            continue;
-        }
-        if !in_section {
-            continue;
-        }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        match key.trim() {
-            "ShowHiddenSystem" => {
-                config.show_hidden_system = matches!(value.trim(), "1" | "true" | "yes" | "on");
-            }
-            "Language" => {
-                if let Some(language) = Language::from_config(value.trim()) {
-                    config.language = language;
+    if let Some(path) = config_path() {
+        if let Ok(text) = fs::read_to_string(&path) {
+            let mut in_section = false;
+            for line in text.lines() {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+                    continue;
+                }
+                if line.starts_with('[') && line.ends_with(']') {
+                    in_section = line[1..line.len() - 1].trim() == "System";
+                    continue;
+                }
+                if !in_section {
+                    continue;
+                }
+                let Some((key, value)) = line.split_once('=') else {
+                    continue;
+                };
+                match key.trim() {
+                    "ShowHiddenSystem" => {
+                        config.show_hidden_system =
+                            matches!(value.trim(), "1" | "true" | "yes" | "on");
+                    }
+                    "Language" => {
+                        if let Some(language) = Language::from_config(value.trim()) {
+                            config.language = language;
+                        }
+                    }
+                    "Font" => {
+                        if let Some(font) = FontChoice::from_config(value.trim()) {
+                            config.font = font;
+                        }
+                    }
+                    "FontSize" => {
+                        if let Ok(size) = value.trim().parse::<f32>() {
+                            config.font_size = normalize_font_size(size);
+                        }
+                    }
+                    _ => {}
                 }
             }
-            _ => {}
         }
+    }
+    if let Some(font) = resolve_font_arg() {
+        config.font = font;
+    }
+    if let Some(size) = resolve_font_size_arg() {
+        config.font_size = size;
     }
     config
 }
@@ -6337,7 +6555,8 @@ fn write_config(
          # [Panes] saved tabs of each pane: PaneN=active index|path|path...\n\
          #   An empty path shows the drive list; lines starting with # or ; are comments.\n\
          # [Sidebar] whether the sidebar is collapsed into a narrow icon rail (1 = collapsed).\n\
-         # [System] ShowHiddenSystem=0/1 (show hidden/system dirs); Language=en|zh (UI language, default en).\n\
+         # [System] ShowHiddenSystem=0/1; Language=en|zh; Font=<id>; FontSize=8-32 (UI text px).\n\
+         #   Font: noto-sans-sc-w325 (bundled) | msyh | simhei | simsun | dengxian | kaiti | fangsong.\n\
          # [Theme] last used color scheme: dark, light or rust.\n\
          # [Window] last window position (outer top-left) and inner size, in logical pixels.\n\
          #   Left empty on first run; Rufdir uses the default size and lets Windows place the window.\n\
@@ -6378,6 +6597,10 @@ fn write_config(
     ));
     text.push_str("# UI language: en = English, zh = Chinese.\n");
     text.push_str(&format!("Language={}\n", system.language.config_value()));
+    text.push_str("# Font: bundled font or a Windows system font.\n");
+    text.push_str(&format!("Font={}\n", system.font.config_value()));
+    text.push_str("# FontSize: UI text size in px (8-32).\n");
+    text.push_str(&format!("FontSize={}\n", system.font_size));
     text.push_str("\n[Theme]\n");
     text.push_str(&format!(
         "Mode={}\n",
