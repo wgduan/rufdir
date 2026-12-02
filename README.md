@@ -2,6 +2,8 @@
 
 A dual-pane file manager for Windows, built with Rust and [eframe/egui](https://github.com/emilk/egui). It emphasizes multi-tab browsing, drag-and-drop transfers between panes, and fully persisted UI state.
 
+Bilingual user guide (中文 / English): [HELP.md](HELP.md).
+
 > Rufdir is currently Windows-only: it calls Win32 APIs for drive enumeration, hidden/system attributes, clipboard file operations, and the Recycle Bin.
 
 ## Features
