@@ -93,6 +93,33 @@ fn tr(en: &'static str, zh: &'static str) -> &'static str {
     }
 }
 
+/// 快速过滤用的检索键：「小写文件名 + '\0' + 拼音首字母 / ASCII 字母数字串」。
+/// 一次 `contains` 同时满足「只包含输入字符」与「按中文拼音首字母过滤」；
+/// '\0' 不会出现在用户输入里，所以匹配不会跨越两段。标点、空格等分隔符在
+/// 第二段跳过，让首字母保持连续（"新建 文件夹" → xjwjj）。
+/// 该串随行缓存一起生成，Win32 字符转换只在目录刷新时发生，不落每帧热路径。
+fn filter_search_key(name: &str) -> String {
+    let mut key = name.to_lowercase();
+    key.push('\0');
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            key.push(ch.to_ascii_lowercase());
+        } else if let Some(initial) = windows_api::pinyin_initial(ch) {
+            key.push(char::from(initial.to_ascii_lowercase()));
+        }
+    }
+    key
+}
+
+/// `query` 由调用方统一转小写；空串表示不过滤（显示全部）。
+fn filter_matches(search_key: &str, query: &str) -> bool {
+    query.is_empty() || search_key.contains(query)
+}
+
+fn filter_edit_id() -> egui::Id {
+    egui::Id::new("quick_filter_edit")
+}
+
 /// 默认收藏项的名字随界面语言切换；用户自己起的名字保持原样。
 fn favorite_label_for(label: &str, language: Language) -> String {
     const PAIRS: [(&str, &str); 7] = [
@@ -139,6 +166,16 @@ mod windows_api {
             free_bytes_available: *mut u64,
             total_number_of_bytes: *mut u64,
             total_number_of_free_bytes: *mut u64,
+        ) -> i32;
+        fn WideCharToMultiByte(
+            code_page: u32,
+            flags: u32,
+            wide_char_str: *const u16,
+            wide_char_str_len: i32,
+            multi_byte_str: *mut u8,
+            multi_byte_str_len: i32,
+            default_char: *const u8,
+            used_default_char: *mut i32,
         ) -> i32;
     }
 
@@ -250,12 +287,57 @@ mod windows_api {
         unsafe { CoTaskMemFree(wide as *mut c_void) };
         Some(path)
     }
+
+    /// 汉字 → 拼音首字母（A-Z）。用 Win32 把字符转成 GBK(CP936)，再按
+    /// GB2312 一级字库「按拼音排序」的区位码区间查表，避免引入拼音库或维护
+    /// 几千字的映射表。非汉字、二级字库（按部首排序）、无法转换的字符返回 None。
+    /// 边界为 A..Z 各组首字（无 I / U / V 开头的拼音），末位是「座」之后的哨兵。
+    pub fn pinyin_initial(ch: char) -> Option<u8> {
+        const BOUNDS: [i32; 24] = [
+            1601, 1637, 1833, 2078, 2274, 2302, 2433, 2594, 2787, 3106, 3212, 3472,
+            3635, 3722, 3730, 3858, 4027, 4086, 4390, 4558, 4684, 4925, 5249, 5600,
+        ];
+        const LETTERS: &[u8; 23] = b"ABCDEFGHJKLMNOPQRSTWXYZ";
+        let codepoint = ch as u32;
+        if codepoint < 0x80 || codepoint > 0xFFFF {
+            return None;
+        }
+        let wide = [codepoint as u16];
+        let mut bytes = [0u8; 2];
+        let written = unsafe {
+            WideCharToMultiByte(
+                936,
+                0,
+                wide.as_ptr(),
+                1,
+                bytes.as_mut_ptr(),
+                2,
+                std::ptr::null(),
+                std::ptr::null_mut(),
+            )
+        };
+        if written != 2 || bytes[0] < 0xB0 || bytes[0] > 0xD7 || bytes[1] < 0xA1 {
+            return None;
+        }
+        // 区位码 = (高位字节 - 0xA0) * 100 + (低位字节 - 0xA0)
+        let area = (bytes[0] as i32 - 0xA0) * 100 + (bytes[1] as i32 - 0xA0);
+        for i in 0..LETTERS.len() {
+            if area >= BOUNDS[i] && area < BOUNDS[i + 1] {
+                return Some(LETTERS[i]);
+            }
+        }
+        None
+    }
 }
 
 #[cfg(not(windows))]
 mod windows_api {
     pub fn key_down(_virtual_key: i32) -> bool {
         false
+    }
+
+    pub fn pinyin_initial(_ch: char) -> Option<u8> {
+        None
     }
 }
 
@@ -1391,6 +1473,8 @@ struct RowView {
     name: Arc<egui::Galley>,
     size: Arc<egui::Galley>,
     time: Arc<egui::Galley>,
+    /// 快速过滤的检索键（原名 + 拼音首字母），随排版缓存一起生成。
+    search_key: String,
 }
 
 struct RowCache {
@@ -1669,6 +1753,7 @@ impl Tab {
             labels
                 .iter()
                 .map(|(name, size, time)| RowView {
+                    search_key: crate::filter_search_key(name),
                     name: fonts.layout_no_wrap(
                         name.clone(),
                         font_id.clone(),
@@ -2781,6 +2866,13 @@ struct FileExplorerApp {
     prev_ctrl_x_down: bool,
     prev_ctrl_a_down: bool,
     prev_esc_down: bool,
+    /// 快速过滤：当前激活栏状态栏里的输入框是否打开、输入内容、待请求焦点、
+    /// 输入框矩形（用于点击时保留焦点），以及 36 个字母/数字键的上一帧按下状态。
+    filter_open: bool,
+    filter_query: String,
+    filter_focus_pending: bool,
+    filter_edit_rect: Option<egui::Rect>,
+    prev_alnum: [bool; 36],
     /// 窗口位置（外框左上角）与内容区大小，每帧从 viewport 更新，退出时写进配置。
     /// 最大化时保留最大化之前的普通尺寸，这样下次启动取消最大化能回到原大小。
     window_pos: Option<egui::Pos2>,
@@ -2867,6 +2959,11 @@ impl FileExplorerApp {
             path_edit_focused: false,
             path_edit_id: None,
             path_edit_rect: None,
+            filter_open: false,
+            filter_query: String::new(),
+            filter_focus_pending: false,
+            filter_edit_rect: None,
+            prev_alnum: [false; 36],
             pending_permanent_delete: None,
             pending_transfer: None,
             drag_payload: None,
@@ -2981,6 +3078,7 @@ impl FileExplorerApp {
         const VK_X: i32 = 0x58;
         const VK_A: i32 = 0x41;
         const VK_ESCAPE: i32 = 0x1B;
+        const VK_MENU: i32 = 0x12; // Alt
 
         // 轮询需要持续重绘（eframe 默认只在有事件时重绘）。
         // 30ms 足够覆盖真人按键的按住时长，又不会让空闲时 CPU 占用过高。
@@ -2999,10 +3097,14 @@ impl FileExplorerApp {
             )
         });
         if primary_clicked {
-            let inside_edit = match (self.path_edit_rect, pointer_pos) {
-                (Some(rect), Some(pos)) => rect.contains(pos),
-                _ => false,
-            };
+            // 地址栏和快速过滤输入框都允许保留 egui 焦点，点其它地方才让位。
+            let inside_edit = pointer_pos.map_or(false, |pos| {
+                self.path_edit_rect
+                    .map_or(false, |rect| rect.contains(pos))
+                    || self
+                        .filter_edit_rect
+                        .map_or(false, |rect| rect.contains(pos))
+            });
             if !inside_edit {
                 ctx.memory_mut(|mem| {
                     if let Some(focused_id) = mem.focused() {
@@ -3050,6 +3152,70 @@ impl FileExplorerApp {
         self.prev_ctrl_a_down = ctrl_a_down;
         self.prev_esc_down = esc_down;
 
+        // 快速过滤：只检测字母 / 数字键的「刚按下」上升沿（VK_0..9、VK_A..Z），
+        // 与现有快捷键一致用 GetAsyncKeyState 轮询；Ctrl / Alt 组合不触发。
+        let alt_down = down(VK_MENU);
+        // 过滤输入框聚焦时，文件快捷键让位给文本编辑（Ctrl+A / Ctrl/C 等）。
+        let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
+        let mut typed: Option<char> = None;
+        for index in 0..36usize {
+            let virtual_key = if index < 10 {
+                0x30 + index as i32
+            } else {
+                0x41 + (index - 10) as i32
+            };
+            let pressed = down(virtual_key);
+            if pressed && !self.prev_alnum[index] && typed.is_none() {
+                typed = Some(if index < 10 {
+                    char::from(b'0' + index as u8)
+                } else {
+                    let letter = char::from(b'A' + (index - 10) as u8);
+                    if shift_held {
+                        letter
+                    } else {
+                        letter.to_ascii_lowercase()
+                    }
+                });
+            }
+            self.prev_alnum[index] = pressed;
+        }
+
+        // Esc 优先关闭过滤框，并消费掉这一帧的 Esc，避免同时取消剪切 / 关弹窗。
+        if esc_pressed && self.filter_open {
+            self.filter_open = false;
+            self.filter_query.clear();
+            return;
+        }
+
+        // 地址栏开始编辑时退出过滤，避免两处输入互相抢字符。
+        if self.path_edit_focused && self.filter_open {
+            self.filter_open = false;
+            self.filter_query.clear();
+        }
+
+        // 弹窗 / 确认框 / 拖拽期间不接受新的过滤输入。
+        let filter_blocked = self.path_edit_focused
+            || self.pending_permanent_delete.is_some()
+            || self.pending_transfer.is_some()
+            || self.config_open
+            || self.about_open
+            || self.drag_payload.is_some();
+        if !filter_blocked && !alt_down && !ctrl_down {
+            if let Some(character) = typed {
+                if !self.filter_open {
+                    self.filter_open = true;
+                    self.filter_query.clear();
+                    self.filter_query.push(character);
+                    self.filter_focus_pending = true;
+                } else if !filter_edit_focused {
+                    // 输入框失焦（例如点过文件列表）时继续追加字符并重新聚焦。
+                    self.filter_query.push(character);
+                    self.filter_focus_pending = true;
+                }
+                // 输入框已聚焦时交给 TextEdit 自己处理，避免字符重复。
+            }
+        }
+
         // 地址栏编辑期间、确认框弹出期间、或系统配置 / 关于窗口打开期间，
         // 快捷键不触发文件操作。
         if self.path_edit_focused
@@ -3057,6 +3223,7 @@ impl FileExplorerApp {
             || self.pending_transfer.is_some()
             || self.config_open
             || self.about_open
+            || filter_edit_focused
         {
             return;
         }
@@ -3072,20 +3239,46 @@ impl FileExplorerApp {
         }
 
         if select_all_pressed {
+            // Ctrl+A 只全选当前可见项，否则过滤时会把被隐藏的文件一起选上。
+            let filtering = self.filter_open;
+            let query = if filtering {
+                self.filter_query.to_lowercase()
+            } else {
+                String::new()
+            };
             let tab = self.panes[self.active_pane].active_mut();
             let count = tab.entries.len();
             tab.selected.clear();
-            tab.selected.extend(0..count);
+            for (index, entry) in tab.entries.iter().enumerate() {
+                if !filtering
+                    || crate::filter_matches(&crate::filter_search_key(&entry.name), &query)
+                {
+                    tab.selected.insert(index);
+                }
+            }
+            let selected_count = tab.selected.len();
             tab.selection_anchor = if count > 0 { Some(0) } else { None };
-            self.status = crate::tf!("{} items selected", "已选中 {} 个项目", count);
+            self.status = crate::tf!("{} items selected", "已选中 {} 个项目", selected_count);
         }
 
         // 当前分栏的全部选中项（多选）：(路径, 名称)，按下标顺序排列。
         let selected: Vec<(PathBuf, String)> = {
+            // 过滤中被隐藏的选中项不参与复制 / 剪切 / 删除 / 打开，
+            // 避免「只看得见 3 个却一次操作 30 个」。
+            let filtering = self.filter_open;
+            let query = if filtering {
+                self.filter_query.to_lowercase()
+            } else {
+                String::new()
+            };
             let tab = self.panes[self.active_pane].active_tab();
             tab.selected
                 .iter()
                 .filter_map(|&index| tab.entries.get(index))
+                .filter(|entry| {
+                    !filtering
+                        || crate::filter_matches(&crate::filter_search_key(&entry.name), &query)
+                })
                 .map(|entry| (entry.path.clone(), entry.name.clone()))
                 .collect()
         };
@@ -4562,6 +4755,12 @@ impl FileExplorerApp {
                     input.focused && windows_api::key_down(0x10),
                 )
             });
+            // 排版缓存只在目录内容 / 缩放变化时重建，不再每帧重新量文字。
+            // 先建缓存：底部状态栏要用缓存里的检索键统计过滤后的可见条数。
+            {
+                let tab = self.panes[pane_index].active_mut();
+                tab.ensure_row_cache(ui);
+            }
             // 分栏底部状态栏：先占住底部空间，再画文件列表。列表是
             // `auto_shrink([false,false])` 会吃掉整块剩余高度，否则状态栏会被顶出可视区。
             {
@@ -4589,20 +4788,75 @@ impl FileExplorerApp {
                     // 文件夹的大小不在这里统计（要递归遍历，代价太大），单独说明数量。
                     crate::tf!("{selected_count} items selected ({selected_dirs} folders) · files total {} · {item_count} items in all", "已选中 {selected_count} 个项目（含 {selected_dirs} 个文件夹）· 文件合计 {} · 共 {item_count} 个项目", format_bytes(selected_bytes))
                 };
+
+                // 快速过滤输入框只出现在「当前选中的文件列表栏」底部状态栏。
+                let show_filter = is_active && self.filter_open;
+                let query = if show_filter {
+                    self.filter_query.to_lowercase()
+                } else {
+                    String::new()
+                };
+                let visible_count = if show_filter {
+                    tab.row_cache.as_ref().map_or(0, |cache| {
+                        cache
+                            .rows
+                            .iter()
+                            .filter(|row| crate::filter_matches(&row.search_key, &query))
+                            .count()
+                    })
+                } else {
+                    item_count
+                };
+                let query_mut = &mut self.filter_query;
+                let focus_pending = &mut self.filter_focus_pending;
+                let edit_rect = &mut self.filter_edit_rect;
+                let mut close_clicked = false;
                 egui::TopBottomPanel::bottom(egui::Id::new(("pane_status", pane_index)))
                     .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(2.0, 2.0)))
                     .show_inside(ui, |ui| {
-                        ui.label(
-                            egui::RichText::new(text)
-                                .small()
-                                .color(ui.visuals().weak_text_color()),
-                        );
+                        if show_filter {
+                            ui.horizontal(|ui| {
+                                let response = ui.add_sized(
+                                    [170.0, 20.0],
+                                    TextEdit::singleline(query_mut)
+                                        .id(filter_edit_id())
+                                        .hint_text(crate::tr("Filter files…", "过滤文件…")),
+                                );
+                                *edit_rect = Some(response.rect);
+                                if *focus_pending {
+                                    response.request_focus();
+                                    *focus_pending = false;
+                                }
+                                if ui.small_button("×")
+                                    .on_hover_text(crate::tr(
+                                        "Close filter (Esc)",
+                                        "关闭过滤（Esc）",
+                                    ))
+                                    .clicked()
+                                {
+                                    close_clicked = true;
+                                }
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{} / {}",
+                                        visible_count, item_count
+                                    ))
+                                    .small()
+                                    .color(ui.visuals().weak_text_color()),
+                                );
+                            });
+                        } else {
+                            ui.label(
+                                egui::RichText::new(text)
+                                    .small()
+                                    .color(ui.visuals().weak_text_color()),
+                            );
+                        }
                     });
-            }
-            // 排版缓存只在目录内容 / 缩放变化时重建，不再每帧重新量文字。
-            {
-                let tab = self.panes[pane_index].active_mut();
-                tab.ensure_row_cache(ui);
+                if close_clicked {
+                    self.filter_open = false;
+                    self.filter_query.clear();
+                }
             }
             {
                 let tab = self.panes[pane_index].active_tab();
@@ -4655,7 +4909,19 @@ impl FileExplorerApp {
                         // 每一行都按整行宽度自绘：选中/悬停时整行铺底色，
                         // 而不是只高亮文件名那一小截（与资源管理器一致）。
                         let row_height = ui.text_style_height(&egui::TextStyle::Button) + 6.0;
+                        // 过滤只作用于当前激活栏；被隐藏的行不占位、不参与绘制与交互。
+                        let filter_query = if is_active && self.filter_open {
+                            self.filter_query.to_lowercase()
+                        } else {
+                            String::new()
+                        };
+                        let mut visible_index = 0usize;
                         for (index, row) in rows.iter().enumerate() {
+                            if !crate::filter_matches(&row.search_key, &filter_query) {
+                                continue;
+                            }
+                            let display_index = visible_index;
+                            visible_index += 1;
                             let entry = &tab.entries[index];
                             let selected = tab.selected.contains(&index);
                             let (rect, response) = ui.allocate_exact_size(
@@ -4667,7 +4933,7 @@ impl FileExplorerApp {
                                 visuals.selection.bg_fill
                             } else if response.hovered() {
                                 visuals.widgets.hovered.weak_bg_fill
-                            } else if index % 2 == 1 {
+                            } else if display_index % 2 == 1 {
                                 visuals.faint_bg_color
                             } else {
                                 egui::Color32::TRANSPARENT
@@ -5153,6 +5419,9 @@ impl eframe::App for FileExplorerApp {
                         self.about_open = true;
                         // 两个窗口都居中，互斥以免互相盖住。
                         self.config_open = false;
+                        // 居中弹窗与过滤输入框互斥，避免 Esc 语义打架。
+                        self.filter_open = false;
+                        self.filter_query.clear();
                     }
                     if svg_icon_button(ui, &mut self.ui_icons, "setting", false)
                         .on_hover_text(crate::tr("System Settings", "系统配置"))
@@ -5160,6 +5429,8 @@ impl eframe::App for FileExplorerApp {
                     {
                         self.config_open = true;
                         self.about_open = false;
+                        self.filter_open = false;
+                        self.filter_query.clear();
                         // 每次打开都以当前生效值为草稿起点。
                         self.config_draft = self.config_current;
                     }
@@ -6367,4 +6638,49 @@ fn civil_from_days(days_since_epoch: i64) -> (i64, i64, i64) {
     let month = month_prime + if month_prime < 10 { 3 } else { -9 };
     let year = year + if month <= 2 { 1 } else { 0 };
     (year, month, day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_matches_plain_substring_case_insensitive() {
+        let key = filter_search_key("Rufdir Setup.exe");
+        assert!(filter_matches(&key, "ruf"));
+        assert!(filter_matches(&key, "setup"));
+        assert!(filter_matches(&key, "exe"));
+        assert!(filter_matches(&key, ""));
+        assert!(!filter_matches(&key, "zzz"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn filter_matches_chinese_pinyin_initials() {
+        // 检索键 = 小写原名 + '\0' + 拼音首字母串
+        assert_eq!(filter_search_key("文档"), "文档\0wd");
+        assert_eq!(filter_search_key("主目录"), "主目录\0zml");
+        assert!(filter_matches(&filter_search_key("文档"), "wd"));
+        assert!(filter_matches(&filter_search_key("桌面"), "zm"));
+        assert!(filter_matches(&filter_search_key("报告.docx"), "bg"));
+        assert!(filter_matches(&filter_search_key("新建 文件夹"), "xjwjj"));
+        // 输入中文时直接按原名子串匹配
+        assert!(filter_matches(&filter_search_key("文档"), "文"));
+        assert!(!filter_matches(&filter_search_key("文档"), "xx"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pinyin_boundaries_cover_common_folders() {
+        assert_eq!(windows_api::pinyin_initial('文'), Some(b'W'));
+        assert_eq!(windows_api::pinyin_initial('档'), Some(b'D'));
+        assert_eq!(windows_api::pinyin_initial('桌'), Some(b'Z'));
+        assert_eq!(windows_api::pinyin_initial('面'), Some(b'M'));
+        assert_eq!(windows_api::pinyin_initial('图'), Some(b'T'));
+        assert_eq!(windows_api::pinyin_initial('片'), Some(b'P'));
+        assert_eq!(windows_api::pinyin_initial('主'), Some(b'Z'));
+        assert_eq!(windows_api::pinyin_initial('目'), Some(b'M'));
+        assert_eq!(windows_api::pinyin_initial('录'), Some(b'L'));
+        assert_eq!(windows_api::pinyin_initial('A'), None);
+    }
 }

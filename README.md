@@ -13,6 +13,7 @@ A dual-pane file manager for Windows, built with Rust and [eframe/egui](https://
 - **Drag from Explorer** — files copied or cut in Windows Explorer can be pasted here, with cut/paste correctly treated as a move.
 - **Themes** — Dark, Light, and Rust. The selected theme is saved and restored on startup.
 - **System configuration** — the gear button in the toolbar opens a dialog to control whether hidden/system directories are shown and to pick the UI language from a drop-down (currently English / 中文), with **Apply** (session only), **Save** (persist), and **Cancel** (revert). The language list is data-driven, so adding more languages later does not require changing the dialog.
+- **Quick filter** — start typing letters or digits in the active pane to open a filter box in that pane's status bar. The list instantly shows only items containing the typed text; Chinese names are also matched by their pinyin initials (e.g. `wd` matches 文档, `zml` matches 主目录). A close button (×) or **Esc** closes the filter and restores the full list.
 - **About dialog** — the info button to the right of the gear shows version, build date, tech stack and license; fully localized.
 - **Persistence** — favorites, pane layout and tabs, sidebar state, theme, window position/size, and system settings are written to `config.ini` next to the executable.
 - **Fonts** — uses Noto Sans SC W325, with a build-time patch to `epaint` for smoother subpixel glyph positioning.
@@ -22,12 +23,13 @@ A dual-pane file manager for Windows, built with Rust and [eframe/egui](https://
 | Key | Action |
 | --- | --- |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste selected files (clipboard interoperates with Explorer) |
-| `Ctrl+A` | Select all items in the active pane |
+| `Ctrl+A` | Select all items in the active pane (only visible items while filtering) |
 | `Delete` | Move selection to the Recycle Bin |
 | `Shift+Delete` | Permanently delete selection (with confirmation) |
-| `Esc` | Cancel a drag, clear cut markers, or close/confirm dialogs |
+| Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
+| `Esc` | Close the quick filter; otherwise cancel a drag, clear cut markers, or close/confirm dialogs |
 
-Shortcuts are ignored while the address bar is being edited or a dialog is open.
+Shortcuts are ignored while the address bar or the quick-filter box is being edited, or a dialog is open.
 
 ## Building
 
