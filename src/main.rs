@@ -4,7 +4,7 @@ use eframe::egui;
 use egui::{FontData, FontDefinitions, FontFamily, Layout, ProgressBar, ScrollArea, TextEdit, Vec2};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::io;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -68,15 +68,19 @@ impl Language {
     }
 }
 
-/// 界面字体：下拉框直接列出 Windows 系统字体目录（`%SystemRoot%\Fonts`）里
-/// 所有 TrueType / OpenType 字体，选项名就是字体文件名（不做汉化或美化）。
-/// 配置里 `[System] Font=<文件名去掉扩展名>`；默认字体按系统 UI 语言决定：
+/// 界面字体：下拉框列出 Windows 系统字体目录（`%SystemRoot%\Fonts`）里
+/// 所有 TrueType / OpenType 字体，显示从字体文件 name 表读出的完整名称
+/// （`Microsoft YaHei`、`Segoe UI`…），而不是 `msyh` 这样的文件名简称。
+/// 配置里 `[System] Font=<字体文件名去掉扩展名>`：文件名稳定且唯一，作为 ID；
+/// 手写配置与命令行也接受完整字体名。默认字体按系统 UI 语言决定：
 /// 中文系统用微软雅黑 `msyh`，其它系统用 Segoe UI `segoeui`。
 /// 字体文件不随发布包分发；缺失或无法解析时顺次回退到后面的候选字体。
 #[derive(Clone, Debug)]
 struct SystemFont {
-    /// 字体文件名去掉扩展名：既是配置文件里的 ID，也是下拉框显示名。
+    /// 字体文件名去掉扩展名：配置文件里的稳定 ID。
     id: String,
+    /// 下拉框显示的完整字体名（英文 Family，必要时附带 Subfamily）。
+    label: String,
     path: PathBuf,
 }
 
@@ -85,6 +89,172 @@ static SYSTEM_FONTS: OnceLock<Vec<SystemFont>> = OnceLock::new();
 
 fn system_fonts() -> &'static [SystemFont] {
     SYSTEM_FONTS.get_or_init(enumerate_system_fonts).as_slice()
+}
+
+/// 把 name 表里的原始字节解成文字。Windows / Unicode 平台是 UTF-16BE，
+/// 老式 Mac 名称是 MacRoman，这里按 Latin-1 近似处理（英文名称不受影响）。
+fn decode_font_name(platform: u16, raw: &[u8]) -> Option<String> {
+    let text = match platform {
+        0 | 3 => {
+            let units: Vec<u16> = raw
+                .chunks_exact(2)
+                .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+                .collect();
+            String::from_utf16(&units).ok()?
+        }
+        1 => raw.iter().map(|&byte| char::from(byte)).collect(),
+        _ => return None,
+    };
+    let text = text
+        .trim_matches(|ch: char| ch.is_control() || ch == '\0')
+        .trim()
+        .to_string();
+    if text.is_empty() || text.len() > 128 || !text.chars().any(char::is_alphanumeric) {
+        return None;
+    }
+    Some(text)
+}
+
+/// 解析 sfnt 的 `name` 表，返回 (Family, Subfamily)。
+/// 同一名称常有多语言记录：优先 en-US，再依次是 Unicode 平台、其它英文、
+/// 其它 Windows 语言、Mac 平台；Family 取 16（Typographic）→ 1 → 4（Full），
+/// Subfamily 取 17（Typographic）→ 2。这样中文系统也显示 `Microsoft YaHei`
+/// 这类英文完整名，不会变成 `msyh` 或本地化译名。
+fn parse_font_name_table(table: &[u8]) -> Option<(String, String)> {
+    if table.len() < 6 {
+        return None;
+    }
+    let count = u16::from_be_bytes([table[2], table[3]]) as usize;
+    let string_offset = u16::from_be_bytes([table[4], table[5]]) as usize;
+    if count == 0 || count > 1024 || 6 + count * 12 > table.len() {
+        return None;
+    }
+    let mut family: Option<((u8, u8), String)> = None;
+    let mut subfamily: Option<((u8, u8), String)> = None;
+    let better = |slot: &Option<((u8, u8), String)>, key: (u8, u8)| match slot {
+        Some((best, _)) => key < *best,
+        None => true,
+    };
+    for index in 0..count {
+        let record = &table[6 + index * 12..6 + (index + 1) * 12];
+        let be16 = |at: usize| u16::from_be_bytes([record[at], record[at + 1]]);
+        let platform = be16(0);
+        let language = be16(4);
+        let name_id = be16(6);
+        let length = be16(8) as usize;
+        let offset = be16(10) as usize;
+        let Some(start) = string_offset.checked_add(offset) else {
+            continue;
+        };
+        let Some(end) = start.checked_add(length) else {
+            continue;
+        };
+        if end > table.len() {
+            continue;
+        }
+        let Some(text) = decode_font_name(platform, &table[start..end]) else {
+            continue;
+        };
+        let language_rank: u8 = match (platform, language) {
+            (3, 0x0409) => 0,
+            (0, _) => 1,
+            (3, 0x0809 | 0x0c09 | 0x1009 | 0x1409) => 2,
+            (3, _) => 3,
+            _ => 4,
+        };
+        let family_priority = match name_id {
+            16 => Some(0),
+            1 => Some(1),
+            4 => Some(2),
+            _ => None,
+        };
+        if let Some(priority) = family_priority {
+            let key = (priority, language_rank);
+            if better(&family, key) {
+                family = Some((key, text.clone()));
+            }
+        }
+        let subfamily_priority = match name_id {
+            17 => Some(0),
+            2 => Some(1),
+            _ => None,
+        };
+        if let Some(priority) = subfamily_priority {
+            let key = (priority, language_rank);
+            if better(&subfamily, key) {
+                subfamily = Some((key, text));
+            }
+        }
+    }
+    Some((
+        family?.1,
+        subfamily.map(|(_, text)| text).unwrap_or_default(),
+    ))
+}
+
+/// 只读 sfnt 目录与 name 表，不把整个字体文件读进内存（系统字体动辄几十 MB）。
+/// TTC / OTC 取第一个字面；解析不了就返回 None，由调用方回退到文件名。
+fn read_font_names(path: &Path) -> Option<(String, String)> {
+    let mut file = fs::File::open(path).ok()?;
+    let mut header = [0u8; 12];
+    file.read_exact(&mut header).ok()?;
+    // `ttcf` 头：tag(4) + version(4) + numFonts(4) + offsetTable[numFonts]，
+    // 所以紧跟在读过的 12 字节之后的 u32 就是首个字体的 sfnt 目录偏移。
+    let directory = if &header[0..4] == b"ttcf" {
+        let mut offset = [0u8; 4];
+        file.read_exact(&mut offset).ok()?;
+        u64::from(u32::from_be_bytes(offset))
+    } else {
+        0
+    };
+    file.seek(SeekFrom::Start(directory)).ok()?;
+    let mut sfnt = [0u8; 12];
+    file.read_exact(&mut sfnt).ok()?;
+    let count = u16::from_be_bytes([sfnt[4], sfnt[5]]) as usize;
+    if count == 0 || count > 512 {
+        return None;
+    }
+    let mut records = vec![0u8; count * 16];
+    file.read_exact(&mut records).ok()?;
+    let mut name_table: Option<(u32, u32)> = None;
+    for record in records.chunks_exact(16) {
+        if &record[0..4] == b"name" {
+            let offset = u32::from_be_bytes([record[8], record[9], record[10], record[11]]);
+            let length = u32::from_be_bytes([record[12], record[13], record[14], record[15]]);
+            name_table = Some((offset, length));
+            break;
+        }
+    }
+    let (offset, length) = name_table?;
+    if length < 6 || length > 1 << 20 {
+        return None;
+    }
+    file.seek(SeekFrom::Start(u64::from(offset))).ok()?;
+    let mut table = vec![0u8; length as usize];
+    file.read_exact(&mut table).ok()?;
+    parse_font_name_table(&table)
+}
+
+/// Family + Subfamily → 显示名。`Regular` 之类不重复附加，有字重 / 倾斜时
+/// 附加，避免 `arial.ttf` 与 `arialbd.ttf` 都显示成 `Arial`。
+fn font_label(family: &str, subfamily: &str) -> String {
+    let style = subfamily.trim().to_ascii_lowercase();
+    let plain = style.is_empty() || matches!(style.as_str(), "regular" | "book" | "normal" | "roman");
+    if plain || family.to_ascii_lowercase().contains(&style) {
+        family.to_string()
+    } else {
+        format!("{family} {subfamily}")
+    }
+}
+
+/// 配置 / 命令行里的字体 ID → 下拉框显示的完整字体名。
+/// 找不到时原样返回 ID（例如手工指定的字体已被卸载）。
+fn font_display_name(id: &str) -> String {
+    system_fonts()
+        .iter()
+        .find(|font| font.id.eq_ignore_ascii_case(id))
+        .map(|font| font.label.clone())
+        .unwrap_or_else(|| id.to_string())
 }
 
 /// 中文版 Windows：系统 UI 语言或用户 UI 语言的主语言是中文即算。
@@ -131,7 +301,7 @@ fn default_font_id() -> String {
 }
 
 /// 扫描系统字体目录，把 .ttf / .ttc / .otf / .otc 全部列进下拉框。
-/// .fon 等位图字体 egui 无法解析，不列入；默认字体置顶，其余按文件名排序。
+/// .fon 等位图字体 egui 无法解析，不列入；显示名按字母排序，默认字体置顶。
 fn enumerate_system_fonts() -> Vec<SystemFont> {
     #[cfg(windows)]
     {
@@ -157,16 +327,28 @@ fn enumerate_system_fonts() -> Vec<SystemFont> {
                 if id.is_empty() {
                     return None;
                 }
-                Some(SystemFont { id, path })
+                // name 表不可读（少数损坏 / 非标准字体）时退回文件名。
+                let label = read_font_names(&path)
+                    .map(|(family, subfamily)| font_label(&family, &subfamily))
+                    .filter(|label| !label.is_empty())
+                    .unwrap_or_else(|| id.clone());
+                Some(SystemFont { id, label, path })
             })
             .collect();
         fonts.sort_by(|a, b| {
-            a.id
+            a.label
                 .to_ascii_lowercase()
-                .cmp(&b.id.to_ascii_lowercase())
-                .then_with(|| a.path.cmp(&b.path))
+                .cmp(&b.label.to_ascii_lowercase())
+                .then_with(|| a.id.to_ascii_lowercase().cmp(&b.id.to_ascii_lowercase()))
         });
         fonts.dedup_by(|a, b| a.id.eq_ignore_ascii_case(&b.id));
+        // 极少数不同文件可能有同名 Family；附加文件名后缀保证每项可选、可辨认。
+        let mut seen: HashSet<String> = HashSet::new();
+        for font in &mut fonts {
+            if !seen.insert(font.label.to_ascii_lowercase()) {
+                font.label = format!("{} ({})", font.label, font.id);
+            }
+        }
         if let Some(index) = fonts
             .iter()
             .position(|font| font.id.eq_ignore_ascii_case(preferred))
@@ -182,8 +364,18 @@ fn enumerate_system_fonts() -> Vec<SystemFont> {
     }
 }
 
+/// 名称归一化：忽略大小写、空格与常见分隔符，让 `Font=Microsoft YaHei`
+/// 与 `--font="segoe ui"` 也能匹配到下拉框里的完整字体名。
+fn normalize_font_name(value: &str) -> String {
+    value
+        .chars()
+        .filter(|ch| !ch.is_whitespace() && !matches!(ch, '-' | '_' | '(' | ')' | '.'))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 /// 把配置值 / 命令行值解析成字体 ID。兼容旧版短 ID、内置字体 ID 与编号，
-/// 也接受文件名片段；解析不了返回 None，由调用方使用默认字体。
+/// 也接受完整字体名或文件名片段；解析不了返回 None，由调用方使用默认字体。
 fn resolve_font_id(value: &str) -> Option<String> {
     let requested = value.trim();
     if requested.is_empty() {
@@ -211,6 +403,21 @@ fn resolve_font_id(value: &str) -> Option<String> {
         .find(|font| font.id.eq_ignore_ascii_case(alias))
     {
         return Some(font.id.clone());
+    }
+    let normalized = normalize_font_name(alias);
+    if !normalized.is_empty() {
+        if let Some(font) = system_fonts()
+            .iter()
+            .find(|font| normalize_font_name(&font.label) == normalized)
+        {
+            return Some(font.id.clone());
+        }
+        if let Some(font) = system_fonts()
+            .iter()
+            .find(|font| normalize_font_name(&font.label).contains(&normalized))
+        {
+            return Some(font.id.clone());
+        }
     }
     system_fonts()
         .iter()
@@ -4257,7 +4464,8 @@ impl FileExplorerApp {
                                 crate::tr("UI font", "界面字体"),
                                 format!(
                                     "{} · {} px",
-                                    self.config_current.font, self.config_current.font_size
+                                    font_display_name(&self.config_current.font),
+                                    self.config_current.font_size
                                 ),
                             ),
                             (crate::tr("License", "许可协议"), "MIT".to_string()),
@@ -4412,14 +4620,14 @@ impl FileExplorerApp {
                                         .strong(),
                                 );
                                 ui.add_space(6.0);
-                                let selected_font = self.config_draft.font.clone();
+                                let selected_font = font_display_name(&self.config_draft.font);
                                 ui.horizontal(|ui| {
                                     ui.label(crate::tr("Font", "字体"));
                                     // 选项来自系统字体目录的完整扫描结果，通常上百项，
-                                    // 因此弹出列表自带滚动区域；名称保持字体文件名原样。
+                                    // 因此弹出列表自带滚动区域；显示字体文件里的完整名称。
                                     egui::ComboBox::from_id_salt("system_font")
                                         .selected_text(selected_font)
-                                        .width(220.0)
+                                        .width(260.0)
                                         .show_ui(ui, |ui| {
                                             egui::ScrollArea::vertical()
                                                 .max_height(260.0)
@@ -4429,7 +4637,7 @@ impl FileExplorerApp {
                                                         ui.selectable_value(
                                                             &mut self.config_draft.font,
                                                             font.id.clone(),
-                                                            font.id.as_str(),
+                                                            font.label.as_str(),
                                                         );
                                                     }
                                                 });
@@ -4448,8 +4656,8 @@ impl FileExplorerApp {
                                 });
                                 ui.label(
                                     egui::RichText::new(crate::tr(
-                                        "Lists all .ttf/.ttc/.otf/.otc files in the Windows Fonts folder by file name. Default: Microsoft YaHei on Chinese Windows, Segoe UI otherwise. Takes effect after Apply or Save.",
-                                        "列出 Windows Fonts 目录下全部 .ttf/.ttc/.otf/.otc 字体，按文件名显示。中文系统默认微软雅黑，其它系统默认 Segoe UI；应用或保存后生效。",
+                                        "Shows each font's full name from its name table, sorted alphabetically; fonts without a readable name fall back to the file name. Default: Microsoft YaHei on Chinese Windows, Segoe UI otherwise. Takes effect after Apply or Save.",
+                                        "按字体文件 name 表里的完整名称显示并排序；少数读不到名称的字体回退到文件名。中文系统默认微软雅黑，其它系统默认 Segoe UI；应用或保存后生效。",
                                     ))
                                     .small()
                                     .color(ui.visuals().weak_text_color()),
@@ -5973,8 +6181,8 @@ fn transfer_paths(sources: &[PathBuf], dest_dir: &Path, is_move: bool) -> (usize
 const ADDRESS_BAR_RIGHT_GAP: f32 = 8.0;
 
 /// 命令行 / 环境变量里显式指定的字体（`--font=` / `RUFDIR_FONT`）。
-/// 接受系统字体目录里的字体文件名（如 `--font=simhei`），也兼容旧版 ID；
-/// 优先级高于配置文件；没指定或值不认识时返回 `None`。
+/// 接受字体文件名（`--font=simhei`）、完整字体名（`--font="Microsoft YaHei"`）
+/// 与旧版 ID；优先级高于配置文件；没指定或值不认识时返回 `None`。
 fn resolve_font_arg() -> Option<String> {
     let requested = std::env::args()
         .find_map(|a| a.strip_prefix("--font=").map(|s| s.to_string()))
@@ -6550,7 +6758,8 @@ struct SystemConfig {
     show_hidden_system: bool,
     /// 界面语言，默认英文。
     language: Language,
-    /// 界面字体 ID（系统 Fonts 目录里的字体文件名），默认按系统语言决定。
+    /// 界面字体 ID（系统 Fonts 目录里的字体文件名）；界面显示其完整字体名。
+    /// 默认按系统语言决定。
     font: String,
     /// 界面字号（整数 px，8~32）。
     font_size: u8,
@@ -6646,9 +6855,11 @@ fn write_config(
          # [Panes] saved tabs of each pane: PaneN=active index|path|path...\n\
          #   An empty path shows the drive list; lines starting with # or ; are comments.\n\
          # [Sidebar] whether the sidebar is collapsed into a narrow icon rail (1 = collapsed).\n\
-         # [System] ShowHiddenSystem=0/1; Language=en|zh; Font=<font file name>; FontSize=8-32 (UI text px).\n\
-         #   Font: any .ttf/.ttc/.otf/.otc in the Windows Fonts folder, without extension.\n\
-         #     Empty = Microsoft YaHei on Chinese Windows, Segoe UI otherwise.\n\
+         # [System] ShowHiddenSystem=0/1; Language=en|zh; Font=<font name>; FontSize=8-32 (UI text px).\n\
+         #   Font: any .ttf/.ttc/.otf/.otc in the Windows Fonts folder, by file name\n\
+         #     without extension (the drop-down shows its full font name); a full\n\
+         #     font name is accepted too. Empty = Microsoft YaHei on Chinese Windows,\n\
+         #     Segoe UI otherwise.\n\
          # [Theme] last used color scheme: dark, light or rust.\n\
          # [Window] last window position (outer top-left) and inner size, in logical pixels.\n\
          #   Left empty on first run; Rufdir uses the default size and lets Windows place the window.\n\
@@ -6689,7 +6900,7 @@ fn write_config(
     ));
     text.push_str("# UI language: en = English, zh = Chinese.\n");
     text.push_str(&format!("Language={}\n", system.language.config_value()));
-    text.push_str("# Font: installed Windows font file name; empty uses the system default.\n");
+    text.push_str("# Font: installed Windows font file name (drop-down shows its full name);\n#   a full font name is accepted too; empty uses the system default.\n");
     text.push_str(&format!("Font={}\n", system.font));
     text.push_str("# FontSize: UI text size in px (8-32).\n");
     text.push_str(&format!("FontSize={}\n", system.font_size));
@@ -7059,6 +7270,76 @@ mod tests {
         for path in &candidates {
             assert!(path.is_file());
             assert!(seen.insert(path.clone()), "duplicate candidate: {path:?}");
+        }
+    }
+
+    /// 构造一份最小 sfnt `name` 表：en-US 的 Family=Bold 记录 + 中文 Family，
+    /// 验证英文完整名优先、Subfamily 能拼进显示名。
+    #[test]
+    fn parse_font_name_table_prefers_english_full_name() {
+        let count = 3u16;
+        let string_offset = 6 + count * 12;
+        let mut table = vec![0u8; string_offset as usize];
+        table[2..4].copy_from_slice(&count.to_be_bytes());
+        table[4..6].copy_from_slice(&string_offset.to_be_bytes());
+        let records = [
+            (3u16, 1u16, 0x0409u16, 1u16, 30u16, 0u16), // Microsoft YaHei
+            (3, 1, 0x0409, 2, 8, 30),                   // Bold
+            (3, 1, 0x0804, 1, 8, 38),                   // 微软雅黑（本地化，应被忽略）
+        ];
+        for (index, fields) in records.iter().enumerate() {
+            let at = 6 + index * 12;
+            let (platform, encoding, language, name_id, length, offset) = *fields;
+            for (slot, value) in [platform, encoding, language, name_id, length, offset]
+                .iter()
+                .enumerate()
+            {
+                table[at + slot * 2..at + slot * 2 + 2].copy_from_slice(&value.to_be_bytes());
+            }
+        }
+        for text in ["Microsoft YaHei", "Bold", "微软雅黑"] {
+            for unit in text.encode_utf16() {
+                table.extend_from_slice(&unit.to_be_bytes());
+            }
+        }
+        let (family, subfamily) = parse_font_name_table(&table).expect("name table must parse");
+        assert_eq!(family, "Microsoft YaHei");
+        assert_eq!(subfamily, "Bold");
+        assert_eq!(font_label(&family, &subfamily), "Microsoft YaHei Bold");
+        assert_eq!(font_label("Arial", "Regular"), "Arial");
+        assert!(parse_font_name_table(&[0u8; 4]).is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn font_catalog_shows_full_names_and_accepts_them_as_ids() {
+        let fonts = system_fonts();
+        assert!(fonts
+            .iter()
+            .all(|font| !font.label.is_empty() && font.path.is_file()));
+        let mut labels = HashSet::new();
+        for font in fonts {
+            assert!(
+                labels.insert(font.label.to_ascii_lowercase()),
+                "duplicate font label: {}",
+                font.label
+            );
+        }
+        // 置顶的默认字体之外，其余按完整名称排序。
+        for pair in fonts.iter().skip(1).collect::<Vec<_>>().windows(2) {
+            assert!(pair[0].label.to_ascii_lowercase() <= pair[1].label.to_ascii_lowercase());
+        }
+        if let Some(font) = fonts.iter().find(|font| font.id.eq_ignore_ascii_case("msyh")) {
+            assert!(font.label.contains("Microsoft YaHei"), "{}", font.label);
+            assert_eq!(font_display_name("msyh"), font.label);
+            assert_eq!(resolve_font_id("Microsoft YaHei"), Some(font.id.clone()));
+        }
+        if let Some(font) = fonts
+            .iter()
+            .find(|font| font.id.eq_ignore_ascii_case("segoeui"))
+        {
+            assert!(font.label.contains("Segoe UI"), "{}", font.label);
+            assert_eq!(resolve_font_id("Segoe UI"), Some(font.id.clone()));
         }
     }
 }
