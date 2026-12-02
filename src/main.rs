@@ -5438,16 +5438,12 @@ impl eframe::App for FileExplorerApp {
             });
             ui.separator();
 
-            // 状态栏先占住底部空间，再画下面的分栏区。否则分栏会按
-            // 「剩余高度」铺满、把状态提示挤出可视区，提示等于没提示。
+            // 底部状态栏只承载操作结果 / 错误反馈，不再常驻显示操作提示。
+            // 仍要先占住底部空间再画分栏，否则分栏按「剩余高度」铺满会把反馈挤出可视区。
             egui::TopBottomPanel::bottom("status_bar")
                 .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(6.0, 3.0)))
                 .show_inside(ui, |ui| {
-                    if self.status.is_empty() {
-                        ui.label(
-                            crate::tr("Double-click a folder to open · double-click empty space beside tabs for a new tab · middle-click a tab to close · panes can be added/removed · press Enter in the path bar to navigate", "双击文件夹进入 · 双击标签右侧空白新建标签 · 中键点击标签关闭 · 分栏可增删 · 路径栏支持回车跳转"),
-                        );
-                    } else {
+                    if !self.status.is_empty() {
                         ui.colored_label(egui::Color32::from_rgb(235, 145, 80), &self.status);
                     }
                 });
@@ -5663,8 +5659,8 @@ const FONT_CHOICES: &[(&str, &str)] = &[
 
 /// 解析字体选择：命令行 --font=... > 环境变量 RUFDIR_FONT > 默认 W325。
 /// 值可以是编号 1，也可以是显示名/文件名片段（不区分大小写）。
-/// 返回 (显示名, 按优先级排列的候选路径列表)。
-fn resolve_font_choice() -> (String, Vec<PathBuf>) {
+/// 返回按优先级排列的候选路径列表。
+fn resolve_font_choice() -> Vec<PathBuf> {
     let requested = std::env::args()
         .find_map(|a| a.strip_prefix("--font=").map(|s| s.to_string()))
         .or_else(|| std::env::var("RUFDIR_FONT").ok())
@@ -5711,7 +5707,7 @@ fn resolve_font_choice() -> (String, Vec<PathBuf>) {
         PathBuf::from("C:/Windows/Fonts/msyhl.ttc"),
         PathBuf::from("C:/Windows/Fonts/simhei.ttf"),
     ]);
-    (FONT_CHOICES[index].0.to_string(), candidates)
+    candidates
 }
 
 /// 命令行 / 环境变量里显式指定的配色（`--theme=light|dark|rust` / `RUFDIR_THEME`）。
@@ -5820,7 +5816,7 @@ fn app_icon() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result<()> {
-    let (font_label, font_candidates) = resolve_font_choice();
+    let font_candidates = resolve_font_choice();
     let font_size = resolve_font_size();
     // 上次退出时记下的窗口几何：有就按原位置/大小开窗，没有就用默认尺寸。
     let saved_window = load_window_geometry();
@@ -5846,8 +5842,8 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
-    // 标题栏带上当前字体名与字号，逐个对比时方便确认在试哪一组。
-    let title = format!("Rufdir — {} · {}px", font_label, font_size);
+    // 标题栏统一显示「软件名 + 版本号」，字体名与字号不再挤占标题栏。
+    let title = format!("Rufdir {}", env!("CARGO_PKG_VERSION"));
     // 系统配置要在建 Tab（构造时就会列目录）之前读出并设到全局开关上，
     // 否则启动时恢复的分栏会按默认值过滤隐藏 / 系统目录。
     let system = load_system_config();
