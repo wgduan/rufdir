@@ -1983,6 +1983,7 @@ fn load_icon_svg(name: &str) -> String {
         "sidebar" => include_str!("../resources/icons/sidebar.svg").to_string(),
         "favorites" => include_str!("../resources/icons/favorites.svg").to_string(),
         "setting" => include_str!("../resources/icons/setting.svg").to_string(),
+        "about" => include_str!("../resources/icons/about.svg").to_string(),
         "star" => include_str!("../resources/icons/star.svg").to_string(),
         _ => String::new(),
     }
@@ -2758,6 +2759,8 @@ struct FileExplorerApp {
     /// 只靠 `ViewportBuilder::with_maximized` 在 Windows 上会被
     /// `with_position` 覆盖掉（窗口开来还是普通尺寸），所以要补这一下。
     pending_maximize: bool,
+    /// 关于窗口是否打开。
+    about_open: bool,
     /// 系统配置窗口是否打开。
     config_open: bool,
     /// 系统配置窗口里的草稿值：点「应用 / 保存」之前不影响程序。
@@ -2815,7 +2818,10 @@ impl FileExplorerApp {
                 // 配置里显式写了收藏项就按文件来；段为空（或没有配置）时
                 // 说明是首次运行 / 出厂模板，自动填入本机系统文件夹。
                 // new() 末尾的 persist_config 会把结果写回配置文件。
-                Some(list) if !list.is_empty() => list,
+                Some(list) if !list.is_empty() => list
+                    .into_iter()
+                    .map(|(label, path)| (favorite_label_for(&label, system.language), path))
+                    .collect(),
                 _ => default_favorites(),
             },
             active_pane,
@@ -2855,6 +2861,7 @@ impl FileExplorerApp {
             window_inner_size: saved_window.map(|state| state.inner_size),
             window_maximized: saved_window.map(|state| state.maximized).unwrap_or(false),
             pending_maximize: saved_window.map(|state| state.maximized).unwrap_or(false),
+            about_open: false,
             config_open: false,
             config_draft: system,
             config_current: system,
@@ -3012,12 +3019,13 @@ impl FileExplorerApp {
         self.prev_ctrl_a_down = ctrl_a_down;
         self.prev_esc_down = esc_down;
 
-        // 地址栏编辑期间、确认框弹出期间、或系统配置窗口打开期间，
+        // 地址栏编辑期间、确认框弹出期间、或系统配置 / 关于窗口打开期间，
         // 快捷键不触发文件操作。
         if self.path_edit_focused
             || self.pending_permanent_delete.is_some()
             || self.pending_transfer.is_some()
             || self.config_open
+            || self.about_open
         {
             return;
         }
@@ -3760,6 +3768,89 @@ impl FileExplorerApp {
         } else if cancelled {
             self.pending_transfer = None;
             self.status = crate::tr("Drag canceled", "已取消拖拽").to_string();
+        }
+    }
+
+    /// 关于窗口：显示版本、构建信息、技术栈与许可。
+    /// 关闭走标题栏 X / Esc / 关闭按钮；两个居中窗口互斥，不会互相盖住。
+    fn draw_about(&mut self, ctx: &egui::Context) {
+        if !self.about_open {
+            return;
+        }
+        let escape = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        let mut close = escape;
+        // 用局部副本交给 Window::open，避免 `&mut self.about_open` 与闭包里
+        // `&mut self.ui_icons` 同时借用 self；收尾时再同步回字段。
+        let mut open = true;
+        let _ = egui::Window::new(crate::tr("About Rufdir", "关于 Rufdir"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size([420.0, 372.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    svg_icon_still(ui, &mut self.ui_icons, "about", 48.0);
+                    ui.add_space(10.0);
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new("Rufdir").size(24.0).strong());
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{} {}",
+                                crate::tr("Version", "版本"),
+                                env!("CARGO_PKG_VERSION")
+                            ))
+                            .color(ui.visuals().weak_text_color()),
+                        );
+                    });
+                });
+                ui.add_space(10.0);
+                ui.label(crate::tr(
+                    "A fast dual-pane file manager for Windows, with multi-tab browsing, drag-and-drop transfers and fully persisted UI state.",
+                    "一款面向 Windows 的双栏文件管理器，支持多标签浏览、拖拽传输与界面状态完整持久化。",
+                ));
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(6.0);
+                egui::Grid::new("about_info_grid")
+                    .num_columns(2)
+                    .spacing([16.0, 5.0])
+                    .show(ui, |ui| {
+                        let rows: [(&str, String); 7] = [
+                            (crate::tr("Version", "版本"), env!("CARGO_PKG_VERSION").to_string()),
+                            (crate::tr("Build date", "构建日期"), "2026-12-02".to_string()),
+                            (crate::tr("Platform", "运行平台"), "Windows (x64)".to_string()),
+                            (crate::tr("Built with", "技术栈"), "Rust · eframe / egui 0.29.1".to_string()),
+                            (crate::tr("UI font", "界面字体"), "Noto Sans SC W325".to_string()),
+                            (crate::tr("License", "许可协议"), "MIT".to_string()),
+                            (crate::tr("Copyright", "版权所有"), "© 2026 David Duan".to_string()),
+                        ];
+                        for (key, value) in rows {
+                            ui.label(egui::RichText::new(key).strong());
+                            ui.label(value);
+                            ui.end_row();
+                        }
+                    });
+                // 底部按钮栏：bottom_up 让关闭按钮贴住窗口下沿。
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.button(crate::tr("Close", "关闭")).clicked() {
+                            close = true;
+                        }
+                    });
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(crate::tr(
+                            "Esc = Close · Built with eframe / egui",
+                            "Esc = 关闭 · 基于 eframe / egui 构建",
+                        ))
+                        .small()
+                        .color(ui.visuals().weak_text_color()),
+                    );
+                });
+            });
+        if close || !open {
+            self.about_open = false;
         }
     }
 
@@ -5018,13 +5109,23 @@ impl eframe::App for FileExplorerApp {
                     // 立即落盘，这样即使下次被强杀也记得这次选的是哪套配色。
                     self.persist_config();
                 }
-                // 配置按钮固定在工具栏最右侧：打开系统配置窗口。
+                // 工具栏最右侧的两个按钮：关于（最右）与系统配置（紧靠其左）。
+                // right_to_left 布局下先添加的按钮显示在右边，所以先画关于。
                 ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                    if svg_icon_button(ui, &mut self.ui_icons, "about", false)
+                        .on_hover_text(crate::tr("About", "关于"))
+                        .clicked()
+                    {
+                        self.about_open = true;
+                        // 两个窗口都居中，互斥以免互相盖住。
+                        self.config_open = false;
+                    }
                     if svg_icon_button(ui, &mut self.ui_icons, "setting", false)
                         .on_hover_text(crate::tr("System Settings", "系统配置"))
                         .clicked()
                     {
                         self.config_open = true;
+                        self.about_open = false;
                         // 每次打开都以当前生效值为草稿起点。
                         self.config_draft = self.config_current;
                     }
@@ -5094,6 +5195,7 @@ impl eframe::App for FileExplorerApp {
         self.draw_drag_feedback(ctx);
         self.draw_transfer_confirm(ctx);
         self.draw_system_config(ctx);
+        self.draw_about(ctx);
     }
 }
 
