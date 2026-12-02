@@ -8,3 +8,6 @@
 /tools/*.ps1
 /tools/*.png
 
+# 编辑器本地配置（与项目无关）
+/.vscode/
+
