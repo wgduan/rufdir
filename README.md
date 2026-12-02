@@ -59,12 +59,12 @@ The script generates `resources/icons/rufdir.png` (embedded as the window icon),
 [Favorites]        # path=display name, one per line
 [Panes]            # Layout, ActivePane, Pane0=active index|path|path...
 [Sidebar]          # Collapsed=0/1
-[System]           # ShowHiddenSystem=0/1
+[System]           # ShowHiddenSystem=0/1, Language=en|zh (UI language)
 [Theme]            # Mode=dark|light|rust
 [Window]           # Position=x,y / Size=w,h / Maximized=0/1
 ```
 
-The shipped `config.ini` is a clean template with no machine-specific paths: `[Favorites]` and `[Window]` are empty, pane paths are blank, the sidebar is expanded (showing drives and favorites), and the theme is Rust. On first launch Rufdir fills in system folders (home, Desktop, Documents, Downloads, Pictures, Music, Videos; Desktop follows the Windows known-folder path, including redirected/OneDrive desktops), opens the drive list in both panes, uses the default window size and lets Windows place the window, then saves the result back to `config.ini`. The default theme is Rust, with a subdued rust highlight so light text stays readable; Light and Dark are available from the theme menu.
+The shipped `config.ini` is a clean template with no machine-specific paths: `[Favorites]` and `[Window]` are empty, pane paths are blank, the sidebar is expanded (showing drives and favorites), and the theme is Rust. On first launch Rufdir fills in system folders (home, Desktop, Documents, Downloads, Pictures, Music, Videos; Desktop follows the Windows known-folder path, including redirected/OneDrive desktops), opens the drive list in both panes, uses the default window size and lets Windows place the window, then saves the result back to `config.ini`. The default theme is Rust, with a subdued rust highlight so light text stays readable; Light and Dark are available from the theme menu. The interface supports English and Chinese; `[System] Language` defaults to `en`. Open the System Settings window from the gear button in the toolbar to switch languages: Apply changes it live without writing the file, Save changes it and writes `config.ini`, Cancel restores the saved value.
 
 ## License
 
