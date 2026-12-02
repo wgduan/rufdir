@@ -4252,8 +4252,10 @@ impl FileExplorerApp {
         let mut apply = false;
         let mut save = false;
         let mut cancel = escape;
-        // 字号变大时窗口同步放大，避免固定尺寸把内容裁掉 / 与底部按钮重叠。
-        let scale = (f32::from(self.config_draft.font_size) / f32::from(FONT_SIZE_DEFAULT))
+        // 窗口尺寸只跟「已生效字号」走，与草稿字号完全脱钩：拖动滑块、来回调
+        // 字号时窗口纹丝不动；只有「应用 / 保存 / 取消」真正改变界面字号时，
+        // 窗口才按同一比例调整，避免大字号下内容被裁掉。
+        let scale = (f32::from(self.config_current.font_size) / f32::from(FONT_SIZE_DEFAULT))
             .clamp(0.9, 2.0);
         egui::Window::new(crate::tr("System Settings", "系统配置"))
             .collapsible(false)
@@ -4264,114 +4266,139 @@ impl FileExplorerApp {
             // 不显示标题栏的 X：关闭一律走「取消」按钮或 Esc，语义单一。
             .fixed_size([460.0 * scale, 400.0 * scale])
             .show(ctx, |ui| {
-                ui.label(egui::RichText::new(crate::tr("File list", "文件列表")).strong());
-                ui.add_space(6.0);
-                ui.checkbox(
-                    &mut self.config_draft.show_hidden_system,
-                    crate::tr("Show hidden / system files", "显示隐藏 / 系统文件"),
-                );
-                ui.label(
-                    egui::RichText::new(crate::tr(
-                        "When enabled, directories with Hidden or System attributes are shown in the file list; when disabled they are filtered out.",
-                        "开启后，带隐藏或系统属性的目录会显示在文件列表中；关闭时自动过滤。",
-                    ))
-                    .small()
-                    .color(ui.visuals().weak_text_color()),
-                );
-                ui.add_space(12.0);
-                ui.separator();
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(crate::tr("Language", "语言")).strong());
-                    // 选项来自 Language::ALL：以后加语言只需扩充那个数组，这里不用改。
-                    egui::ComboBox::from_id_salt("system_language")
-                        .selected_text(self.config_draft.language.label())
-                        .width(140.0)
-                        .show_ui(ui, |ui| {
-                            for language in Language::ALL {
-                                ui.selectable_value(
-                                    &mut self.config_draft.language,
-                                    language,
-                                    language.label(),
-                                );
-                            }
-                        });
-                });
-                ui.add_space(4.0);
-                ui.label(
-                    egui::RichText::new(crate::tr(
-                        "Takes effect on the whole interface after Apply or Save.",
-                        "应用或保存后整个界面立即切换。",
-                    ))
-                    .small()
-                    .color(ui.visuals().weak_text_color()),
-                );
-                ui.add_space(10.0);
-                ui.separator();
-                ui.add_space(8.0);
-                ui.label(egui::RichText::new(crate::tr("Appearance", "外观")).strong());
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.label(crate::tr("Font", "字体"));
-                    // 选项来自 FontChoice::ALL：加字体只改那个数组，这里不用动。
-                    egui::ComboBox::from_id_salt("system_font")
-                        .selected_text(self.config_draft.font.label())
-                        .width(220.0)
-                        .show_ui(ui, |ui| {
-                            for font in FontChoice::ALL {
-                                ui.selectable_value(
-                                    &mut self.config_draft.font,
-                                    font,
-                                    font.label(),
-                                );
-                            }
-                        });
-                });
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label(crate::tr("Font size", "字体大小"));
-                    ui.add(
-                        egui::Slider::new(
-                            &mut self.config_draft.font_size,
-                            FONT_SIZE_MIN..=FONT_SIZE_MAX,
-                        )
-                        .suffix(" px"),
-                    );
-                });
-                ui.label(
-                    egui::RichText::new(crate::tr(
-                        "Windows system fonts are not bundled; a missing font falls back to the bundled one. Takes effect after Apply or Save.",
-                        "系统字体不随包分发，缺失时回退到内置字体；应用或保存后生效。",
-                    ))
-                    .small()
-                    .color(ui.visuals().weak_text_color()),
-                );
-                // 底部按钮栏：bottom_up 让按钮贴住窗口下沿，Align::RIGHT 让整行靠右。
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
-                    ui.horizontal(|ui| {
-                        // bottom_up 布局下水平排列方向与直觉相反：
-                        // 按「取消 / 保存 / 应用」添加，视觉从左到右正好是
+                // 按钮栏固定在窗口底部，不参与内容滚动：任何字号、任何内容
+                // 高度下「应用 / 保存 / 取消」都可见可点。
+                // 面板会记住上次的高度；把生效字号并入 Id，字号变化后重新
+                // 按新字形计算，避免从 32px 回到 16px 时底部留一大块空白。
+                let footer_id = egui::Id::new("system_config_footer")
+                    .with(self.config_current.font_size);
+                egui::TopBottomPanel::bottom(footer_id)
+                    .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(0.0, 6.0)))
+                    .show_inside(ui, |ui| {
+                        ui.label(
+                            egui::RichText::new(crate::tr(
+                                "Apply = take effect now without saving · Save = apply and save · Esc = Cancel",
+                                "应用 = 立即生效但不写入配置文件 · 保存 = 生效并写入 · Esc = 取消",
+                            ))
+                            .small()
+                            .color(ui.visuals().weak_text_color()),
+                        );
+                        // right_to_left 布局下先添加的按钮靠右，视觉顺序仍是
                         //「应用 / 保存 / 取消」。
-                        if ui.button(crate::tr("Cancel", "取消")).clicked() {
-                            cancel = true;
-                        }
-                        if ui.button(crate::tr("Save", "保存")).clicked() {
-                            save = true;
-                        }
-                        if ui.button(crate::tr("Apply", "应用")).clicked() {
-                            apply = true;
-                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button(crate::tr("Cancel", "取消")).clicked() {
+                                cancel = true;
+                            }
+                            if ui.button(crate::tr("Save", "保存")).clicked() {
+                                save = true;
+                            }
+                            if ui.button(crate::tr("Apply", "应用")).clicked() {
+                                apply = true;
+                            }
+                        });
                     });
-                    ui.add_space(6.0);
-                    ui.label(
-                        egui::RichText::new(crate::tr(
-                            "Apply = take effect now without saving · Save = apply and save · Esc = Cancel",
-                            "应用 = 立即生效但不写入配置文件 · 保存 = 生效并写入 · Esc = 取消",
-                        ))
-                        .small()
-                        .color(ui.visuals().weak_text_color()),
-                    );
-                });
+                // 上半部分可滚动：在窗口里「应用」了更大的字号、内容超过固定
+                // 尺寸时也不会裁掉控件或盖住按钮。常规字号下内容放得下，
+                // 不会出现滚动条。
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::none())
+                    .show_inside(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.label(
+                                    egui::RichText::new(crate::tr("File list", "文件列表"))
+                                        .strong(),
+                                );
+                                ui.add_space(6.0);
+                                ui.checkbox(
+                                    &mut self.config_draft.show_hidden_system,
+                                    crate::tr("Show hidden / system files", "显示隐藏 / 系统文件"),
+                                );
+                                ui.label(
+                                    egui::RichText::new(crate::tr(
+                                        "When enabled, directories with Hidden or System attributes are shown in the file list; when disabled they are filtered out.",
+                                        "开启后，带隐藏或系统属性的目录会显示在文件列表中；关闭时自动过滤。",
+                                    ))
+                                    .small()
+                                    .color(ui.visuals().weak_text_color()),
+                                );
+                                ui.add_space(12.0);
+                                ui.separator();
+                                ui.add_space(8.0);
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(crate::tr("Language", "语言"))
+                                            .strong(),
+                                    );
+                                    // 选项来自 Language::ALL：以后加语言只需扩充那个数组，这里不用改。
+                                    egui::ComboBox::from_id_salt("system_language")
+                                        .selected_text(self.config_draft.language.label())
+                                        .width(140.0)
+                                        .show_ui(ui, |ui| {
+                                            for language in Language::ALL {
+                                                ui.selectable_value(
+                                                    &mut self.config_draft.language,
+                                                    language,
+                                                    language.label(),
+                                                );
+                                            }
+                                        });
+                                });
+                                ui.add_space(4.0);
+                                ui.label(
+                                    egui::RichText::new(crate::tr(
+                                        "Takes effect on the whole interface after Apply or Save.",
+                                        "应用或保存后整个界面立即切换。",
+                                    ))
+                                    .small()
+                                    .color(ui.visuals().weak_text_color()),
+                                );
+                                ui.add_space(10.0);
+                                ui.separator();
+                                ui.add_space(8.0);
+                                ui.label(
+                                    egui::RichText::new(crate::tr("Appearance", "外观"))
+                                        .strong(),
+                                );
+                                ui.add_space(6.0);
+                                ui.horizontal(|ui| {
+                                    ui.label(crate::tr("Font", "字体"));
+                                    // 选项来自 FontChoice::ALL：加字体只改那个数组，这里不用动。
+                                    egui::ComboBox::from_id_salt("system_font")
+                                        .selected_text(self.config_draft.font.label())
+                                        .width(220.0)
+                                        .show_ui(ui, |ui| {
+                                            for font in FontChoice::ALL {
+                                                ui.selectable_value(
+                                                    &mut self.config_draft.font,
+                                                    font,
+                                                    font.label(),
+                                                );
+                                            }
+                                        });
+                                });
+                                ui.add_space(4.0);
+                                ui.horizontal(|ui| {
+                                    ui.label(crate::tr("Font size", "字体大小"));
+                                    ui.add(
+                                        egui::Slider::new(
+                                            &mut self.config_draft.font_size,
+                                            FONT_SIZE_MIN..=FONT_SIZE_MAX,
+                                        )
+                                        .suffix(" px"),
+                                    );
+                                });
+                                ui.label(
+                                    egui::RichText::new(crate::tr(
+                                        "Windows system fonts are not bundled; a missing font falls back to the bundled one. Takes effect after Apply or Save.",
+                                        "系统字体不随包分发，缺失时回退到内置字体；应用或保存后生效。",
+                                    ))
+                                    .small()
+                                    .color(ui.visuals().weak_text_color()),
+                                );
+                            });
+                    });
             });
         if apply {
             self.apply_system_config(ctx, false);
