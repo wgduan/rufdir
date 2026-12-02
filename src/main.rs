@@ -2820,7 +2820,11 @@ struct FileExplorerApp {
     drives: Vec<DriveInfo>,
     favorites: Vec<(String, PathBuf)>,
     active_pane: usize,
+    /// 最近一次操作的消息。底部状态栏只显示其中的警告 / 错误，
+    /// 普通操作结果仍记录在这里，但不再打扰用户。
     status: String,
+    /// `status` 是否为警告 / 错误；false 时不绘制底部状态栏内容。
+    status_alert: bool,
     last_drive_refresh: Instant,
     icons: HashMap<String, egui::TextureHandle>,
     icon_request_tx: Sender<(String, PathBuf)>,
@@ -2949,6 +2953,7 @@ impl FileExplorerApp {
             },
             active_pane,
             status: String::new(),
+            status_alert: false,
             last_drive_refresh: Instant::now(),
             icons: HashMap::new(),
             icon_request_tx,
@@ -3050,6 +3055,18 @@ impl FileExplorerApp {
         }
     }
 
+    /// 记录一次普通操作结果：不显示在底部状态栏，同时清掉上一条警告 / 错误。
+    fn set_info(&mut self, message: impl Into<String>) {
+        self.status = message.into();
+        self.status_alert = false;
+    }
+
+    /// 记录一条警告 / 错误：底部状态栏以橙色显示。
+    fn set_alert(&mut self, message: impl Into<String>) {
+        self.status = message.into();
+        self.status_alert = true;
+    }
+
     fn navigate_active(&mut self, path: PathBuf) {
         let mut message = None;
         {
@@ -3058,7 +3075,10 @@ impl FileExplorerApp {
                 message = Some(error.to_string());
             }
         }
-        self.status = message.unwrap_or_default();
+        match message {
+            Some(error) => self.set_alert(error),
+            None => self.set_info(String::new()),
+        }
     }
 
     /// 全局键盘操作（与 Windows 资源管理器一致）：
@@ -3233,7 +3253,7 @@ impl FileExplorerApp {
         if self.drag_payload.is_some() {
             if esc_pressed {
                 self.drag_payload = None;
-                self.status = crate::tr("Drag canceled (Esc)", "已取消拖拽（Esc）").to_string();
+                self.set_info(crate::tr("Drag canceled (Esc)", "已取消拖拽（Esc）").to_string());
             }
             return;
         }
@@ -3258,7 +3278,7 @@ impl FileExplorerApp {
             }
             let selected_count = tab.selected.len();
             tab.selection_anchor = if count > 0 { Some(0) } else { None };
-            self.status = crate::tf!("{} items selected", "已选中 {} 个项目", selected_count);
+            self.set_info(crate::tf!("{} items selected", "已选中 {} 个项目", selected_count));
         }
 
         // 当前分栏的全部选中项（多选）：(路径, 名称)，按下标顺序排列。
@@ -3290,20 +3310,20 @@ impl FileExplorerApp {
         if esc_pressed && !self.cut_paths.is_empty() {
             self.cut_paths.clear();
             windows_fileops::clear_clipboard();
-            self.status = crate::tr("Cut canceled", "已取消剪切").to_string();
+            self.set_info(crate::tr("Cut canceled", "已取消剪切").to_string());
         }
 
         if cut_pressed {
             if selected_paths.is_empty() {
-                self.status = crate::tr("Select files or folders to cut first", "请先选中要剪切的文件或文件夹").to_string();
+                self.set_alert(crate::tr("Select files or folders to cut first", "请先选中要剪切的文件或文件夹").to_string());
             } else {
                 match windows_fileops::copy_to_clipboard(&selected_paths, true) {
                     Ok(()) => {
                         self.cut_paths.clear();
                         self.cut_paths.extend(selected_paths.iter().cloned());
-                        self.status = crate::tf!("Cut: {}", "已剪切：{}", selected_summary);
+                        self.set_info(crate::tf!("Cut: {}", "已剪切：{}", selected_summary));
                     }
-                    Err(error) => self.status = crate::tf!("Cut failed: {}", "剪切失败：{}", error),
+                    Err(error) => self.set_alert(crate::tf!("Cut failed: {}", "剪切失败：{}", error)),
                 }
             }
         }
@@ -3311,23 +3331,23 @@ impl FileExplorerApp {
             // 新的复制操作会覆盖剪切标记。
             self.cut_paths.clear();
             if selected_paths.is_empty() {
-                self.status = crate::tr("Select files or folders to copy first", "请先选中要复制的文件或文件夹").to_string();
+                self.set_alert(crate::tr("Select files or folders to copy first", "请先选中要复制的文件或文件夹").to_string());
             } else {
                 match windows_fileops::copy_to_clipboard(&selected_paths, false) {
-                    Ok(()) => self.status = crate::tf!("Copied: {}", "已复制：{}", selected_summary),
-                    Err(error) => self.status = crate::tf!("Copy failed: {}", "复制失败：{}", error),
+                    Ok(()) => self.set_info(crate::tf!("Copied: {}", "已复制：{}", selected_summary)),
+                    Err(error) => self.set_alert(crate::tf!("Copy failed: {}", "复制失败：{}", error)),
                 }
             }
         }
         if paste_pressed && self.panes[self.active_pane].active_tab().source == TabSource::Drives {
-            self.status = crate::tr("Cannot paste into the drive list; open a drive first", "驱动器列表不能粘贴，请先进入某个驱动器").to_string();
+            self.set_alert(crate::tr("Cannot paste into the drive list; open a drive first", "驱动器列表不能粘贴，请先进入某个驱动器").to_string());
         } else if paste_pressed {
             let files = windows_fileops::clipboard_files();
             // 剪贴板声明为 MOVE 时执行剪切移动（源会被移走），
             // 这样资源管理器里 Ctrl+X 的文件在本程序粘贴同样是移动。
             let is_move = windows_fileops::clipboard_is_move();
             if files.is_empty() {
-                self.status = crate::tr("No files to paste in the clipboard", "剪贴板中没有可粘贴的文件").to_string();
+                self.set_alert(crate::tr("No files to paste in the clipboard", "剪贴板中没有可粘贴的文件").to_string());
                 self.cut_paths.clear();
             } else {
                 let dest_dir = self.panes[self.active_pane].active_tab().path.clone();
@@ -3341,7 +3361,11 @@ impl FileExplorerApp {
                     // 与 Windows 一致：一次剪切只能粘贴一次，完成后清空剪贴板。
                     windows_fileops::clear_clipboard();
                 }
-                self.status = message;
+                if failures.is_empty() {
+                    self.set_info(message);
+                } else {
+                    self.set_alert(message);
+                }
                 self.cut_paths.clear();
                 // 刷新内容发生变化的分栏：目标目录必刷，剪切时源目录也要刷。
                 let mut affected: Vec<PathBuf> = if is_move {
@@ -3363,10 +3387,10 @@ impl FileExplorerApp {
         }
         if delete_pressed && self.panes[self.active_pane].active_tab().source == TabSource::Drives {
             // 驱动器列表里的"条目"是盘符，不能走删除逻辑。
-            self.status = crate::tr("Drives cannot be deleted", "驱动器不能被删除").to_string();
+            self.set_alert(crate::tr("Drives cannot be deleted", "驱动器不能被删除").to_string());
         } else if delete_pressed {
             if selected_paths.is_empty() {
-                self.status = crate::tr("Select files or folders to delete first", "请先选中要删除的文件或文件夹").to_string();
+                self.set_alert(crate::tr("Select files or folders to delete first", "请先选中要删除的文件或文件夹").to_string());
             } else if shift_held {
                 // 与 Windows 一致：彻底删除前需要确认。用程序内确认框，
                 // 不依赖系统 Shell 对话框，保证一定有可见反馈。
@@ -3375,13 +3399,13 @@ impl FileExplorerApp {
                 } else {
                     crate::tf!("these {} items", "这 {} 个项目", selected.len())
                 };
-                self.status = crate::tf!("Confirm permanent deletion: {}", "确认彻底删除：{}", describe);
+                self.set_alert(crate::tf!("Confirm permanent deletion: {}", "确认彻底删除：{}", describe));
                 self.pending_permanent_delete = Some((selected_paths.clone(), describe));
             } else {
                 let result = windows_fileops::delete(&selected_paths, true);
-                self.status = match result {
-                    Ok(()) => crate::tf!("Moved to Recycle Bin: {}", "已删除到回收站：{}", selected_summary),
-                    Err(error) => crate::tf!("Delete failed: {}", "删除失败：{}", error),
+                match result {
+                    Ok(()) => self.set_info(crate::tf!("Moved to Recycle Bin: {}", "已删除到回收站：{}", selected_summary)),
+                    Err(error) => self.set_alert(crate::tf!("Delete failed: {}", "删除失败：{}", error)),
                 };
                 let tab = self.panes[self.active_pane].active_mut();
                 tab.selected.clear();
@@ -3400,33 +3424,33 @@ impl FileExplorerApp {
             self.panes.push(FilePane::new(path));
         }
         self.active_pane = self.panes.len() - 1;
-        self.status = crate::tf!("Pane {} added", "已添加第 {} 栏", self.active_pane + 1);
+        self.set_info(crate::tf!("Pane {} added", "已添加第 {} 栏", self.active_pane + 1));
     }
 
     fn remove_pane(&mut self) {
         if self.panes.len() <= 1 {
-            self.status = crate::tr("At least one pane must remain", "至少需要保留一栏").to_string();
+            self.set_alert(crate::tr("At least one pane must remain", "至少需要保留一栏").to_string());
             return;
         }
         let index = self.active_pane;
         self.panes.remove(index);
         self.active_pane = self.active_pane.min(self.panes.len() - 1);
-        self.status = crate::tf!("Pane removed; {} panes remain", "已删除一栏，当前共 {} 栏", self.panes.len());
+        self.set_info(crate::tf!("Pane removed; {} panes remain", "已删除一栏，当前共 {} 栏", self.panes.len()));
     }
 
     /// 把指定目录加入收藏栏（右键标签页的「添加到收藏栏」走这里）。
     fn add_favorite_path(&mut self, path: PathBuf) {
         let name = title_of(&path);
         if name.is_empty() || path.parent().is_none() {
-            self.status = crate::tr("The root directory cannot be added to favorites", "根目录无法加入收藏").to_string();
+            self.set_alert(crate::tr("The root directory cannot be added to favorites", "根目录无法加入收藏").to_string());
             return;
         }
         if self.favorites.iter().any(|(_, favorite)| *favorite == path) {
-            self.status = crate::tr("This folder is already in favorites", "该文件夹已在收藏栏中").to_string();
+            self.set_alert(crate::tr("This folder is already in favorites", "该文件夹已在收藏栏中").to_string());
             return;
         }
         self.favorites.push((name, path));
-        self.status = crate::tr("Added to favorites", "已加入收藏栏").to_string();
+        self.set_info(crate::tr("Added to favorites", "已加入收藏栏").to_string());
         self.persist_config();
     }
 
@@ -3435,7 +3459,7 @@ impl FileExplorerApp {
         let before = self.favorites.len();
         self.favorites.retain(|(_, favorite)| favorite != path);
         if self.favorites.len() != before {
-            self.status = crate::tf!("Removed from favorites: {}", "已从收藏栏移除：{}", path.file_name().unwrap_or_default().to_string_lossy());
+            self.set_info(crate::tf!("Removed from favorites: {}", "已从收藏栏移除：{}", path.file_name().unwrap_or_default().to_string_lossy()));
             self.persist_config();
         }
     }
@@ -3497,7 +3521,8 @@ impl FileExplorerApp {
             self.window_state(),
             self.config_saved,
         ) {
-            self.status = crate::tf!("{} (failed to save settings: {})", "{}（配置写入失败：{}）", self.status, error);
+            let message = crate::tf!("{} (failed to save settings: {})", "{}（配置写入失败：{}）", self.status, error);
+            self.set_alert(message);
         }
     }
 
@@ -3634,7 +3659,7 @@ impl FileExplorerApp {
                         if path.is_dir() {
                             favorite_path = Some(path.clone());
                         } else {
-                            self.status = crate::tf!("Favorite folder no longer exists: {}", "收藏的目录已不存在：{}", path.display());
+                            self.set_alert(crate::tf!("Favorite folder no longer exists: {}", "收藏的目录已不存在：{}", path.display()));
                         }
                     }
                     // 右键菜单：移除该收藏条目。
@@ -3772,7 +3797,7 @@ impl FileExplorerApp {
             self.navigate_active(path);
         }
         if let Some(path) = missing_favorite {
-            self.status = crate::tf!("Favorite folder no longer exists: {}", "收藏的目录已不存在：{}", path.display());
+            self.set_alert(crate::tf!("Favorite folder no longer exists: {}", "收藏的目录已不存在：{}", path.display()));
         }
     }
 
@@ -3835,9 +3860,9 @@ impl FileExplorerApp {
             });
         if confirmed {
             let result = windows_fileops::delete(&paths, false);
-            self.status = match result {
-                Ok(()) => crate::tf!("Permanently deleted: {}", "已彻底删除：{}", describe),
-                Err(error) => crate::tf!("Delete failed: {}", "删除失败：{}", error),
+            match result {
+                Ok(()) => self.set_info(crate::tf!("Permanently deleted: {}", "已彻底删除：{}", describe)),
+                Err(error) => self.set_alert(crate::tf!("Delete failed: {}", "删除失败：{}", error)),
             };
             self.pending_permanent_delete = None;
             let tab = self.panes[self.active_pane].active_mut();
@@ -3846,7 +3871,7 @@ impl FileExplorerApp {
             let _ = tab.reload();
         } else if cancelled {
             self.pending_permanent_delete = None;
-            self.status = crate::tr("Deletion canceled", "已取消删除").to_string();
+            self.set_info(crate::tr("Deletion canceled", "已取消删除").to_string());
         }
     }
 
@@ -3971,7 +3996,11 @@ impl FileExplorerApp {
                 message.push_str(&crate::tf!(", {} failed ({})", "，失败 {} 个（{}）", failures.len(),
                     failures[0]));
             }
-            self.status = message;
+            if failures.is_empty() {
+                self.set_info(message);
+            } else {
+                self.set_alert(message);
+            }
             // 目标目录必刷；移动时源目录也要刷。
             let mut affected: Vec<PathBuf> = vec![pending.dest_dir.clone()];
             if is_move {
@@ -3991,7 +4020,7 @@ impl FileExplorerApp {
             self.pending_transfer = None;
         } else if cancelled {
             self.pending_transfer = None;
-            self.status = crate::tr("Drag canceled", "已取消拖拽").to_string();
+            self.set_info(crate::tr("Drag canceled", "已取消拖拽").to_string());
         }
     }
 
@@ -4199,13 +4228,12 @@ impl FileExplorerApp {
         if persist {
             self.config_saved = config;
             self.persist_config();
-            self.status = crate::tr("System settings saved", "系统配置已保存").to_string();
+            self.set_info(crate::tr("System settings saved", "系统配置已保存").to_string());
         } else {
-            self.status = crate::tr(
+            self.set_info(crate::tr(
                 "System settings applied (not saved to config file)",
                 "系统配置已应用（未保存到配置文件）",
-            )
-            .to_string();
+            ));
         }
     }
 
@@ -4229,11 +4257,10 @@ impl FileExplorerApp {
         if reload {
             self.reload_all_tabs();
         }
-        self.status = crate::tr(
+        self.set_info(crate::tr(
             "System settings changes canceled",
             "已取消系统配置修改",
-        )
-        .to_string();
+        ));
     }
 
     /// 语言切换后刷新那些缓存了文案的视图（驱动器类型名、虚拟标签标题）。
@@ -4292,7 +4319,7 @@ impl FileExplorerApp {
         let area_rect = area.response.rect;
         if let Some(path) = nav_target {
             if let Err(error) = self.panes[menu.pane].active_mut().navigate(path) {
-                self.status = error.to_string();
+                self.set_alert(error.to_string());
             }
             self.active_pane = menu.pane;
             keep = false;
@@ -4687,7 +4714,7 @@ impl FileExplorerApp {
                 self.active_pane = pane_index;
             }
             if let Some(message) = message {
-                self.status = message;
+                self.set_alert(message);
             }
 
             let mut sort_column = None;
@@ -5095,7 +5122,7 @@ impl FileExplorerApp {
                             } else {
                                 crate::tf!("these {} items", "这 {} 个项目", payload.paths.len())
                             };
-                            self.status = crate::tf!("Dropping into {}: choose copy or move", "拖拽到 {}：请选择复制还是移动", dest_dir.display());
+                            self.set_info(crate::tf!("Dropping into {}: choose copy or move", "拖拽到 {}：请选择复制还是移动", dest_dir.display()));
                             self.pending_transfer = Some(PendingTransfer {
                                 sources: payload.paths,
                                 dest_dir,
@@ -5104,7 +5131,7 @@ impl FileExplorerApp {
                         }
                         // 落在本栏空白处或无效区域：当作取消，不弹提示。
                         None => {
-                            self.status = crate::tr("Drag canceled", "已取消拖拽").to_string();
+                            self.set_info(crate::tr("Drag canceled", "已取消拖拽").to_string());
                         }
                     }
                 }
@@ -5152,18 +5179,18 @@ impl FileExplorerApp {
             if let Some(path) = open_path {
                 let result = self.panes[pane_index].active_mut().navigate(path);
                 if let Err(error) = result {
-                    self.status = error.to_string();
+                    self.set_alert(error.to_string());
                 }
             }
             if let Some(path) = open_file {
                 match windows_shell::open_with_default(&path) {
                     Ok(()) => {
-                        self.status = crate::tf!("Opened: {}", "已打开：{}", path.file_name()
+                        self.set_info(crate::tf!("Opened: {}", "已打开：{}", path.file_name()
                                 .unwrap_or_default()
-                                .to_string_lossy());
+                                .to_string_lossy()));
                     }
                     Err(error) => {
-                        self.status = crate::tf!("Could not open file: {}", "打开文件失败：{}", error);
+                        self.set_alert(crate::tf!("Could not open file: {}", "打开文件失败：{}", error));
                     }
                 }
             }
@@ -5190,18 +5217,18 @@ impl FileExplorerApp {
                 };
                 match windows_menu::show_multi(ui.ctx(), &targets, pos) {
                     Ok(true) => {
-                        self.status = if targets.len() > 1 {
+                        self.set_info(if targets.len() > 1 {
                             crate::tf!("Menu command executed: {} items", "已执行菜单命令：{} 个项目", targets.len())
                         } else {
                             crate::tf!("Menu command executed: {}", "已执行菜单命令：{}", path.file_name().unwrap_or_default().to_string_lossy())
-                        };
+                        });
                         if let Err(error) = self.panes[pane_index].active_mut().reload() {
-                            self.status = error.to_string();
+                            self.set_alert(error.to_string());
                         }
                     }
                     Ok(false) => {}
                     Err(error) => {
-                        self.status = crate::tf!("Context menu failed: {}", "右键菜单失败：{}", error);
+                        self.set_alert(crate::tf!("Context menu failed: {}", "右键菜单失败：{}", error));
                     }
                 }
             }
@@ -5438,12 +5465,12 @@ impl eframe::App for FileExplorerApp {
             });
             ui.separator();
 
-            // 底部状态栏只承载操作结果 / 错误反馈，不再常驻显示操作提示。
+            // 底部状态栏只呈现警告 / 错误（`status_alert`），普通操作结果不显示。
             // 仍要先占住底部空间再画分栏，否则分栏按「剩余高度」铺满会把反馈挤出可视区。
             egui::TopBottomPanel::bottom("status_bar")
                 .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(6.0, 3.0)))
                 .show_inside(ui, |ui| {
-                    if !self.status.is_empty() {
+                    if self.status_alert && !self.status.is_empty() {
                         ui.colored_label(egui::Color32::from_rgb(235, 145, 80), &self.status);
                     }
                 });

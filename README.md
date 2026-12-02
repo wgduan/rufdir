@@ -17,7 +17,7 @@ A dual-pane file manager for Windows, built with Rust and [eframe/egui](https://
 - **About dialog** — the info button to the right of the gear shows version, build date, tech stack and license; fully localized.
 - **Persistence** — favorites, pane layout and tabs, sidebar state, theme, window position/size, and system settings are written to `config.ini` next to the executable.
 - **Fonts** — uses Noto Sans SC W325, with a build-time patch to `epaint` for smoother subpixel glyph positioning.
-- **Window chrome** — the title bar shows the app name and version (e.g. `Rufdir 0.1.0`); the bottom status bar only shows operation results and errors, without a permanent shortcut hint.
+- **Window chrome** — the title bar shows the app name and version (e.g. `Rufdir 0.1.0`); the bottom status bar shows only warnings and errors (in orange), so ordinary operation results stay silent. Per-pane statistics are unaffected.
 
 ## Keyboard shortcuts
 
