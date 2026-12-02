@@ -57,6 +57,21 @@ cargo build --release
 
 The script generates `resources/icons/rufdir.png` (embedded as the window icon), the multi-size `.ico`, and `resources/rufdir.res` (linked into the executable). Windows SDK `rc.exe` must be available for the `.res` step.
 
+## Source layout
+
+`src/main.rs` only declares the modules, re-exports the crate's internals and starts the app; the code itself is split by responsibility:
+
+| Path | Responsibility |
+| --- | --- |
+| `src/platform/` | Win32 bindings — `windows_api` (drives, key state, pinyin initials), `windows_shell` (open with the default app), `windows_fileops` (Recycle Bin, `CF_HDROP` clipboard), `windows_menu` (Explorer context menu), `windows_icons` (shell icons). Each file keeps its non-Windows stub in a `#[cfg]`-gated sibling. |
+| `src/app/` | `FileExplorerApp` — `mod.rs` (state, frame loop, toolbar/status bar), `sidebar.rs` (expanded and rail sidebar), `panes.rs` (address bar, breadcrumbs, file list, split layout), `dialogs.rs` (delete / drag / transfer / about / system settings), `settings.rs` (applying and rolling back configuration), `shortcuts.rs` (key polling and icon requests). |
+| `src/tab.rs`, `src/pane.rs`, `src/model.rs` | Tab state with history and row cache, pane = tabs + active tab, shared data types (entries, rows, drag targets, breadcrumb menu). |
+| `src/fonts.rs`, `src/theme.rs`, `src/i18n.rs`, `src/filter.rs` | System font catalog and size, color schemes, language selection with `tr()` / `tf!`, quick-filter matching (substring + pinyin initials). |
+| `src/config.rs`, `src/fileops.rs`, `src/icons.rs`, `src/ui.rs`, `src/util.rs`, `src/svg_icon.rs` | `config.ini` read/write, copy/move helpers, icon textures, shared widgets, formatters and small helpers, and the minimal SVG rasterizer. |
+| `src/prelude.rs` | The common `use` list every module starts with. |
+
+Modules exchange items through `pub(crate)` and crate-root re-exports, so call sites keep using bare names such as `tr(...)` or `FileEntry`.
+
 ## Configuration
 
 `config.ini` lives next to `rufdir.exe` and is rewritten automatically on exit. An empty pane path shows the drive list.

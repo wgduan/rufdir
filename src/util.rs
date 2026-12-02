@@ -1,0 +1,255 @@
+//! 零散工具：驱动器刷新、路径解析、默认图标、隐藏属性过滤与格式化。
+
+use crate::prelude::*;
+use crate::*;
+
+pub(crate) fn refresh_drives() -> Vec<DriveInfo> {
+    #[cfg(windows)]
+    {
+        windows_api::logical_drives()
+            .into_iter()
+            .map(|path| {
+                let (free, total) = windows_api::disk_usage(&path).unwrap_or((0, 0));
+                let kind = match windows_api::drive_type(&path) {
+                    2 => crate::tr("Removable disk", "可移动磁盘"),
+                    3 => crate::tr("Local disk", "本地磁盘"),
+                    4 => crate::tr("Network drive", "网络驱动器"),
+                    5 => crate::tr("CD/DVD drive", "光盘"),
+                    6 => crate::tr("Virtual disk", "虚拟磁盘"),
+                    _ => crate::tr("Drive", "驱动器"),
+                };
+                DriveInfo {
+                    name: path,
+                    total,
+                    free,
+                    kind,
+                }
+            })
+            .collect()
+    }
+    #[cfg(not(windows))]
+    {
+        vec![DriveInfo {
+            name: "/".to_string(),
+            total: 0,
+            free: 0,
+            kind: crate::tr("Root directory", "根目录"),
+        }]
+    }
+}
+
+pub(crate) fn resolve_path(input: &str, base: &Path) -> PathBuf {
+    let text = input.trim();
+    let mut path = PathBuf::from(text);
+    if !path.is_absolute() {
+        if let Some(rest) = text.strip_prefix('~') {
+            if let Some(home) = std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .map(PathBuf::from)
+            {
+                let rest = rest.trim_start_matches(&['\\', '/'][..]);
+                path = home.join(rest);
+            } else {
+                path = base.join(path);
+            }
+        } else {
+            path = base.join(path);
+        }
+    }
+    path
+}
+
+pub(crate) fn default_folder_icon() -> egui::ColorImage {
+    let mut image = egui::ColorImage::new([16, 16], egui::Color32::TRANSPARENT);
+    let dark = egui::Color32::from_rgb(150, 105, 20);
+    let body = egui::Color32::from_rgb(240, 190, 60);
+    let light = egui::Color32::from_rgb(255, 220, 110);
+    for y in 4..=13 {
+        for x in 1..=14 {
+            image.pixels[y * 16 + x] = if y == 4 || y == 13 || x == 1 || x == 14 {
+                dark
+            } else {
+                body
+            };
+        }
+    }
+    for x in 2..=6 {
+        image.pixels[2 * 16 + x] = dark;
+        image.pixels[3 * 16 + x] = light;
+    }
+    image
+}
+
+pub(crate) fn default_file_icon() -> egui::ColorImage {
+    let mut image = egui::ColorImage::new([16, 16], egui::Color32::TRANSPARENT);
+    let border = egui::Color32::from_rgb(120, 130, 145);
+    let page = egui::Color32::from_rgb(245, 246, 248);
+    let fold = egui::Color32::from_rgb(175, 185, 198);
+    for y in 1..=14 {
+        for x in 3..=12 {
+            image.pixels[y * 16 + x] = if y == 1 || y == 14 || x == 3 || x == 12 {
+                border
+            } else {
+                page
+            };
+        }
+    }
+    for offset in 0..4 {
+        image.pixels[(1 + offset) * 16 + (12 - offset)] = fold;
+    }
+    image
+}
+
+/// 系统配置里「显示隐藏 / 系统目录」的当前生效值。
+/// `Tab::reload` 在列目录时读取它；启动时由 `[System]` 初始化，
+/// 配置界面点「应用 / 保存」时更新，点「取消」时回滚。
+pub(crate) static SHOW_HIDDEN_SYSTEM: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn show_hidden_system() -> bool {
+    SHOW_HIDDEN_SYSTEM.load(Ordering::Relaxed)
+}
+
+pub(crate) fn set_show_hidden_system(value: bool) {
+    SHOW_HIDDEN_SYSTEM.store(value, Ordering::Relaxed);
+}
+
+/// 是否应从文件列表中隐藏该目录。
+#[cfg(windows)]
+pub(crate) fn should_hide_directory(metadata: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x02;
+    const FILE_ATTRIBUTE_SYSTEM: u32 = 0x04;
+    let attributes = metadata.file_attributes();
+    attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0
+}
+
+#[cfg(not(windows))]
+pub(crate) fn should_hide_directory(metadata: &fs::Metadata) -> bool {
+    // 非 Windows 没有对应的隐藏/系统属性，不做额外过滤。
+    let _ = metadata;
+    false
+}
+
+pub(crate) fn icon_key(entry: &FileEntry) -> String {
+    if entry.is_dir {
+        // Windows 盘符根（C:\）与 Unix 根（/）的 parent 为 None；
+        // 普通子目录都有 parent，因此不会误判为驱动器。
+        if entry.path.has_root() && entry.path.parent().is_none() {
+            return "__drive__".to_string();
+        }
+        return "__folder__".to_string();
+    }
+    Path::new(&entry.name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| format!(".{}", extension.to_lowercase()))
+        .unwrap_or_else(|| "__file__".to_string())
+}
+
+pub(crate) fn title_of(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| path.to_string_lossy().into_owned())
+}
+
+pub(crate) fn system_time_secs(time: Option<SystemTime>) -> u64 {
+    time.and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+/// 把路径拆成面包屑：(该段显示文本, 该段对应的完整路径)。
+pub(crate) fn breadcrumb_segments(path: &Path) -> Vec<(String, PathBuf)> {
+    use std::path::Component;
+    let mut segments: Vec<(String, PathBuf)> = Vec::new();
+    let mut current = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(prefix) => {
+                current.push(prefix.as_os_str());
+            }
+            Component::RootDir => {
+                // 把盘符与根合并成一段，显示为 "C:\"。
+                current.push(std::path::MAIN_SEPARATOR.to_string());
+                segments.push((current.display().to_string(), current.clone()));
+            }
+            Component::CurDir => {}
+            Component::ParentDir => {
+                current.push("..");
+                segments.push(("..".to_string(), current.clone()));
+            }
+            Component::Normal(name) => {
+                current.push(name);
+                segments.push((name.to_string_lossy().into_owned(), current.clone()));
+            }
+        }
+    }
+    if segments.is_empty() {
+        segments.push((path.display().to_string(), path.to_path_buf()));
+    }
+    segments
+}
+
+/// 容量紧凑显示：124GB（整数、无空格、无小数），用于驱动器列表。
+pub(crate) fn format_capacity(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{}B", bytes)
+    } else {
+        format!("{:.0}{}", value, UNITS[unit])
+    }
+}
+
+pub(crate) fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{} B", bytes)
+    } else {
+        format!("{:.1} {}", value, UNITS[unit])
+    }
+}
+
+pub(crate) fn format_time(seconds: u64) -> String {
+    if seconds == 0 {
+        return "-".to_string();
+    }
+    let days = (seconds / 86_400) as i64;
+    let remainder = seconds % 86_400;
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        year,
+        month,
+        day,
+        remainder / 3600,
+        (remainder % 3600) / 60
+    )
+}
+
+pub(crate) fn civil_from_days(days_since_epoch: i64) -> (i64, i64, i64) {
+    let days = days_since_epoch + 719_468;
+    let era = if days >= 0 { days } else { days - 146_096 } / 146_097;
+    let day_of_era = days - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = month_prime + if month_prime < 10 { 3 } else { -9 };
+    let year = year + if month <= 2 { 1 } else { 0 };
+    (year, month, day)
+}
