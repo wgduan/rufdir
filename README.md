@@ -2,7 +2,7 @@
 
 A dual-pane file manager for Windows, built with Rust and [eframe/egui](https://github.com/emilk/egui). It emphasizes multi-tab browsing, drag-and-drop transfers between panes, and fully persisted UI state.
 
-Bilingual user guide (中文 / English): [HELP.md](HELP.md).
+中文版：[README.zh-CN.md](README.zh-CN.md)　｜　Bilingual user guide (中文 / English): [HELP.md](HELP.md).
 
 > Rufdir is currently Windows-only: it calls Win32 APIs for drive enumeration, hidden/system attributes, clipboard file operations, and the Recycle Bin.
 
@@ -14,7 +14,7 @@ Bilingual user guide (中文 / English): [HELP.md](HELP.md).
 - **Drag and drop** — drag files/folders onto another pane, onto a folder row, or onto a breadcrumb segment to drop into that subdirectory. A confirmation dialog offers **Copy / Move / Cancel** (Copy is the default, so Enter copies). Press **Esc** mid-drag to cancel.
 - **Drag from Explorer** — files copied or cut in Windows Explorer can be pasted here, with cut/paste correctly treated as a move.
 - **Themes** — Dark, Light, and Rust. The selected theme is saved and restored on startup.
-- **System configuration** — the gear button in the toolbar opens a dialog to control whether hidden/system directories are shown, pick the UI language (currently English / 中文), choose a font from a drop-down listing every font in the Windows Fonts folder by its full name, and set the UI text size (8–32 px, default 12). Changes take effect immediately with **Apply** (session only), **Save** (persist), and **Cancel** (revert). The language list is data-driven; the font catalog is read from the system at startup.
+- **System configuration** — the gear button in the toolbar opens a dialog to control whether hidden/system directories are shown, pick the UI language (currently English / 中文), choose a font from a drop-down listing every font in the Windows Fonts folder by its full name, and set the UI text size (8–32 px, default 12). Changes take effect immediately with **Apply** (session only), **Save** (persist), and **Cancel** (revert). The window is ordered Language → Appearance (font / size) → File list (hidden / system files), and the System Settings and About title bars always use the default font size. The language list is data-driven; the font catalog is read from the system at startup.
 - **Quick filter** — start typing letters or digits in the active pane to open a filter box in that pane's status bar. The list instantly shows only items containing the typed text; Chinese names are also matched by their pinyin initials (e.g. `wd` matches 文档, `zml` matches 主目录). A close button (×) or **Esc** closes the filter and restores the full list.
 - **About dialog** — the info button to the right of the gear shows version, build date, tech stack and license; fully localized.
 - **Persistence** — favorites, pane layout and tabs, sidebar state, theme, window position/size, and system settings are written to `config.ini` next to the executable.
