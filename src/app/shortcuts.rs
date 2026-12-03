@@ -369,7 +369,7 @@ impl FileExplorerApp {
                 let conflicts = conflicting_names(&files, &dest_dir, is_move);
                 if !conflicts.is_empty() {
                     let describe = if files.len() == 1 {
-                        format!("“{}”", path_display_name(&files[0]))
+                        crate::tf!("\"{}\"", path_display_name(&files[0]))
                     } else {
                         crate::tf!("these {} items", files.len())
                     };
@@ -438,7 +438,7 @@ impl FileExplorerApp {
                 // Same as Windows: permanent deletion needs confirmation. Use our own confirmation dialog,
                 // not a system Shell dialog, so there is always visible feedback.
                 let describe = if selected.len() == 1 {
-                    format!("“{}”", selected[0].1)
+                    crate::tf!("\"{}\"", selected[0].1)
                 } else {
                     crate::tf!("these {} items", selected.len())
                 };

@@ -1,4 +1,5 @@
 {
+  "\"{}\"": "“{}”",
   "(Favorites is empty)": "(Favorites is empty)",
   "(no config directory available)": "(no config directory available)",
   ", {} failed": ", {} failed",
@@ -174,5 +175,6 @@
   "{} {} items to the system file manager": "{} {} items to the system file manager",
   "{} {} items to {}": "{} {} items to {}",
   "{}: cannot be moved inside itself": "{}: cannot be moved inside itself",
+  "{}: {}": "{}: {}",
   "×": "×"
 }

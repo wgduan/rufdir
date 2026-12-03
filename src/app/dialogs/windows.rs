@@ -15,7 +15,6 @@ impl FileExplorerApp {
         let mut open = true;
         let _ = egui::Window::new(configured_window_title(
             "About Rufdir",
-            "关于 Rufdir",
             self.config_current.font_size,
         ))
             .collapsible(false)
@@ -101,7 +100,6 @@ impl FileExplorerApp {
             .clamp(0.9, 2.0);
         egui::Window::new(configured_window_title(
             "System Settings",
-            "系统配置",
             self.config_current.font_size,
         ))
             .collapsible(false)

@@ -170,7 +170,7 @@ pub(crate) fn resolve_font_id(value: &str) -> Option<String> {
         "dengxian" => "deng",
         "kaiti" => "simkai",
         "fangsong" => "simfang",
-        "microsoft yahei" | "微软雅黑" => "msyh",
+        "microsoft yahei" => "msyh",
         "segoe ui" => "segoeui",
         other => other,
     };

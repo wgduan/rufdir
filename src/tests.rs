@@ -18,36 +18,36 @@ fn filter_matches_plain_substring_case_insensitive() {
 #[test]
 fn filter_matches_chinese_pinyin_initials() {
     // Search key = lowercase original name + '\0' + pinyin initial string
-    assert_eq!(filter_search_key("文档"), "文档\0wd");
-    assert_eq!(filter_search_key("主目录"), "主目录\0zml");
-    assert!(filter_matches(&filter_search_key("文档"), "wd"));
-    assert!(filter_matches(&filter_search_key("桌面"), "zm"));
-    assert!(filter_matches(&filter_search_key("报告.docx"), "bg"));
-    assert!(filter_matches(&filter_search_key("新建 文件夹"), "xjwjj"));
+    assert_eq!(filter_search_key("\u{6587}\u{6863}"), "\u{6587}\u{6863}\0wd");
+    assert_eq!(filter_search_key("\u{4e3b}\u{76ee}\u{5f55}"), "\u{4e3b}\u{76ee}\u{5f55}\0zml");
+    assert!(filter_matches(&filter_search_key("\u{6587}\u{6863}"), "wd"));
+    assert!(filter_matches(&filter_search_key("\u{684c}\u{9762}"), "zm"));
+    assert!(filter_matches(&filter_search_key("\u{62a5}\u{544a}.docx"), "bg"));
+    assert!(filter_matches(&filter_search_key("\u{65b0}\u{5efa} \u{6587}\u{4ef6}\u{5939}"), "xjwjj"));
     // When the input is Chinese, match it directly against the original name substring
-    assert!(filter_matches(&filter_search_key("文档"), "文"));
-    assert!(!filter_matches(&filter_search_key("文档"), "xx"));
+    assert!(filter_matches(&filter_search_key("\u{6587}\u{6863}"), "\u{6587}"));
+    assert!(!filter_matches(&filter_search_key("\u{6587}\u{6863}"), "xx"));
 }
 
 #[cfg(windows)]
 #[test]
 fn pinyin_boundaries_cover_common_folders() {
-    assert_eq!(windows_api::pinyin_initial('文'), Some(b'W'));
-    assert_eq!(windows_api::pinyin_initial('档'), Some(b'D'));
-    assert_eq!(windows_api::pinyin_initial('桌'), Some(b'Z'));
-    assert_eq!(windows_api::pinyin_initial('面'), Some(b'M'));
-    assert_eq!(windows_api::pinyin_initial('图'), Some(b'T'));
-    assert_eq!(windows_api::pinyin_initial('片'), Some(b'P'));
-    assert_eq!(windows_api::pinyin_initial('主'), Some(b'Z'));
-    assert_eq!(windows_api::pinyin_initial('目'), Some(b'M'));
-    assert_eq!(windows_api::pinyin_initial('录'), Some(b'L'));
+    assert_eq!(windows_api::pinyin_initial('\u{6587}'), Some(b'W'));
+    assert_eq!(windows_api::pinyin_initial('\u{6863}'), Some(b'D'));
+    assert_eq!(windows_api::pinyin_initial('\u{684c}'), Some(b'Z'));
+    assert_eq!(windows_api::pinyin_initial('\u{9762}'), Some(b'M'));
+    assert_eq!(windows_api::pinyin_initial('\u{56fe}'), Some(b'T'));
+    assert_eq!(windows_api::pinyin_initial('\u{7247}'), Some(b'P'));
+    assert_eq!(windows_api::pinyin_initial('\u{4e3b}'), Some(b'Z'));
+    assert_eq!(windows_api::pinyin_initial('\u{76ee}'), Some(b'M'));
+    assert_eq!(windows_api::pinyin_initial('\u{5f55}'), Some(b'L'));
     assert_eq!(windows_api::pinyin_initial('A'), None);
 }
 
 #[cfg(windows)]
 #[test]
 fn name_sort_uses_chinese_pinyin_order() {
-    let names = ["中文", "文件", "阿杰", "北京", "大连", "广州", "上海", "深圳", "album", "Zebra"];
+    let names = ["\u{4e2d}\u{6587}", "\u{6587}\u{4ef6}", "\u{963f}\u{6770}", "\u{5317}\u{4eac}", "\u{5927}\u{8fde}", "\u{5e7f}\u{5dde}", "\u{4e0a}\u{6d77}", "\u{6df1}\u{5733}", "album", "Zebra"];
     let mut tab = Tab::drives();
     tab.entries = names
         .iter()
@@ -64,12 +64,12 @@ fn name_sort_uses_chinese_pinyin_order() {
     tab.sort_entries();
     // Windows zh-CN collation: ASCII first, then Chinese by pinyin (a < b < d < g < s < s < w < z).
     assert_eq!(tab.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
-        vec!["album", "Zebra", "阿杰", "北京", "大连", "广州", "上海", "深圳", "文件", "中文"]);
+        vec!["album", "Zebra", "\u{963f}\u{6770}", "\u{5317}\u{4eac}", "\u{5927}\u{8fde}", "\u{5e7f}\u{5dde}", "\u{4e0a}\u{6d77}", "\u{6df1}\u{5733}", "\u{6587}\u{4ef6}", "\u{4e2d}\u{6587}"]);
 
     tab.ascending = false;
     tab.sort_entries();
     assert_eq!(tab.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
-        vec!["中文", "文件", "深圳", "上海", "广州", "大连", "北京", "阿杰", "Zebra", "album"]);
+        vec!["\u{4e2d}\u{6587}", "\u{6587}\u{4ef6}", "\u{6df1}\u{5733}", "\u{4e0a}\u{6d77}", "\u{5e7f}\u{5dde}", "\u{5927}\u{8fde}", "\u{5317}\u{4eac}", "\u{963f}\u{6770}", "Zebra", "album"]);
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn parse_font_name_table_prefers_english_full_name() {
             table[at + slot * 2..at + slot * 2 + 2].copy_from_slice(&value.to_be_bytes());
         }
     }
-    for text in ["Microsoft YaHei", "Bold", "微软雅黑"] {
+    for text in ["Microsoft YaHei", "Bold", "\u{5fae}\u{8f6f}\u{96c5}\u{9ed1}"] {
         for unit in text.encode_utf16() {
             table.extend_from_slice(&unit.to_be_bytes());
         }
@@ -230,7 +230,7 @@ fn language_codes_are_parsed_with_aliases() {
     assert_eq!(crate::Language::from_config("en").unwrap().code(), 0);
     assert_eq!(crate::Language::from_config("English").unwrap().code(), 0);
     assert_eq!(crate::Language::from_config("zh").unwrap().code(), 1);
-    assert!(crate::Language::from_config("中文").is_none());
+    assert!(crate::Language::from_config("\u{4e2d}\u{6587}").is_none());
     assert!(crate::Language::from_config("klingon").is_none());
 }
 
@@ -246,18 +246,18 @@ fn language_resources_have_matching_keys() {
     assert!(en.len() > 100, "en resource too small: {}", en.len());
     assert_eq!(en.keys().collect::<std::collections::HashSet<_>>(), zh.keys().collect::<std::collections::HashSet<_>>());
     assert_eq!(en.get("_language_name").unwrap().as_str(), Some("English"));
-    assert_eq!(zh.get("_language_name").unwrap().as_str(), Some("中文"));
+    assert_eq!(zh.get("_language_name").unwrap().as_str(), Some("\u{4e2d}\u{6587}"));
 }
 
 #[test]
 fn theme_codes_are_parsed_with_aliases() {
     init_themes();
     assert_eq!(crate::Theme::from_config("rust").unwrap().code(), 0);
-    assert!(crate::Theme::from_config("铁锈").is_none());
+    assert!(crate::Theme::from_config("\u{94c1}\u{9508}").is_none());
     assert_eq!(crate::Theme::from_config("dark").unwrap().code(), 1);
-    assert!(crate::Theme::from_config("深色").is_none());
+    assert!(crate::Theme::from_config("\u{6df1}\u{8272}").is_none());
     assert_eq!(crate::Theme::from_config("light").unwrap().code(), 2);
-    assert!(crate::Theme::from_config("浅色").is_none());
+    assert!(crate::Theme::from_config("\u{6d45}\u{8272}").is_none());
     assert_eq!(crate::Theme::from_config("ocean").unwrap().code(), 3);
     assert!(crate::Theme::from_config("unknown").is_none());
 }
@@ -301,7 +301,7 @@ fn config_usability_and_repair_helpers() {
     // A healthy config (even with only one recognized section) is left alone.
     assert!(config_text_is_usable("[Panes]\nLayout=horizontal\n"));
     assert!(config_text_is_usable("[Favorites]\n\n[Window]\n"));
-    assert!(!config_text_is_usable("[分栏]\n")); // Chinese section names are no longer accepted
+    assert!(!config_text_is_usable("[\u{5206}\u{680f}]\n")); // Chinese section names are no longer accepted
     // Garbage / truncated writes / binary content are detected as damage.
     assert!(!config_text_is_usable(""));
     assert!(!config_text_is_usable("not an ini file at all"));

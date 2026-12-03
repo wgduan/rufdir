@@ -156,7 +156,7 @@ pub(crate) fn transfer_paths(
         };
         match result {
             Ok(()) => done += 1,
-            Err(error) => failures.push(format!("{}：{}", name, error)),
+            Err(error) => failures.push(crate::tf!("{}: {}", name, error)),
         }
     }
     (done, failures)

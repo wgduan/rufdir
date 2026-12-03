@@ -17,7 +17,6 @@ impl FileExplorerApp {
         let mut cancelled = keyboard.1;
         egui::Window::new(configured_window_title(
             "Confirm deletion",
-            "确认删除",
             self.config_current.font_size,
         ))
             .collapsible(false)
@@ -80,9 +79,9 @@ impl FileExplorerApp {
         let mut action: Option<(bool, bool)> = if enter { Some(default_action) } else { None };
         let mut cancelled = escape;
         let title = if is_paste {
-            configured_window_title("Paste", "粘贴", self.config_current.font_size)
+            configured_window_title("Paste", self.config_current.font_size)
         } else {
-            configured_window_title("Drag and drop", "拖拽操作", self.config_current.font_size)
+            configured_window_title("Drag and drop", self.config_current.font_size)
         };
         egui::Window::new(title)
             .collapsible(false)

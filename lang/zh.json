@@ -1,4 +1,5 @@
 {
+  "\"{}\"": "“{}”",
   "(Favorites is empty)": "（收藏栏为空）",
   "(no config directory available)": "（无可用配置目录）",
   ", {} failed": "，失败 {} 个",
@@ -174,5 +175,6 @@
   "{} {} items to the system file manager": "已{} {} 个文件到系统文件管理器",
   "{} {} items to {}": "已{} {} 个到 {}",
   "{}: cannot be moved inside itself": "{}：不能放入其自身内部",
+  "{}: {}": "{}：{}",
   "×": "×"
 }

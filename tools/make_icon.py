@@ -119,7 +119,7 @@ def cut_out_background(img):
                 out[x, y] = (r, g, b, int(255 * t))
             else:
                 out[x, y] = (r, g, b, 255)
-    print(f"  抠除背景像素 {sum(seen)} / {w * h}，背景基准亮度 {bg_lum:.1f}")
+    print(f"  Removed background pixels {sum(seen)} / {w * h}, background luminance {bg_lum:.1f}")
     return rgba
 
 
@@ -129,11 +129,11 @@ def build_png(src):
         rgba = img.convert("RGBA")
         if rgba.size != (256, 256):
             rgba = rgba.resize((256, 256), Image.LANCZOS)
-        how = "素材自带透明通道，直接复用"
+        how = "source has alpha channel; reused as-is"
     else:
         rgba = cut_out_background(img)
-        how = "素材无 alpha，已抠除浅色背景并做边缘羽化"
-    print(f"源图 {src.name} ({img.size[0]}x{img.size[1]} {img.mode}): {how}")
+        how = "source has no alpha; light background removed and edges feathered"
+    print(f"Source {src.name} ({img.size[0]}x{img.size[1]} {img.mode}): {how}")
     # 256-color PNG8: visually almost lossless, about 1/5 the size of an RGBA PNG.
     rgba.quantize(
         colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE
@@ -145,7 +145,7 @@ def build_png(src):
 def find_rc():
     found = sorted(glob.glob(r"C:\Program Files (x86)\Windows Kits\10\bin\*\x64\rc.exe"))
     if not found:
-        raise SystemExit("找不到 Windows SDK 的 rc.exe，无法生成 rufdir.res")
+        raise SystemExit("Windows SDK rc.exe not found; cannot build rufdir.res")
     return found[-1]
 
 
@@ -156,7 +156,7 @@ def main():
     else:
         src = ICON_PNG
     if not src.exists():
-        raise SystemExit(f"找不到图标素材: {src}")
+        raise SystemExit(f"Icon source not found: {src}")
 
     rgba = build_png(src)
     rgba.save(ICON_ICO, sizes=SIZES)
@@ -171,7 +171,7 @@ def main():
         text=True,
     )
     if result.returncode != 0:
-        raise SystemExit(f"rc.exe 失败:\n{result.stdout}\n{result.stderr}")
+        raise SystemExit(f"rc.exe failed:\n{result.stdout}\n{result.stderr}")
     print(f"rufdir.res  -> {RES_OUT.stat().st_size} bytes")
 
 

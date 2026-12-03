@@ -53,7 +53,7 @@ impl FileExplorerApp {
             return;
         };
         let describe = if dropped.len() == 1 {
-            format!("“{}”", path_display_name(&dropped[0]))
+            crate::tf!("\"{}\"", path_display_name(&dropped[0]))
         } else {
             crate::tf!("these {} items", dropped.len())
         };
@@ -130,7 +130,7 @@ impl FileExplorerApp {
                 resolve_drop_target(&self.pane_drop_zones, pos, usize::MAX, &payload)
             {
                 let describe = if paths.len() == 1 {
-                    format!("“{}”", path_display_name(&paths[0]))
+                    crate::tf!("\"{}\"", path_display_name(&paths[0]))
                 } else {
                     crate::tf!("these {} items", paths.len())
                 };

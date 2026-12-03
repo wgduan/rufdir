@@ -60,7 +60,7 @@ impl FileExplorerApp {
                     Some(target) => {
                         let dest_dir = target.path;
                         let describe = if payload.paths.len() == 1 {
-                            format!("“{}”", path_display_name(&payload.paths[0]))
+                            crate::tf!("\"{}\"", path_display_name(&payload.paths[0]))
                         } else {
                             crate::tf!("these {} items", payload.paths.len())
                         };
