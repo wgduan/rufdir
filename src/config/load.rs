@@ -4,7 +4,6 @@ use crate::*;
 /// Read favorites config. Return `None` if the file is missing or unreadable (the caller decides whether to use defaults).
 /// Format: in the `[Favorites]` section each line is `path=display name`; the name may be omitted (then the directory name is used);
 /// lines starting with `#` / `;` are comments. Display names may contain `=`, so split at the last `=`.
-/// Also accepts the legacy localized section name for favorites (converted to English on the next write).
 pub(crate) fn load_favorites() -> Option<Vec<(String, PathBuf)>> {
     let path = config_path()?;
     let text = match fs::read_to_string(&path) {
@@ -26,7 +25,7 @@ pub(crate) fn load_favorites() -> Option<Vec<(String, PathBuf)>> {
         }
         if line.starts_with('[') && line.ends_with(']') {
             let name = line[1..line.len() - 1].trim();
-            in_section = name == "Favorites" || name == crate::tr("Favorites");
+            in_section = name == "Favorites";
             continue;
         }
         if !in_section {
@@ -78,8 +77,6 @@ pub(crate) struct SavedLayout {
 /// ActivePane=0
 /// Pane0=0|C:\Users\me|D:\work         # active tab index|path|path...; empty path = drives list
 /// ```
-/// Legacy localized section/key names for panes, layout and active pane are also accepted,
-/// as are localized layout values for horizontal / vertical; they are converted to English on the next write.
 pub(crate) fn load_saved_layout() -> Option<SavedLayout> {
     let path = config_path()?;
     let text = fs::read_to_string(&path).ok()?;
@@ -94,7 +91,7 @@ pub(crate) fn load_saved_layout() -> Option<SavedLayout> {
         }
         if line.starts_with('[') && line.ends_with(']') {
             let name = line[1..line.len() - 1].trim();
-            in_section = name == "Panes" || name == "分栏";
+            in_section = name == "Panes";
             continue;
         }
         if !in_section {
@@ -104,19 +101,17 @@ pub(crate) fn load_saved_layout() -> Option<SavedLayout> {
             continue;
         };
         match key.trim() {
-            "Layout" | "布局" => {
+            "Layout" => {
                 let value = value.trim();
-                layout = if value == "vertical" || value == "上下" {
+                layout = if value == "vertical" {
                     PaneLayout::Vertical
                 } else {
                     PaneLayout::Horizontal
                 };
             }
-            "ActivePane" | "活动分栏" => active_pane = value.trim().parse().unwrap_or(0),
+            "ActivePane" => active_pane = value.trim().parse().unwrap_or(0),
             other => {
-                let rest = other
-                    .strip_prefix("Pane")
-                    .or_else(|| other.strip_prefix('栏'));
+                let rest = other.strip_prefix("Pane");
                 let Some(index) = rest.and_then(|rest| rest.trim().parse::<usize>().ok()) else {
                     continue;
                 };
@@ -188,8 +183,7 @@ pub(crate) struct WindowState {
 }
 
 /// Read the `[Window]` section. Return `None` if the section or fields are missing or values look unreasonable;
-/// the caller then uses the default 1150x800 size at the screen's top-left corner. Old Chinese key names
-/// (legacy localized names for section, position, size and maximized) are also accepted.
+/// the caller then uses the default 1150x800 size at the screen's top-left corner.
 pub(crate) fn load_window_geometry() -> Option<WindowState> {
     let path = config_path()?;
     let text = fs::read_to_string(&path).ok()?;
@@ -204,7 +198,7 @@ pub(crate) fn load_window_geometry() -> Option<WindowState> {
         }
         if line.starts_with('[') && line.ends_with(']') {
             let name = line[1..line.len() - 1].trim();
-            in_section = name == "Window" || name == "窗口";
+            in_section = name == "Window";
             continue;
         }
         if !in_section {
@@ -215,7 +209,7 @@ pub(crate) fn load_window_geometry() -> Option<WindowState> {
         };
         match key.trim() {
             // Format: Position=x,y
-            "Position" | "位置" => {
+            "Position" => {
                 let mut parts = value.split(',');
                 let x = parts.next().and_then(|item| item.trim().parse::<f32>().ok());
                 let y = parts.next().and_then(|item| item.trim().parse::<f32>().ok());
@@ -224,7 +218,7 @@ pub(crate) fn load_window_geometry() -> Option<WindowState> {
                 }
             }
             // Format: Size=w,h
-            "Size" | "大小" => {
+            "Size" => {
                 let mut parts = value.split(',');
                 let w = parts.next().and_then(|item| item.trim().parse::<f32>().ok());
                 let h = parts.next().and_then(|item| item.trim().parse::<f32>().ok());
@@ -232,7 +226,7 @@ pub(crate) fn load_window_geometry() -> Option<WindowState> {
                     size = Some(egui::vec2(w, h));
                 }
             }
-            "Maximized" | "最大化" => maximized = value.trim() == "1",
+            "Maximized" => maximized = value.trim() == "1",
             _ => {}
         }
     }
@@ -249,7 +243,7 @@ pub(crate) fn load_window_geometry() -> Option<WindowState> {
 }
 
 /// Read the collapsed state from the `[Sidebar]` section. Return `None` if the section, field or value is missing/unknown
-/// (the caller treats it as expanded). Legacy localized section/key names for the sidebar are also accepted.
+/// (the caller treats it as expanded).
 pub(crate) fn load_sidebar_collapsed() -> Option<bool> {
     let path = config_path()?;
     let text = fs::read_to_string(&path).ok()?;
@@ -261,7 +255,7 @@ pub(crate) fn load_sidebar_collapsed() -> Option<bool> {
         }
         if line.starts_with('[') && line.ends_with(']') {
             let name = line[1..line.len() - 1].trim();
-            in_section = name == "Sidebar" || name == "侧栏";
+            in_section = name == "Sidebar";
             continue;
         }
         if !in_section {
@@ -270,7 +264,7 @@ pub(crate) fn load_sidebar_collapsed() -> Option<bool> {
         let Some((key, value)) = line.split_once('=') else {
             continue;
         };
-        if matches!(key.trim(), "Collapsed" | "收起") {
+        if matches!(key.trim(), "Collapsed") {
             return Some(matches!(value.trim(), "1" | "true" | "yes" | "on"));
         }
     }

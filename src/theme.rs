@@ -148,13 +148,12 @@ impl Theme {
             .unwrap_or_else(|| "rust".to_owned())
     }
 
-    /// Parse a config code into a Theme. Legacy localized names map to the same colors.
+    /// Parse a config code into a Theme.
     pub(crate) fn from_config(value: &str) -> Option<Self> {
         let normalized = value.trim().to_ascii_lowercase();
         let normalized = match normalized.as_str() {
-            "white" | "浅色" => "light".to_owned(),
-            "black" | "深色" => "dark".to_owned(),
-            "铁锈" => "rust".to_owned(),
+            "white" => "light".to_owned(),
+            "black" => "dark".to_owned(),
             other => other.to_owned(),
         };
         let themes = THEMES.get_or_init(Vec::new);
@@ -291,8 +290,7 @@ pub(crate) fn resolve_theme_arg() -> Option<Theme> {
     Theme::from_config(requested.trim())
 }
 
-/// Read the remembered theme code from the `[Theme]` section. Legacy localized section/key names
-/// and values are also accepted.
+/// Read the remembered theme code from the `[Theme]` section.
 pub(crate) fn load_theme() -> Option<Theme> {
     let path = config_path()?;
     let text = fs::read_to_string(&path).ok()?;
@@ -304,7 +302,7 @@ pub(crate) fn load_theme() -> Option<Theme> {
         }
         if line.starts_with('[') && line.ends_with(']') {
             let name = line[1..line.len() - 1].trim();
-            in_section = name == "Theme" || name == "主题";
+            in_section = name == "Theme";
             continue;
         }
         if !in_section {
@@ -313,7 +311,7 @@ pub(crate) fn load_theme() -> Option<Theme> {
         let Some((key, value)) = line.split_once('=') else {
             continue;
         };
-        if !matches!(key.trim(), "Mode" | "配色" | "模式") {
+        if !matches!(key.trim(), "Mode") {
             continue;
         }
         return Theme::from_config(value.trim());

@@ -177,10 +177,10 @@ impl Language {
     /// Parse a config code into a Language. Unknown codes resolve to the fallback.
     pub(crate) fn from_config(value: &str) -> Option<Self> {
         let normalized = value.trim().to_ascii_lowercase();
-        // Common aliases keep old config files working.
+        // Common English aliases keep old config files working.
         let normalized = match normalized.as_str() {
             "english" => "en".to_owned(),
-            "cn" | "chinese" | "中文" => "zh".to_owned(),
+            "cn" | "chinese" => "zh".to_owned(),
             other => other.to_owned(),
         };
         let languages = LANGUAGES.get_or_init(Vec::new);

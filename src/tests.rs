@@ -230,7 +230,7 @@ fn language_codes_are_parsed_with_aliases() {
     assert_eq!(crate::Language::from_config("en").unwrap().code(), 0);
     assert_eq!(crate::Language::from_config("English").unwrap().code(), 0);
     assert_eq!(crate::Language::from_config("zh").unwrap().code(), 1);
-    assert_eq!(crate::Language::from_config("中文").unwrap().code(), 1);
+    assert!(crate::Language::from_config("中文").is_none());
     assert!(crate::Language::from_config("klingon").is_none());
 }
 
@@ -253,11 +253,11 @@ fn language_resources_have_matching_keys() {
 fn theme_codes_are_parsed_with_aliases() {
     init_themes();
     assert_eq!(crate::Theme::from_config("rust").unwrap().code(), 0);
-    assert_eq!(crate::Theme::from_config("铁锈").unwrap().code(), 0);
+    assert!(crate::Theme::from_config("铁锈").is_none());
     assert_eq!(crate::Theme::from_config("dark").unwrap().code(), 1);
-    assert_eq!(crate::Theme::from_config("深色").unwrap().code(), 1);
+    assert!(crate::Theme::from_config("深色").is_none());
     assert_eq!(crate::Theme::from_config("light").unwrap().code(), 2);
-    assert_eq!(crate::Theme::from_config("浅色").unwrap().code(), 2);
+    assert!(crate::Theme::from_config("浅色").is_none());
     assert_eq!(crate::Theme::from_config("ocean").unwrap().code(), 3);
     assert!(crate::Theme::from_config("unknown").is_none());
 }
@@ -301,14 +301,14 @@ fn config_usability_and_repair_helpers() {
     // A healthy config (even with only one recognized section) is left alone.
     assert!(config_text_is_usable("[Panes]\nLayout=horizontal\n"));
     assert!(config_text_is_usable("[Favorites]\n\n[Window]\n"));
-    assert!(config_text_is_usable("[分栏]\n")); // legacy localized section
+    assert!(!config_text_is_usable("[分栏]\n")); // Chinese section names are no longer accepted
     // Garbage / truncated writes / binary content are detected as damage.
     assert!(!config_text_is_usable(""));
     assert!(!config_text_is_usable("not an ini file at all"));
     assert!(!config_text_is_usable("[Unknown]\nx=1\n"));
 
-    // Recognizable lines are salvaged, localized names are normalized to current keys.
-    let damaged = "[System]\nLanguage=zh\nFontSize=20\n[分栏]\n布局=vertical\nPane0=1|D:\\work\n[Theme]\nMode=ocean\n";
+    // Recognizable lines are salvaged from a damaged config.
+    let damaged = "[System]\nLanguage=zh\nFontSize=20\n[Panes]\nLayout=vertical\nPane0=1|D:\\work\n[Theme]\nMode=ocean\n";
     let salvaged = salvage_config(damaged);
     assert_eq!(
         salvaged,

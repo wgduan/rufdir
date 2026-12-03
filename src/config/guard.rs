@@ -8,15 +8,15 @@ pub(crate) fn config_was_rebuilt() -> bool {
     CONFIG_REBUILT.load(Ordering::Relaxed)
 }
 
-/// Canonical name of a config section, accepting the legacy localized spellings.
+/// Canonical name of a config section.
 fn canonical_section(name: &str) -> Option<&'static str> {
     match name {
-        "Favorites" | "收藏栏" => Some("Favorites"),
-        "Panes" | "分栏" => Some("Panes"),
-        "Sidebar" | "侧栏" => Some("Sidebar"),
+        "Favorites" => Some("Favorites"),
+        "Panes" => Some("Panes"),
+        "Sidebar" => Some("Sidebar"),
         "System" => Some("System"),
         "Theme" => Some("Theme"),
-        "Window" | "窗口" => Some("Window"),
+        "Window" => Some("Window"),
         _ => None,
     }
 }
@@ -27,18 +27,17 @@ fn canonical_key(section: &str, key: &str) -> Option<String> {
     match section {
         "Favorites" => Some(key.to_string()),
         "Panes" => match key {
-            "Layout" | "布局" => Some("Layout".to_string()),
-            "ActivePane" | "活动分栏" => Some("ActivePane".to_string()),
+            "Layout" => Some("Layout".to_string()),
+            "ActivePane" => Some("ActivePane".to_string()),
             other => {
                 let pane = other
                     .strip_prefix("Pane")
-                    .or_else(|| other.strip_prefix('栏'))
                     .filter(|index| !index.is_empty() && index.chars().all(|ch| ch.is_ascii_digit()))?;
                 Some(format!("Pane{pane}"))
             }
         },
         "Sidebar" => match key {
-            "Collapsed" | "收起" => Some("Collapsed".to_string()),
+            "Collapsed" => Some("Collapsed".to_string()),
             _ => None,
         },
         "System" => match key {
@@ -50,9 +49,9 @@ fn canonical_key(section: &str, key: &str) -> Option<String> {
             _ => None,
         },
         "Window" => match key {
-            "Position" | "位置" => Some("Position".to_string()),
-            "Size" | "大小" => Some("Size".to_string()),
-            "Maximized" | "最大化" => Some("Maximized".to_string()),
+            "Position" => Some("Position".to_string()),
+            "Size" => Some("Size".to_string()),
+            "Maximized" => Some("Maximized".to_string()),
             _ => None,
         },
         _ => None,
@@ -71,8 +70,8 @@ pub(crate) fn config_text_is_usable(text: &str) -> bool {
     })
 }
 
-/// Pull recognizable `key=value` lines out of a damaged config, normalizing localized names, so
-/// the rebuild can keep whatever the user had customized.
+/// Pull recognizable `key=value` lines out of a damaged config, so the rebuild can keep
+/// whatever the user had customized.
 pub(crate) fn salvage_config(text: &str) -> Vec<(&'static str, String, String)> {
     let mut section: Option<&'static str> = None;
     let mut recovered = Vec::new();
