@@ -18,6 +18,7 @@ updated to link to that exact version.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -101,12 +102,16 @@ def compute_version(args: argparse.Namespace) -> list[int]:
     return [major, minor, serial, revision]
 
 
-def build_release() -> None:
+def build_release(version: list[int]) -> None:
     cargo = shutil.which("cargo")
     if not cargo:
         fail("cargo not found in PATH")
-    print("building release ...")
-    subprocess.run([cargo, "build", "--release"], cwd=ROOT, check=True)
+    # The build happens before save_version, so pass the upcoming version explicitly to build.rs;
+    # otherwise the exe would embed the previous version from package.version.
+    env = os.environ.copy()
+    env["RUFDIR_BUILD_VERSION"] = ".".join(str(part) for part in version)
+    print(f"building release {env['RUFDIR_BUILD_VERSION']} ...")
+    subprocess.run([cargo, "build", "--release"], cwd=ROOT, check=True, env=env)
 
 
 def package_items() -> list[tuple[Path, str]]:
@@ -226,7 +231,7 @@ def main() -> None:
         return
 
     if not args.no_build:
-        build_release()
+        build_release(version)
     items = package_items()
     create_zip(zip_path, items)
     verify_zip(zip_path, items)

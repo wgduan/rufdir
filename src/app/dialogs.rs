@@ -226,7 +226,7 @@ impl FileExplorerApp {
                             egui::RichText::new(format!(
                                 "{} {}",
                                 crate::tr("Version", "版本"),
-                                env!("CARGO_PKG_VERSION")
+                                env!("RUFDIR_VERSION")
                             ))
                             .color(ui.visuals().weak_text_color()),
                         );
@@ -245,7 +245,7 @@ impl FileExplorerApp {
                     .spacing([16.0, 5.0])
                     .show(ui, |ui| {
                         let rows: [(&str, String); 7] = [
-                            (crate::tr("Version", "版本"), env!("CARGO_PKG_VERSION").to_string()),
+                            (crate::tr("Version", "版本"), env!("RUFDIR_VERSION").to_string()),
                             (crate::tr("Build date", "构建日期"), "2026-12-02".to_string()),
                             (crate::tr("Platform", "运行平台"), "Windows (x64)".to_string()),
                             (crate::tr("Built with", "技术栈"), "Rust · eframe / egui 0.29.1".to_string()),

@@ -84,7 +84,7 @@ fn main() -> eframe::Result<()> {
     };
 
     // The title bar always shows "app name + version"; font name and size no longer crowd it.
-    let title = format!("Rufdir {}", env!("CARGO_PKG_VERSION"));
+    let title = format!("Rufdir {}", env!("RUFDIR_VERSION"));
     // Theme is resolved once: command line > last used from config > default Rust.
     let theme = resolve_theme();
     eframe::run_native(
