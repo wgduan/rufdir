@@ -48,17 +48,6 @@ The executable is written to `target/release/rufdir.exe`. On first run it create
 
 The `[patch.crates-io]` entry in `Cargo.toml` points to `vendor/epaint`, a local copy of epaint carrying Rufdir's glyph-positioning patch. Keep that directory when cloning or building.
 
-### Changing the application icon
-
-Replace `resources/icons/rufdir4.png` with the new artwork and run:
-
-```bash
-python tools/make_icon.py
-cargo build --release
-```
-
-The script generates `resources/icons/rufdir.png` (embedded as the window icon), the multi-size `.ico`, and `resources/rufdir.res` (linked into the executable). Windows SDK `rc.exe` must be available for the `.res` step.
-
 ## Source layout
 
 `src/main.rs` only declares the modules, re-exports the crate's internals and starts the app; the code itself is split by responsibility:

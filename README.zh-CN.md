@@ -48,17 +48,6 @@ cargo build --release
 
 `Cargo.toml` 中的 `[patch.crates-io]` 指向 `vendor/epaint`，这是带有 Rufdir 字形定位补丁的本地副本；克隆或构建时请保留该目录。
 
-### 更换应用图标
-
-把新素材放到 `resources/icons/rufdir4.png`，然后运行：
-
-```bash
-python tools/make_icon.py
-cargo build --release
-```
-
-脚本会生成 `resources/icons/rufdir.png`（内嵌为窗口图标）、多尺寸的 `.ico`，以及 `resources/rufdir.res`（链接进可执行文件）。生成 `.res` 这一步需要 Windows SDK 的 `rc.exe`。
-
 ## 源码结构
 
 `src/main.rs` 只包含模块声明、crate 内部重导出和启动入口；业务代码按职责拆分如下：

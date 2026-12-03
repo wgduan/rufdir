@@ -1,8 +1,9 @@
-"""Generate every resource needed for the program icon from the original artwork (idempotent; safe to re-run).
+"""Generate every resource needed for the program icon from rufdir.png (idempotent; safe to re-run).
 
-Source artwork: resources/icons/rufdir4.png (overwrite it when changing the icon, or pass a path as
-a command-line argument). If the source file is missing, rufdir.png is used as both source and output
-for compatibility with the old "just overwrite rufdir.png" workflow, without double quantization.
+Source artwork: resources/icons/rufdir.png. Overwrite it with a new image to change the icon, or pass
+a path as a command-line argument. The script reads that image, writes the 256x256 PNG8 window icon
+back to rufdir.png itself, then derives rufdir.ico and rufdir.res from it. Re-running is safe: a PNG8
+image with alpha is reused as-is, so the light background is only cut out once.
 
 If the artwork already has an alpha channel (RGBA / palette tRNS), use it as-is; for an RGB image
 without alpha (e.g. a transparent background flattened to near-white during export), first cut out
@@ -15,7 +16,8 @@ Steps:
   2. Generate multi-size rufdir.ico (used as the exe file icon).
   3. Call the Windows SDK rc.exe to generate resources/rufdir.res (linked by build.rs).
 
-To change the icon: save the new image as resources/icons/rufdir4.png (or pass a path argument), run
+To change the icon: overwrite resources/icons/rufdir.png with the new image (or pass a path argument),
+run
     python tools/make_icon.py
 then cargo build --release.
 """
@@ -31,7 +33,6 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 ICON_DIR = ROOT / "resources" / "icons"
-SOURCE_PNG = ICON_DIR / "rufdir4.png"
 ICON_PNG = ICON_DIR / "rufdir.png"
 ICON_ICO = ICON_DIR / "rufdir.ico"
 RES_RC = ROOT / "resources" / "rufdir.rc"
@@ -153,7 +154,7 @@ def main():
         given = Path(sys.argv[1])
         src = given if given.is_absolute() else (ROOT / given)
     else:
-        src = SOURCE_PNG if SOURCE_PNG.exists() else ICON_PNG
+        src = ICON_PNG
     if not src.exists():
         raise SystemExit(f"找不到图标素材: {src}")
 
