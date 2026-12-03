@@ -9,6 +9,10 @@ Version layout: major.minor.serial.revision
 - revision: set explicitly with --revision / --bump-revision when fixing a bug
             in an already released version
 
+Reset rule: when the major version is raised, minor / serial / revision are all
+reset to 0; when the minor version is raised, serial / revision are reset to 0.
+A lowered or unchanged major/minor does not trigger a reset.
+
 The version state is stored in package.version at the repository root.
 
 On success the zip is copied to website/downloads and both home pages are
@@ -80,18 +84,27 @@ def read_version() -> list[int]:
 
 
 def compute_version(args: argparse.Namespace) -> list[int]:
-    major, minor, serial, revision = read_version()
+    old_major, old_minor, _old_serial, _old_revision = read_version()
+    major, minor = old_major, old_minor
     if args.major is not None:
         major = args.major
     if args.minor is not None:
         minor = args.minor
     if args.bump_minor:
         minor += 1
+
+    # Reset lower segments when a higher segment is actually raised. Lowering or
+    # keeping a segment unchanged leaves the rest of the version intact.
+    serial, revision = 0, 0
+    serial_reset = major > old_major or minor > old_minor
+    if major > old_major:
+        minor = 0  # a new major also resets minor
     if args.revision is not None:
         revision = args.revision
     if args.bump_revision:
         revision += 1
-    serial = args.serial if args.serial is not None else serial + 1
+    # On a normal local build only serial advances; on a major/minor bump it starts at 0.
+    serial = args.serial if args.serial is not None else (0 if serial_reset else _old_serial + 1)
 
     for name, value in (
         ("major", major),
