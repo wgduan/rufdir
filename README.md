@@ -4,6 +4,8 @@ A multi-pane file manager for Windows, built with Rust and [eframe/egui](https:/
 
 The name **Rufdir** is a blend of "Rufous" and "Directory".
 
+**Website:** https://wgduan.github.io/rufdir/
+
 中文版：[README.zh-CN.md](README.zh-CN.md)　｜　Help: [English](HELP.md) / [中文](HELP.zh-CN.md).
 
 > Rufdir is currently Windows-only: it calls Win32 APIs for drive enumeration, hidden/system attributes, clipboard file operations, and the Recycle Bin.

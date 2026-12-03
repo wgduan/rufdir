@@ -4,6 +4,8 @@
 
 名称 **Rufdir** 由「Rufous」与「Directory」两个单词拼接而成。
 
+**软件主页：** https://wgduan.github.io/rufdir/
+
 English version: [README.md](README.md)　｜　帮助文档：[中文](HELP.zh-CN.md) / [English](HELP.md)
 
 > Rufdir 目前仅支持 Windows：驱动器枚举、隐藏 / 系统属性判断、剪贴板文件操作与回收站都依赖 Win32 API。

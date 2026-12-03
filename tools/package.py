@@ -35,7 +35,11 @@ CONFIG_TEMPLATE = RELEASE_DIR / "config.ini"
 WEBSITE_DIR = ROOT / "website"
 DOWNLOADS_DIR = WEBSITE_DIR / "downloads"
 PAGES = (WEBSITE_DIR / "index.html", WEBSITE_DIR / "index.zh-CN.html")
-DOWNLOAD_LINK_RE = re.compile(r'href="downloads/Rufdir\.\d+\.\d+\.\d+\.\d+\.zip"')
+RELEASE_URL_BASE = "https://github.com/wgduan/rufdir/releases/download"
+DOWNLOAD_LINK_RE = re.compile(
+    r'href="https://github\.com/wgduan/rufdir/releases/download/'
+    r'v\d+\.\d+\.\d+\.\d+/Rufdir\.\d+\.\d+\.\d+\.\d+\.zip"'
+)
 EXPECTED_LINK_COUNT = 3
 
 CLEAN_CONFIG_SIZE = 1575
@@ -174,7 +178,7 @@ def save_version(version: list[int]) -> None:
 
 
 def publish_download(zip_path: Path, version: list[int]) -> None:
-    """Copy the release zip to the website and point both pages at this version."""
+    """Keep a local copy of the release zip and point both pages at its GitHub Release asset."""
     label = ".".join(str(part) for part in version)
     DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
     for old in DOWNLOADS_DIR.glob("Rufdir.*.zip"):
@@ -184,7 +188,7 @@ def publish_download(zip_path: Path, version: list[int]) -> None:
     if target.read_bytes() != zip_path.read_bytes():
         fail(f"download copy does not match {zip_path}")
 
-    href = f'href="downloads/Rufdir.{label}.zip"'
+    href = f'href="{RELEASE_URL_BASE}/v{label}/Rufdir.{label}.zip"'
     for page in PAGES:
         text = page.read_text(encoding="utf-8")
         updated, count = DOWNLOAD_LINK_RE.subn(href, text)
@@ -192,7 +196,7 @@ def publish_download(zip_path: Path, version: list[int]) -> None:
             fail(f"{page}: expected {EXPECTED_LINK_COUNT} download links, found {count}")
         with page.open("w", encoding="utf-8", newline="\n") as handle:
             handle.write(updated)
-    print(f"website download: {target} ({EXPECTED_LINK_COUNT} links per page)")
+    print(f"website download: {href} ({EXPECTED_LINK_COUNT} links per page)")
 
 
 def main() -> None:
