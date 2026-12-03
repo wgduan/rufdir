@@ -257,6 +257,7 @@ impl FileExplorerApp {
                     error: None,
                     pane,
                     focus_pending: true,
+                    cancel_requested: false,
                 });
                 self.filter_open = false;
                 self.filter_query.clear();

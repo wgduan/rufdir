@@ -229,6 +229,14 @@ impl FileExplorerApp {
         let mut drag_released = false;
         let mut drop_zone: Option<(egui::Rect, PathBuf)> = None;
         let mut drop_targets: Vec<(egui::Rect, PathBuf)> = crumb_drops;
+        // Inline rename editor: the active pane draws a TextEdit over the renamed row's name cell.
+        // The edited text and close-button state are collected here (the row loop only has an immutable
+        // borrow of `tab`) and written back to `pending_rename` after the scroll closures end.
+        let rename_active = is_active
+            && self.pending_rename.as_ref().map_or(false, |rename| rename.pane == pane_index);
+        let mut rename_edit: Option<String> = None;
+        let mut rename_focus_pending = false;
+        let mut rename_close_clicked = false;
         // Modifier keys on click: egui's modifier state in events is unreliable on Windows,
         // so read the physical keyboard state directly, consistent with the shortcuts.
         let (ctrl_click, shift_click) = ui.input(|input| {
@@ -244,6 +252,13 @@ impl FileExplorerApp {
             tab.ensure_row_cache(ui);
         }
         let mut sort_column = None;
+        if rename_active {
+            rename_edit = self.pending_rename.as_ref().map(|rename| rename.name.clone());
+            rename_focus_pending = self
+                .pending_rename
+                .as_ref()
+                .map_or(false, |rename| rename.focus_pending);
+        }
         {
             let tab = self.panes[pane_index].active_tab();
             let icons = &self.icons;
@@ -384,9 +399,87 @@ impl FileExplorerApp {
                                 text_color,
                             );
                         };
-                        draw_cell(&row.name, left);
+                        // Draw the numeric columns first so the `painter` borrow ends before the
+                        // inline editor needs a mutable `ui` below.
                         draw_cell(&row.size, rect.left() + name_width);
                         draw_cell(&row.time, rect.left() + name_width + size_width);
+
+                        let rename_this_row = rename_active
+                            && self.pending_rename.as_ref().map_or(false, |rename| {
+                                rename.path == entry.path && rename_edit.is_some()
+                            });
+                        if rename_this_row {
+                            // In-place editor: same height as the row, as wide as the file name but
+                            // capped so the editor and its close button stay inside the visible list.
+                            let close_size = row_height;
+                            let gap = 4.0;
+                            let edge = 6.0;
+                            let visible_right = ui.clip_rect().right();
+                            let name_text_width = row.name.rect.width();
+                            let max_width = (visible_right - edge - close_size - gap - left).max(48.0);
+                            let field_width = (name_text_width + 10.0)
+                                .clamp(48.0, max_width.min(name_width - 20.0).max(48.0));
+                            let field_rect = egui::Rect::from_min_size(
+                                egui::pos2(left, rect.top()),
+                                egui::vec2(field_width, row_height),
+                            );
+                            let close_rect = egui::Rect::from_min_size(
+                                egui::pos2(left + field_width + gap, rect.top()),
+                                egui::vec2(close_size, row_height),
+                            );
+                            let mut edit = rename_edit.take().unwrap_or_default();
+                            let field = ui.allocate_new_ui(
+                                egui::UiBuilder::new().max_rect(field_rect),
+                                |ui| {
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut edit)
+                                            .id(egui::Id::new("rename_field"))
+                                            .desired_width(field_width)
+                                            .margin(egui::vec2(4.0, 2.0)),
+                                    )
+                                },
+                            ).inner;
+                            if rename_focus_pending {
+                                field.request_focus();
+                                // Preselect the stem so typing replaces the name but keeps the extension.
+                                let stem = edit
+                                    .rfind('.')
+                                    .filter(|&dot| dot > 0)
+                                    .unwrap_or(edit.len());
+                                let stem_chars = edit[..stem].chars().count();
+                                if let Some(mut state) =
+                                    egui::text_edit::TextEditState::load(ui.ctx(), field.id)
+                                {
+                                    state.cursor.set_char_range(Some(
+                                        egui::text::CCursorRange::two(
+                                            egui::text::CCursor::new(0),
+                                            egui::text::CCursor::new(stem_chars),
+                                        ),
+                                    ));
+                                    state.store(ui.ctx(), field.id);
+                                }
+                                rename_focus_pending = false;
+                            }
+                            rename_edit = Some(edit);
+                            ui.allocate_new_ui(
+                                egui::UiBuilder::new().max_rect(close_rect),
+                                |ui| {
+                                    if ui
+                                        .add(
+                                            egui::Button::new(crate::tr("×", "×"))
+                                                .frame(false)
+                                                .min_size(egui::vec2(close_size, row_height)),
+                                        )
+                                        .on_hover_text(crate::tr("Cancel rename", "取消重命名"))
+                                        .clicked()
+                                    {
+                                        rename_close_clicked = true;
+                                    }
+                                },
+                            );
+                        } else {
+                            draw_cell(&row.name, left);
+                        }
 
                         if response.clicked() {
                             primary_index = Some(index);
@@ -451,6 +544,18 @@ impl FileExplorerApp {
                     }
                         });
                 });
+        }
+
+        if rename_active {
+            if let Some(rename) = self.pending_rename.as_mut() {
+                if let Some(edit) = rename_edit {
+                    rename.name = edit;
+                }
+                rename.focus_pending = rename_focus_pending;
+                if rename_close_clicked {
+                    rename.cancel_requested = true;
+                }
+            }
         }
 
         if let Some(column) = sort_column {
@@ -650,6 +755,7 @@ impl FileExplorerApp {
                         error: None,
                         pane: pane_index,
                         focus_pending: true,
+                        cancel_requested: false,
                     });
                     // A rename dialog must not compete with the quick filter or other popups.
                     self.filter_open = false;

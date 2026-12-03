@@ -195,8 +195,9 @@ impl FileExplorerApp {
         }
     }
 
-    /// Rename dialog opened from the file/folder context menu. Enter confirms, Esc cancels.
-    /// Validation keeps the dialog open on error so the user can correct the name in place.
+    /// Finish an in-place rename. The editor itself is drawn over the selected row in
+    /// `draw_file_rows`; this only handles Enter/Esc/the row's close button and validation.
+    /// Validation keeps the editor open on error so the name can be corrected in place.
     pub(crate) fn draw_rename(&mut self, ctx: &egui::Context) {
         let Some(pending) = self.pending_rename.clone() else {
             return;
@@ -207,88 +208,15 @@ impl FileExplorerApp {
                 input.key_pressed(egui::Key::Escape),
             )
         });
-        let mut cancel = escape;
-        let mut confirm = false;
-        let mut name = pending.name.clone();
-        let mut focus_pending = pending.focus_pending;
-
-        egui::Window::new(crate::tr("Rename", "重命名"))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .show(ctx, |ui| {
-                ui.label(crate::tf!(
-                    "Rename {} to:",
-                    "将{}重命名为：",
-                    pending
-                        .path
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                ));
-                ui.add_space(4.0);
-                let field = ui.add(
-                    egui::TextEdit::singleline(&mut name)
-                        .id(egui::Id::new("rename_field"))
-                        .desired_width(280.0),
-                );
-                if focus_pending {
-                    field.request_focus();
-                    // Preselect the stem so typing replaces the name but keeps the extension by default.
-                    let stem_chars = name
-                        .rfind('.')
-                        .filter(|&dot| dot > 0)
-                        .unwrap_or(name.len());
-                    let stem_chars = name[..stem_chars].chars().count();
-                    if let Some(mut state) = egui::text_edit::TextEditState::load(ctx, field.id) {
-                        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-                            egui::text::CCursor::new(0),
-                            egui::text::CCursor::new(stem_chars),
-                        )));
-                        state.store(ctx, field.id);
-                    }
-                    focus_pending = false;
-                }
-                if let Some(error) = &pending.error {
-                    ui.add_space(4.0);
-                    ui.colored_label(egui::Color32::from_rgb(235, 145, 80), error);
-                }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    let fill = ui.visuals().selection.bg_fill;
-                    let text_color = ui.visuals().selection.stroke.color;
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new(crate::tr("OK", "确定")).color(text_color),
-                            )
-                            .fill(fill),
-                        )
-                        .clicked()
-                    {
-                        confirm = true;
-                    }
-                    if ui.button(crate::tr("Cancel", "取消")).clicked() {
-                        cancel = true;
-                    }
-                });
-            });
-
-        if cancel {
+        if escape || pending.cancel_requested {
             self.pending_rename = None;
             return;
         }
-        if enter {
-            confirm = true;
-        }
-        if !confirm {
-            if let Some(state) = self.pending_rename.as_mut() {
-                state.name = name;
-                state.focus_pending = focus_pending;
-            }
+        if !enter {
             return;
         }
 
+        let name = pending.name.clone();
         let trimmed = name.trim();
         let error = if trimmed.is_empty() {
             Some(crate::tr("Enter a name", "请输入名称").to_string())
@@ -326,13 +254,17 @@ impl FileExplorerApp {
         };
         match error {
             Some(error) => {
+                self.set_alert(error.clone());
                 if let Some(state) = self.pending_rename.as_mut() {
                     state.name = name;
                     state.error = Some(error);
                     state.focus_pending = true;
                 }
             }
-            None => self.pending_rename = None,
+            None => {
+                self.pending_rename = None;
+                self.set_info(crate::tf!("Renamed to {}", "已重命名为 {}", name));
+            }
         }
     }
 
@@ -394,7 +326,6 @@ impl FileExplorerApp {
             tab.selected.insert(index);
         }
         self.persist_config();
-        self.set_info(crate::tf!("Renamed to {}", "已重命名为 {}", name));
     }
 
     /// About window: shows version, build info, tech stack and license.

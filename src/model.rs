@@ -73,6 +73,8 @@ pub(crate) struct PendingRename {
     pub(crate) pane: usize,
     /// Request keyboard focus on the text field on the next frame.
     pub(crate) focus_pending: bool,
+    /// Set by the inline editor's close button; consumed by `draw_rename` on the same frame.
+    pub(crate) cancel_requested: bool,
 }
 
 /// Drag in progress: paths to move and the floating label text following the cursor.
