@@ -629,7 +629,7 @@ impl FileExplorerApp {
                 }
             };
             match windows_menu::show_multi(ui.ctx(), &targets, pos) {
-                Ok(true) => {
+                Ok(windows_menu::MenuResult::Executed) => {
                     self.set_info(if targets.len() > 1 {
                         crate::tf!("Menu command executed: {} items", "已执行菜单命令：{} 个项目", targets.len())
                     } else {
@@ -639,7 +639,23 @@ impl FileExplorerApp {
                         self.set_alert(error.to_string());
                     }
                 }
-                Ok(false) => {}
+                Ok(windows_menu::MenuResult::Rename(path)) => {
+                    self.pending_rename = Some(PendingRename {
+                        name: path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned(),
+                        path,
+                        error: None,
+                        pane: pane_index,
+                        focus_pending: true,
+                    });
+                    // A rename dialog must not compete with the quick filter or other popups.
+                    self.filter_open = false;
+                    self.filter_query.clear();
+                }
+                Ok(windows_menu::MenuResult::Dismissed) => {}
                 Err(error) => {
                     self.set_alert(crate::tf!("Context menu failed: {}", "右键菜单失败：{}", error));
                 }

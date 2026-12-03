@@ -88,7 +88,7 @@ Click the Name / Size / Modified header to sort by that column; click again to r
 
 ### 4.7 Context Menus
 
-- Right-click a file or empty space for the native Windows Shell menu (it applies to the whole selection).
+- Right-click a file or empty space for the native Windows Shell menu (it applies to the whole selection). With a single file or folder selected, use **Rename** at the bottom of the menu, or press `F2`, to open the rename dialog. Type the new name and press `Enter` / click **OK** to apply, or `Esc` to cancel. The name cannot be empty, cannot contain invalid Windows characters, and must not clash with an existing item in the same folder. Open tabs, favorites and the current view follow the renamed path automatically.
 - Right-click a tab to add the current folder to favorites.
 - Right-click a favorite to remove it.
 - Right-click a breadcrumb to switch to path editing.
@@ -141,6 +141,7 @@ Tick "Show hidden / system files" in the File list section at the bottom of the 
 | --- | --- |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste (interoperable with Explorer) |
 | `Ctrl+A` | Select all in the active pane (visible items only while filtering) |
+| `F2` | Rename the single selected file/folder |
 | `Delete` | Move selection to the Recycle Bin |
 | `Shift+Delete` | Permanently delete (with confirmation) |
 | `Y` / `N` | Confirm / cancel in the permanent-delete dialog |

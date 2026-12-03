@@ -195,6 +195,199 @@ impl FileExplorerApp {
         }
     }
 
+    /// Rename dialog opened from the file/folder context menu. Enter confirms, Esc cancels.
+    /// Validation keeps the dialog open on error so the user can correct the name in place.
+    pub(crate) fn draw_rename(&mut self, ctx: &egui::Context) {
+        let Some(pending) = self.pending_rename.clone() else {
+            return;
+        };
+        let (enter, escape) = ctx.input(|input| {
+            (
+                input.key_pressed(egui::Key::Enter),
+                input.key_pressed(egui::Key::Escape),
+            )
+        });
+        let mut cancel = escape;
+        let mut confirm = false;
+        let mut name = pending.name.clone();
+        let mut focus_pending = pending.focus_pending;
+
+        egui::Window::new(crate::tr("Rename", "重命名"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.label(crate::tf!(
+                    "Rename {} to:",
+                    "将{}重命名为：",
+                    pending
+                        .path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                ));
+                ui.add_space(4.0);
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut name)
+                        .id(egui::Id::new("rename_field"))
+                        .desired_width(280.0),
+                );
+                if focus_pending {
+                    field.request_focus();
+                    // Preselect the stem so typing replaces the name but keeps the extension by default.
+                    let stem_chars = name
+                        .rfind('.')
+                        .filter(|&dot| dot > 0)
+                        .unwrap_or(name.len());
+                    let stem_chars = name[..stem_chars].chars().count();
+                    if let Some(mut state) = egui::text_edit::TextEditState::load(ctx, field.id) {
+                        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
+                            egui::text::CCursor::new(0),
+                            egui::text::CCursor::new(stem_chars),
+                        )));
+                        state.store(ctx, field.id);
+                    }
+                    focus_pending = false;
+                }
+                if let Some(error) = &pending.error {
+                    ui.add_space(4.0);
+                    ui.colored_label(egui::Color32::from_rgb(235, 145, 80), error);
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    let fill = ui.visuals().selection.bg_fill;
+                    let text_color = ui.visuals().selection.stroke.color;
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(crate::tr("OK", "确定")).color(text_color),
+                            )
+                            .fill(fill),
+                        )
+                        .clicked()
+                    {
+                        confirm = true;
+                    }
+                    if ui.button(crate::tr("Cancel", "取消")).clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+
+        if cancel {
+            self.pending_rename = None;
+            return;
+        }
+        if enter {
+            confirm = true;
+        }
+        if !confirm {
+            if let Some(state) = self.pending_rename.as_mut() {
+                state.name = name;
+                state.focus_pending = focus_pending;
+            }
+            return;
+        }
+
+        let trimmed = name.trim();
+        let error = if trimmed.is_empty() {
+            Some(crate::tr("Enter a name", "请输入名称").to_string())
+        } else if matches!(trimmed, "." | "..")
+            || trimmed.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|'])
+        {
+            Some(crate::tr("Name contains invalid characters", "名称包含非法字符").to_string())
+        } else if trimmed
+            == pending
+                .path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .as_ref()
+        {
+            // Typed back the original name: nothing to do.
+            None
+        } else {
+            let destination = pending
+                .path
+                .parent()
+                .unwrap_or_else(|| Path::new(""))
+                .join(trimmed);
+            if destination.exists() {
+                Some(crate::tr("An item with that name already exists", "同名项目已存在").to_string())
+            } else {
+                match fs::rename(&pending.path, &destination) {
+                    Ok(()) => {
+                        self.after_rename(&pending.path, &destination, pending.pane, trimmed);
+                        None
+                    }
+                    Err(error) => Some(crate::tf!("Rename failed: {}", "重命名失败：{}", error)),
+                }
+            }
+        };
+        match error {
+            Some(error) => {
+                if let Some(state) = self.pending_rename.as_mut() {
+                    state.name = name;
+                    state.error = Some(error);
+                    state.focus_pending = true;
+                }
+            }
+            None => self.pending_rename = None,
+        }
+    }
+
+    /// Keep tabs, favorites and cut marks pointing at the renamed path, then refresh affected views.
+    fn after_rename(&mut self, old: &Path, new: &Path, pane: usize, name: &str) {
+        let replace = |path: &Path| -> PathBuf {
+            if path == old {
+                new.to_path_buf()
+            } else if let Ok(relative) = path.strip_prefix(old) {
+                new.join(relative)
+            } else {
+                path.to_path_buf()
+            }
+        };
+        for file_pane in &mut self.panes {
+            for tab in &mut file_pane.tabs {
+                if tab.source == TabSource::Directory
+                    && (tab.path == old || tab.path.starts_with(old))
+                {
+                    tab.path = replace(&tab.path);
+                    tab.path_input = tab.path.to_string_lossy().into_owned();
+                    tab.title = title_of(&tab.path);
+                    for entry in &mut tab.history {
+                        *entry = replace(entry);
+                    }
+                    let _ = tab.reload();
+                }
+            }
+        }
+        for (_, path) in &mut self.favorites {
+            *path = replace(path);
+        }
+        let renamed_cuts: Vec<PathBuf> = self
+            .cut_paths
+            .iter()
+            .map(|path| replace(path))
+            .collect();
+        self.cut_paths = renamed_cuts.into_iter().collect();
+        // Restore the selection on the renamed item instead of leaving the list unselected.
+        let tab = self.panes[pane].active_mut();
+        let selected = tab
+            .entries
+            .iter()
+            .enumerate()
+            .find(|(_, entry)| entry.name == name)
+            .map(|(index, _)| index);
+        tab.selected.clear();
+        tab.selection_anchor = selected;
+        if let Some(index) = selected {
+            tab.selected.insert(index);
+        }
+        self.persist_config();
+        self.set_info(crate::tf!("Renamed to {}", "已重命名为 {}", name));
+    }
+
     /// About window: shows version, build info, tech stack and license.
     /// Close via the title bar X / Esc / the Close button; the two centered windows are mutually exclusive.
     pub(crate) fn draw_about(&mut self, ctx: &egui::Context) {

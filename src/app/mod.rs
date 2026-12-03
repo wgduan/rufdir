@@ -42,6 +42,8 @@ pub(crate) struct FileExplorerApp {
     pub(crate) pending_permanent_delete: Option<(Vec<PathBuf>, String)>,
     /// A batch of paths and the target directory awaiting the user's Copy / Move / Cancel choice after a drop.
     pub(crate) pending_transfer: Option<PendingTransfer>,
+    /// Rename dialog opened from the file/folder context menu (single item only).
+    pub(crate) pending_rename: Option<PendingRename>,
     /// Entries currently being dragged (source paths and floating label text), cleared on release.
     pub(crate) drag_payload: Option<DragPayload>,
     /// Index of the favorite item being dragged for reordering; valid only while the pointer is down.
@@ -73,6 +75,8 @@ pub(crate) struct FileExplorerApp {
     pub(crate) prev_ctrl_x_down: bool,
     pub(crate) prev_ctrl_a_down: bool,
     pub(crate) prev_esc_down: bool,
+    /// Previous-frame state of F2, used to detect the "just pressed" edge for renaming.
+    pub(crate) prev_f2_down: bool,
     /// Quick filter: whether the input box in the active pane's status bar is open, its text, pending focus request,
     /// input rectangle (to keep focus on click), and previous-frame down state of the 36 letter/digit keys.
     pub(crate) filter_open: bool,
@@ -305,6 +309,7 @@ impl eframe::App for FileExplorerApp {
         self.draw_delete_confirm(ctx);
         self.draw_drag_feedback(ctx);
         self.draw_transfer_confirm(ctx);
+        self.draw_rename(ctx);
         self.draw_system_config(ctx);
         self.draw_about(ctx);
     }
@@ -395,6 +400,7 @@ impl FileExplorerApp {
             prev_alnum: [false; 36],
             pending_permanent_delete: None,
             pending_transfer: None,
+            pending_rename: None,
             drag_payload: None,
             favorite_drag_from: None,
             pane_drop_zones: Vec::new(),
@@ -413,6 +419,7 @@ impl FileExplorerApp {
             prev_ctrl_x_down: false,
             prev_ctrl_a_down: false,
             prev_esc_down: false,
+            prev_f2_down: false,
             // Remember the geometry from config first: the first frame has not reported the real window size,
             // and the startup persist_config uses it to write the original values back without wiping [Window].
             window_pos: saved_window.map(|state| state.pos),

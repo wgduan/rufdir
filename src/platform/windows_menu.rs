@@ -1,5 +1,13 @@
+/// Result of a native context menu: a Shell command ran, the user asked to rename, or nothing happened.
+pub(crate) enum MenuResult {
+    Executed,
+    Rename(std::path::PathBuf),
+    Dismissed,
+}
+
 #[cfg(windows)]
 mod imp {
+    use super::MenuResult;
     use std::ffi::{c_char, c_void};
     use std::mem::size_of;
     use std::os::windows::ffi::OsStrExt;
@@ -45,6 +53,10 @@ mod imp {
     const TPM_RIGHTBUTTON: u32 = 0x0002;
     const GCS_VERBW: u32 = 0x0004;
     const CMIC_MASK_UNICODE: u32 = 0x00004000;
+    const MF_STRING: u32 = 0x00000000;
+    const MF_SEPARATOR: u32 = 0x00000800;
+    /// Command id for our own "Rename" item, safely above the range Shell fills (first_cmd + 0x7fff).
+    const CUSTOM_RENAME_ID: usize = 0x8000;
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -190,6 +202,7 @@ mod imp {
         fn IsWindow(hwnd: *mut c_void) -> i32;
         fn CreatePopupMenu() -> isize;
         fn DestroyMenu(menu: isize) -> i32;
+        fn AppendMenuW(menu: isize, flags: u32, id: usize, text: *const u16) -> i32;
         fn TrackPopupMenuEx(
             menu: isize,
             flags: u32,
@@ -270,9 +283,9 @@ mod imp {
         ctx: &egui::Context,
         paths: &[PathBuf],
         pos: egui::Pos2,
-    ) -> Result<bool, String> {
+    ) -> Result<MenuResult, String> {
         if paths.is_empty() {
-            return Ok(false);
+            return Ok(MenuResult::Dismissed);
         }
         let active = unsafe { GetActiveWindow() };
         let foreground = unsafe { GetForegroundWindow() };
@@ -290,8 +303,14 @@ mod imp {
             return Err(hresult_message(com_hr));
         }
 
+        // Rename applies to one item only; drives have no name to change.
+        let rename_target = if paths.len() == 1 && paths[0].parent().is_some() {
+            Some(paths[0].clone())
+        } else {
+            None
+        };
         let result = if paths.len() == 1 {
-            show_one(ctx, &paths[0], pos, hwnd)
+            show_one(ctx, &paths[0], pos, hwnd, rename_target.as_deref())
         } else {
             show_array(ctx, paths, pos, hwnd)
         };
@@ -305,7 +324,7 @@ mod imp {
         paths: &[PathBuf],
         pos: egui::Pos2,
         hwnd: *mut c_void,
-    ) -> Result<bool, String> {
+    ) -> Result<MenuResult, String> {
         let mut pidls: Vec<*mut c_void> = Vec::with_capacity(paths.len());
         for path in paths {
             let wide: Vec<u16> = path
@@ -354,7 +373,7 @@ mod imp {
             unsafe { (array_vtbl.release)(array) };
             return Err(hresult_message(hr));
         }
-        let result = run_popup_menu(ctx, cm, pos, hwnd);
+        let result = run_popup_menu(ctx, cm, pos, hwnd, None);
         unsafe { (array_vtbl.release)(array) };
         result
     }
@@ -377,7 +396,8 @@ mod imp {
         path: &Path,
         pos: egui::Pos2,
         hwnd: *mut c_void,
-    ) -> Result<bool, String> {
+        rename_target: Option<&Path>,
+    ) -> Result<MenuResult, String> {
         let wide: Vec<u16> = path
             .as_os_str()
             .encode_wide()
@@ -414,7 +434,7 @@ mod imp {
             return Err(hresult_message(hr));
         }
 
-        let result = run_popup_menu(ctx, cm, pos, hwnd);
+        let result = run_popup_menu(ctx, cm, pos, hwnd, rename_target);
         unsafe { (shell_vtbl.release)(shell_item) };
         result
     }
@@ -425,7 +445,8 @@ mod imp {
         cm: *mut c_void,
         pos: egui::Pos2,
         hwnd: *mut c_void,
-    ) -> Result<bool, String> {
+        rename_target: Option<&Path>,
+    ) -> Result<MenuResult, String> {
         let cm_vtbl = unsafe { &**(cm as *const *const IContextMenuVtbl) };
         let mut cm2: *mut c_void = null_mut();
         let mut cm3: *mut c_void = null_mut();
@@ -456,6 +477,18 @@ mod imp {
                 release_com(cm);
             }
             return Err(hresult_message(hr));
+        }
+
+        // Shell's IContextMenu obtained from a shell item does not expose a working Rename verb:
+        // the verb needs a shell view site to start its in-place edit. Append our own item instead,
+        // and handle it in-app (see `MenuResult::Rename`). Only for a single file/folder, never drives.
+        if rename_target.is_some() {
+            let label = crate::tr("Rename", "重命名");
+            let wide: Vec<u16> = label.encode_utf16().chain(std::iter::once(0)).collect();
+            unsafe {
+                AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
+                AppendMenuW(menu, MF_STRING, CUSTOM_RENAME_ID, wide.as_ptr());
+            }
         }
 
         let mut origin = Point { x: 0, y: 0 };
@@ -494,7 +527,12 @@ mod imp {
         };
         let mut invoked = false;
         let mut invoke_error: Option<String> = None;
-        if command > 0 {
+        // Our own item reports its id directly; let the caller open the rename dialog instead of
+        // asking Shell to invoke a verb it cannot run without a shell view site.
+        let mut rename_request: Option<PathBuf> = None;
+        if command as usize == CUSTOM_RENAME_ID {
+            rename_request = rename_target.map(Path::to_path_buf);
+        } else if command > 0 {
             let cmd = (command as u32) - first_cmd;
             // Get the Unicode verb for the chosen menu item (e.g. open / delete / rename / properties).
             // This Shell implementation does not accept integer or ANSI verbs; CMINVOKECOMMANDINFOEX with a Unicode verb is required.
@@ -557,9 +595,14 @@ mod imp {
             release_com(menu_ctx.cm2);
             release_com(cm);
         }
-        match invoke_error {
-            Some(error) => Err(error),
-            None => Ok(invoked),
+        match (rename_request, invoke_error) {
+            (_, Some(error)) => Err(error),
+            (Some(path), None) => Ok(MenuResult::Rename(path)),
+            (None, None) => Ok(if invoked {
+                MenuResult::Executed
+            } else {
+                MenuResult::Dismissed
+            }),
         }
     }
 }
@@ -572,8 +615,8 @@ mod imp {
         _ctx: &egui::Context,
         _paths: &[PathBuf],
         _pos: egui::Pos2,
-    ) -> Result<bool, String> {
-        Ok(false)
+    ) -> Result<crate::MenuResult, String> {
+        Ok(crate::MenuResult::Dismissed)
     }
 }
 

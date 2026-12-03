@@ -70,6 +70,7 @@ impl FileExplorerApp {
         const VK_X: i32 = 0x58;
         const VK_A: i32 = 0x41;
         const VK_ESCAPE: i32 = 0x1B;
+        const VK_F2: i32 = 0x71;
         const VK_MENU: i32 = 0x12; // Alt
 
         // Polling needs continuous repaints (eframe repaints only on events by default).
@@ -130,6 +131,7 @@ impl FileExplorerApp {
         let ctrl_x_down = ctrl_down && down(VK_X);
         let ctrl_a_down = ctrl_down && down(VK_A);
         let esc_down = down(VK_ESCAPE);
+        let f2_down = down(VK_F2);
 
         let delete_pressed = delete_down && !self.prev_delete_down;
         let copy_pressed = ctrl_c_down && !self.prev_ctrl_c_down;
@@ -137,6 +139,8 @@ impl FileExplorerApp {
         let cut_pressed = ctrl_x_down && !self.prev_ctrl_x_down;
         let select_all_pressed = ctrl_a_down && !self.prev_ctrl_a_down;
         let esc_pressed = esc_down && !self.prev_esc_down;
+        let f2_pressed = f2_down && !self.prev_f2_down;
+        self.prev_f2_down = f2_down;
         self.prev_delete_down = delete_down;
         self.prev_ctrl_c_down = ctrl_c_down;
         self.prev_ctrl_v_down = ctrl_v_down;
@@ -189,6 +193,7 @@ impl FileExplorerApp {
         let filter_blocked = self.path_edit_focused
             || self.pending_permanent_delete.is_some()
             || self.pending_transfer.is_some()
+            || self.pending_rename.is_some()
             || self.config_open
             || self.about_open
             || self.drag_payload.is_some();
@@ -213,6 +218,7 @@ impl FileExplorerApp {
         if self.path_edit_focused
             || self.pending_permanent_delete.is_some()
             || self.pending_transfer.is_some()
+            || self.pending_rename.is_some()
             || self.config_open
             || self.about_open
             || filter_edit_focused
@@ -228,6 +234,38 @@ impl FileExplorerApp {
                 self.set_info(crate::tr("Drag canceled (Esc)", "已取消拖拽（Esc）").to_string());
             }
             return;
+        }
+
+        // F2 renames the single selected file/folder (same as Explorer); drives cannot be renamed.
+        if f2_pressed {
+            let pane = self.active_pane;
+            let tab = self.panes[pane].active_tab();
+            let target = if tab.selected.len() == 1 {
+                tab.selected
+                    .iter()
+                    .next()
+                    .and_then(|&index| tab.entries.get(index))
+                    .filter(|entry| entry.path.parent().is_some())
+                    .map(|entry| (entry.path.clone(), entry.name.clone()))
+            } else {
+                None
+            };
+            if let Some((path, name)) = target {
+                self.pending_rename = Some(PendingRename {
+                    path,
+                    name,
+                    error: None,
+                    pane,
+                    focus_pending: true,
+                });
+                self.filter_open = false;
+                self.filter_query.clear();
+            } else {
+                self.set_alert(
+                    crate::tr("Select one file or folder to rename", "请选中一个文件或文件夹进行重命名")
+                        .to_string(),
+                );
+            }
         }
 
         if select_all_pressed {

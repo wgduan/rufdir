@@ -60,6 +60,21 @@ pub(crate) struct PendingTransfer {
     pub(crate) describe: String,
 }
 
+/// Inline rename request from the file/folder context menu.
+#[derive(Clone)]
+pub(crate) struct PendingRename {
+    /// Full path of the item to rename.
+    pub(crate) path: PathBuf,
+    /// Editable name (initially the file/folder name, extension included).
+    pub(crate) name: String,
+    /// Error from the last attempt, shown in the dialog without closing it.
+    pub(crate) error: Option<String>,
+    /// Which pane's selection the item belongs to, used to restore the selection after renaming.
+    pub(crate) pane: usize,
+    /// Request keyboard focus on the text field on the next frame.
+    pub(crate) focus_pending: bool,
+}
+
 /// Drag in progress: paths to move and the floating label text following the cursor.
 #[derive(Clone)]
 pub(crate) struct DragPayload {
