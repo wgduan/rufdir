@@ -336,6 +336,40 @@ fn config_usability_and_repair_helpers() {
 }
 
 #[test]
+fn default_favorites_resolve_real_directories() {
+    let favorites = default_favorites();
+    assert!(!favorites.is_empty(), "default favorites must not be empty");
+    let mut seen = HashSet::new();
+    for (label, path) in favorites {
+        assert!(!label.is_empty());
+        assert!(path.is_absolute(), "favorite must be absolute: {}", path.display());
+        assert!(path.is_dir(), "favorite must exist: {}", path.display());
+        assert!(seen.insert(path), "duplicate default favorite");
+    }
+
+    #[cfg(windows)]
+    {
+        use windows_api::KnownFolder;
+        for kind in [
+            KnownFolder::Desktop,
+            KnownFolder::Documents,
+            KnownFolder::Downloads,
+            KnownFolder::Pictures,
+            KnownFolder::Music,
+            KnownFolder::Videos,
+        ] {
+            if let Some(path) = windows_api::known_folder(kind) {
+                assert!(
+                    path.is_absolute(),
+                    "known folder must be absolute: {}",
+                    path.display()
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn copy_conflict_detection_and_overwrite() {
     let unique = SystemTime::now()
         .duration_since(UNIX_EPOCH)

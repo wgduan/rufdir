@@ -81,7 +81,7 @@ cargo build --release
 [Window]           # Position=x,y / Size=w,h / Maximized=0/1
 ```
 
-干净模板随包提供为 `config.default.ini`（不是 `config.ini`），因此升级解压覆盖旧目录不会清空设置：首次启动才复制到 `config.ini`；若 `config.ini` 损坏，会先备份为 `config.corrupt.*.ini`，再用模板重建并还原可识别的自定义值。模板不含本机路径：`[Favorites]` 与 `[Window]` 为空，分栏路径留空，侧栏展开（显示驱动器与收藏），主题为铁锈。首次启动时 Rufdir 会填充系统文件夹（主目录、桌面、文档、下载、图片、音乐、视频；桌面使用 Windows 已知文件夹路径，支持重定向 / OneDrive 桌面），各栏都打开驱动器列表，使用默认窗口大小并让 Windows 决定位置，然后把结果写回 `config.ini`。默认主题为铁锈，高亮色已压暗，浅色文字依然清晰；主题菜单中还可选择浅色与深色。配色来自 `themes/rust.json`、`themes/light.json`、`themes/dark.json` 与 `themes/ocean.json`：复制其中一份改名并修改颜色即可新增配色，新主题会自动出现在菜单中（`Mode` 填文件名去掉 `.json`）；菜单中显示的主题名取自文件里的 `_theme_name`，有对应语言资源时会自动翻译。界面文字来自 `lang/en.json` 与 `lang/zh.json`，支持英文与中文，`[System] Language` 默认为 `en`，新增语言只需放入一个新的 `lang/<code>.json`。点击工具栏齿轮打开系统配置窗口即可切换语言：**应用** 立即生效但不写盘，**保存** 生效并写入 `config.ini`，**取消** 恢复已保存的值。
+干净模板随包提供为 `config.default.ini`（不是 `config.ini`），因此升级解压覆盖旧目录不会清空设置：首次启动才复制到 `config.ini`；若 `config.ini` 损坏，会先备份为 `config.corrupt.*.ini`，再用模板重建并还原可识别的自定义值。模板不含本机路径：`[Favorites]` 与 `[Window]` 为空，分栏路径留空，侧栏展开（显示驱动器与收藏），主题为铁锈。首次启动时 Rufdir 会填充系统文件夹（主目录，以及桌面、文档、下载、图片、音乐、视频；六个用户目录均使用 Windows 已知文件夹路径，支持重定向 / OneDrive），各栏都打开驱动器列表，默认窗口在屏幕左上角以 1150×800 打开，然后把结果写回 `config.ini`。默认主题为铁锈，高亮色已压暗，浅色文字依然清晰；主题菜单中还可选择浅色与深色。配色来自 `themes/rust.json`、`themes/light.json`、`themes/dark.json` 与 `themes/ocean.json`：复制其中一份改名并修改颜色即可新增配色，新主题会自动出现在菜单中（`Mode` 填文件名去掉 `.json`）；菜单中显示的主题名取自文件里的 `_theme_name`，有对应语言资源时会自动翻译。界面文字来自 `lang/en.json` 与 `lang/zh.json`，支持英文与中文，`[System] Language` 默认为 `en`，新增语言只需放入一个新的 `lang/<code>.json`。点击工具栏齿轮打开系统配置窗口即可切换语言：**应用** 立即生效但不写盘，**保存** 生效并写入 `config.ini`，**取消** 恢复已保存的值。
 
 ## 许可协议
 

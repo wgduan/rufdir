@@ -27,7 +27,7 @@ Highlights:
 1. Unzip the release archive to get the `rufdir/` folder.
 2. Run `rufdir.exe` directly. No installer is needed; the folder can live anywhere, including removable storage.
 3. The `config.ini` settings file sits next to the executable.
-4. On first launch Rufdir populates favorites automatically: Home, Desktop, Documents, Downloads, Pictures, Music and Videos (Desktop follows Home).
+4. On first launch Rufdir populates favorites automatically: Home, Desktop, Documents, Downloads, Pictures, Music and Videos. The six user folders follow the Windows known-folder paths, including redirected / OneDrive locations.
 5. All panes start on the drive list, the sidebar is expanded, and the default window opens at the top-left corner of the screen at 1150x800.
 6. UI state and settings are saved automatically on exit.
 
@@ -97,7 +97,7 @@ Click the Name / Size / Modified header to sort by that column; click again to r
 
 ### 4.8 Favorites
 
-Seven system folders are created on first launch. Add more from a tab's context menu and remove any entry from its own context menu. In the expanded sidebar, drag a favorite up or down to change its order; the new order is saved automatically. Warnings are shown when a favorite no longer exists, when a root directory cannot be added, or when a folder is already in favorites.
+Seven system folders are created on first launch; the six user folders follow Windows known-folder paths, including redirected / OneDrive locations. Add more from a tab's context menu and remove any entry from its own context menu. In the expanded sidebar, drag a favorite up or down to change its order; the new order is saved automatically. Warnings are shown when a favorite no longer exists, when a root directory cannot be added, or when a folder is already in favorites.
 
 ### 4.9 Quick Filter
 
@@ -162,7 +162,7 @@ Click the rightmost About button on the toolbar to see the app version, platform
 
 - **No message after a successful copy?** By design, the bottom status bar shows only warnings and errors. Confirm routine results through the list or the per-pane statistics.
 - **Is deleting while filtering safe?** Yes. Hidden items are excluded from select-all, copy, cut, delete and open.
-- **Desktop missing from favorites?** The Desktop path follows your system settings, including redirected and OneDrive desktops. If the folder truly no longer exists, clicking it shows a warning.
+- **A user folder missing from favorites?** Its path follows your system settings, including redirected and OneDrive locations. If the folder truly no longer exists, clicking it shows a warning.
 - **Settings got messed up?** Close the program, then replace `config.ini` with the `config.default.ini` template from the release archive, or delete `config.ini` and let Rufdir regenerate it. Upgrading never overwrites your `config.ini`; if it becomes unreadable, Rufdir keeps a `config.corrupt.*.ini` backup, rebuilds from the template and restores recognizable custom values.
 - **Can I switch languages without restarting?** Yes — Apply or Save refreshes the whole interface immediately.
 - **Why can't I find `msyh` in the drop-down?** Fonts are listed by full name (for example `Microsoft YaHei`); look for the name instead.

@@ -1,5 +1,18 @@
+/// User folders resolved through the Windows Known Folders API, so redirected locations
+/// (OneDrive, a different drive, a renamed local folder) are honored just like Explorer does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum KnownFolder {
+    Desktop,
+    Documents,
+    Downloads,
+    Pictures,
+    Music,
+    Videos,
+}
+
 #[cfg(windows)]
 mod imp {
+    use super::KnownFolder;
     use std::ffi::{c_void, OsString};
     use std::os::windows::ffi::OsStringExt;
     use std::path::PathBuf;
@@ -163,14 +176,48 @@ mod imp {
         data4: [u8; 8],
     }
 
-    /// FOLDERID_Desktop: the desktop may be redirected to OneDrive or another drive,
-    /// so USERPROFILE\Desktop cannot be used blindly.
-    const FOLDERID_DESKTOP: KnownFolderId = KnownFolderId {
-        data1: 0xB4BF_CC3A,
-        data2: 0xDB2C,
-        data3: 0x424C,
-        data4: [0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41],
-    };
+    // GUIDs of the six user folders Rufdir adds by default. All are resolved through
+    // SHGetKnownFolderPath so redirected locations are honored exactly like in Explorer.
+    fn folder_id(kind: KnownFolder) -> KnownFolderId {
+        match kind {
+            KnownFolder::Desktop => KnownFolderId {
+                data1: 0xB4BF_CC3A,
+                data2: 0xDB2C,
+                data3: 0x424C,
+                data4: [0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41],
+            },
+            KnownFolder::Documents => KnownFolderId {
+                data1: 0xFDD3_9AD0,
+                data2: 0x238F,
+                data3: 0x46AF,
+                data4: [0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7],
+            },
+            KnownFolder::Downloads => KnownFolderId {
+                data1: 0x374D_E290,
+                data2: 0x123F,
+                data3: 0x4565,
+                data4: [0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B],
+            },
+            KnownFolder::Pictures => KnownFolderId {
+                data1: 0x33E2_8130,
+                data2: 0x4E1E,
+                data3: 0x4676,
+                data4: [0x83, 0x5A, 0x98, 0xD5, 0xCD, 0xE7, 0x20, 0x95],
+            },
+            KnownFolder::Music => KnownFolderId {
+                data1: 0x4BD8_D571,
+                data2: 0x6D19,
+                data3: 0x48D3,
+                data4: [0xBE, 0x97, 0x42, 0x22, 0x20, 0x08, 0x0E, 0x43],
+            },
+            KnownFolder::Videos => KnownFolderId {
+                data1: 0x1898_9B1D,
+                data2: 0x99B5,
+                data3: 0x455B,
+                data4: [0x84, 0x1C, 0xAB, 0x7C, 0x74, 0xE4, 0xDD, 0xFC],
+            },
+        }
+    }
 
     #[link(name = "shell32")]
     extern "system" {
@@ -187,17 +234,12 @@ mod imp {
         fn CoTaskMemFree(ptr: *mut c_void);
     }
 
-    /// Get the system-registered desktop path (including redirection / OneDrive); return None on failure.
-    pub fn desktop_folder() -> Option<PathBuf> {
+    /// Get the system-registered path of a user folder (including redirection / OneDrive);
+    /// return None when the folder is unavailable.
+    pub fn known_folder(kind: KnownFolder) -> Option<PathBuf> {
+        let id = folder_id(kind);
         let mut wide: *mut u16 = std::ptr::null_mut();
-        let hr = unsafe {
-            SHGetKnownFolderPath(
-                &FOLDERID_DESKTOP,
-                0,
-                std::ptr::null_mut(),
-                &mut wide,
-            )
-        };
+        let hr = unsafe { SHGetKnownFolderPath(&id, 0, std::ptr::null_mut(), &mut wide) };
         if hr != 0 || wide.is_null() {
             return None;
         }
@@ -302,6 +344,13 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
+    use super::KnownFolder;
+    use std::path::PathBuf;
+
+    pub fn known_folder(_kind: KnownFolder) -> Option<PathBuf> {
+        None
+    }
+
     pub fn key_down(_virtual_key: i32) -> bool {
         false
     }

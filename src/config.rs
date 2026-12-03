@@ -679,37 +679,43 @@ pub(crate) fn write_config(
 }
 
 pub(crate) fn default_favorites() -> Vec<(String, PathBuf)> {
+    use windows_api::KnownFolder;
+
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("C:\\"));
 
-    let mut favorites = vec![(crate::tr("Home").to_string(), home.clone())];
-    // The desktop follows the home directory: prefer the system-registered desktop path (supports redirection / OneDrive),
-    // falling back to USERPROFILE\Desktop if unavailable.
-    #[cfg(windows)]
-    let desktop = windows_api::desktop_folder().or_else(|| {
-        let fallback = home.join("Desktop");
-        fallback.is_dir().then_some(fallback)
-    });
-    #[cfg(not(windows))]
-    let desktop = {
-        let fallback = home.join("Desktop");
-        fallback.is_dir().then_some(fallback)
+    // All six user folders go through the Windows Known Folders API first, so a folder
+    // redirected to OneDrive or another drive resolves to its real location just like Desktop.
+    // If the API has no entry, fall back to the traditional USERPROFILE\Name directory.
+    let resolve = |folder: &str, kind: KnownFolder| {
+        #[cfg(windows)]
+        let known = windows_api::known_folder(kind);
+        #[cfg(not(windows))]
+        let known = {
+            let _ = kind;
+            None
+        };
+        known.filter(|path| path.is_dir()).or_else(|| {
+            let fallback = home.join(folder);
+            fallback.is_dir().then_some(fallback)
+        })
     };
-    if let Some(path) = desktop.filter(|path| path.is_dir()) {
+
+    let mut favorites = vec![(crate::tr("Home").to_string(), home.clone())];
+    if let Some(path) = resolve("Desktop", KnownFolder::Desktop) {
         favorites.push((crate::tr("Desktop").to_string(), path));
     }
     let folders = [
-        (crate::tr("Documents"), "Documents"),
-        (crate::tr("Downloads"), "Downloads"),
-        (crate::tr("Pictures"), "Pictures"),
-        (crate::tr("Music"), "Music"),
-        (crate::tr("Videos"), "Videos"),
+        (crate::tr("Documents"), "Documents", KnownFolder::Documents),
+        (crate::tr("Downloads"), "Downloads", KnownFolder::Downloads),
+        (crate::tr("Pictures"), "Pictures", KnownFolder::Pictures),
+        (crate::tr("Music"), "Music", KnownFolder::Music),
+        (crate::tr("Videos"), "Videos", KnownFolder::Videos),
     ];
-    for (label, folder) in folders {
-        let path = home.join(folder);
-        if path.is_dir() {
+    for (label, folder, kind) in folders {
+        if let Some(path) = resolve(folder, kind) {
             favorites.push((label.to_string(), path));
         }
     }
