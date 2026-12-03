@@ -96,10 +96,6 @@ pub(crate) struct FileExplorerApp {
     pub(crate) window_pos: Option<egui::Pos2>,
     pub(crate) window_inner_size: Option<egui::Vec2>,
     pub(crate) window_maximized: bool,
-    /// Was maximized on last exit: send one more maximize command after the first frame.
-    /// Relying only on `ViewportBuilder::with_maximized` on Windows can be
-    /// overridden by `with_position` (the window still opens normal-sized), so send it again.
-    pub(crate) pending_maximize: bool,
     /// Whether the About window is open.
     pub(crate) about_open: bool,
     /// Whether the system settings window is open.
@@ -131,12 +127,6 @@ impl eframe::App for FileExplorerApp {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.track_window(ctx);
-        // Was maximized on last exit: resend the maximize command on the first frame (the maximized flag in the
-        // constructor conflicts with the position setting and may not take effect on Windows).
-        if self.pending_maximize {
-            self.pending_maximize = false;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-        }
         // Compare the full theme id: both Dark and Rust have dark_mode = true, so comparing only light/dark misses the switch.
         if self.applied_theme != Some(self.theme) {
             ctx.set_visuals(self.theme.visuals());
@@ -444,7 +434,6 @@ impl FileExplorerApp {
             window_pos: saved_window.map(|state| state.pos),
             window_inner_size: saved_window.map(|state| state.inner_size),
             window_maximized: saved_window.map(|state| state.maximized).unwrap_or(false),
-            pending_maximize: saved_window.map(|state| state.maximized).unwrap_or(false),
             about_open: false,
             config_open: false,
             config_draft: system.clone(),

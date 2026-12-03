@@ -70,7 +70,6 @@ fn main() -> eframe::Result<()> {
         .map(|state| [state.inner_size.x, state.inner_size.y])
         .unwrap_or([1280.0, 800.0]);
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size(inner_size)
         .with_min_inner_size([900.0, 600.0])
         .with_app_id("Rufdir");
     // Window title bar / taskbar icon; the exe file icon is provided separately by a Windows resource (build.rs).
@@ -78,10 +77,20 @@ fn main() -> eframe::Result<()> {
         viewport = viewport.with_icon(icon);
     }
     if let Some(state) = saved_window {
-        viewport = viewport.with_position([state.pos.x, state.pos.y]);
         if state.maximized {
+            // Create the window already maximized. Critically, do NOT pass inner_size or
+            // position here: egui-winit re-applies them right after winit creates the window,
+            // and any size change clears the maximized flag, which shows up as a visible
+            // shrink-then-expand flash at startup. With nothing re-applied, winit's own
+            // set_maximized(true) at creation stays in effect.
             viewport = viewport.with_maximized(true);
+        } else {
+            viewport = viewport
+                .with_inner_size(inner_size)
+                .with_position([state.pos.x, state.pos.y]);
         }
+    } else {
+        viewport = viewport.with_inner_size(inner_size);
     }
     let options = eframe::NativeOptions {
         viewport,
