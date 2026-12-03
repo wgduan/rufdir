@@ -40,8 +40,6 @@ Highlights:
 | Bottom status bar | **Warnings and errors only** (orange text). Routine results such as "copied" or "N items selected" are silent |
 | Per-pane strip | Item count and total size; shows the filter box and "matches / total" while filtering |
 
-Hovering the Favorites heading reveals the full path of the active `config.ini`.
-
 ## 4. Operations Guide
 
 ### 4.1 Browsing
