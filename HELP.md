@@ -28,7 +28,7 @@ Highlights:
 2. Run `rufdir.exe` directly. No installer is needed; the folder can live anywhere, including removable storage.
 3. The `config.ini` settings file sits next to the executable.
 4. On first launch Rufdir populates favorites automatically: Home, Desktop, Documents, Downloads, Pictures, Music and Videos (Desktop follows Home).
-5. All panes start on the drive list, the sidebar is expanded, and Windows places the window at its default size.
+5. All panes start on the drive list, the sidebar is expanded, and the default window opens at the top-left corner of the screen at 1150x800.
 6. UI state and settings are saved automatically on exit.
 
 ## 3. Interface Overview

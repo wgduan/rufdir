@@ -68,11 +68,12 @@ fn main() -> eframe::Result<()> {
     set_show_hidden_system(system.show_hidden_system);
     // UI language must likewise be set before building the UI.
     set_language_code(&system.language.config_value());
-    // Window geometry saved at last exit: open at the old position/size if available, otherwise use the default size.
+    // Window geometry saved at last exit: open at the old position/size if available, otherwise
+    // align the default window to the screen's top-left corner at 1150x800 inner size.
     let saved_window = load_window_geometry();
     let inner_size = saved_window
         .map(|state| [state.inner_size.x, state.inner_size.y])
-        .unwrap_or([1280.0, 800.0]);
+        .unwrap_or([1150.0, 800.0]);
     let mut viewport = egui::ViewportBuilder::default()
         .with_min_inner_size([900.0, 600.0])
         .with_app_id("Rufdir");
@@ -94,7 +95,9 @@ fn main() -> eframe::Result<()> {
                 .with_position([state.pos.x, state.pos.y]);
         }
     } else {
-        viewport = viewport.with_inner_size(inner_size);
+        viewport = viewport
+            .with_inner_size(inner_size)
+            .with_position([0.0, 0.0]);
     }
     let options = eframe::NativeOptions {
         viewport,

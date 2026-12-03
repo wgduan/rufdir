@@ -411,7 +411,7 @@ pub(crate) struct WindowState {
 }
 
 /// Read the `[Window]` section. Return `None` if the section or fields are missing or values look unreasonable;
-/// the caller then uses the default size and lets the system decide the position. Old Chinese key names
+/// the caller then uses the default 1150x800 size at the screen's top-left corner. Old Chinese key names
 /// (legacy localized names for section, position, size and maximized) are also accepted.
 pub(crate) fn load_window_geometry() -> Option<WindowState> {
     let path = config_path()?;
@@ -612,7 +612,7 @@ pub(crate) fn write_config(
          #     Segoe UI otherwise.\n\
          # [Theme] last used color scheme: dark, light or rust.\n\
          # [Window] last window position (outer top-left) and inner size, in logical pixels.\n\
-         #   Left empty on first run; Rufdir uses the default size and lets Windows place the window.\n\
+         #   Left empty on first run; Rufdir opens at the screen's top-left corner at 1150x800.\n\
          # Rewritten automatically on exit; manual edits take effect on next start.\n\n[Favorites]\n",
     );
     for (label, entry) in favorites {
