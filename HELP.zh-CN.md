@@ -8,6 +8,8 @@ English version: [HELP.md](HELP.md)　｜　适用版本：**Rufdir 0.1.0 · Win
 
 Rufdir 是一款面向 Windows 的双栏文件管理器，支持多标签浏览、双栏拖拽传输，并自动保存界面状态。
 
+名称 **Rufdir** 由「Rufous」与「Directory」两个单词拼接而成。
+
 主要能力：
 
 - 双栏布局（左右 / 上下），每栏拥有独立的多标签页，可随时增删分栏。

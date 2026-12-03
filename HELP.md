@@ -8,6 +8,8 @@
 
 Rufdir is a dual-pane file manager for Windows with multi-tab browsing, drag-and-drop transfers between panes, and automatically saved UI state.
 
+The name **Rufdir** is a blend of "Rufous" and "Directory".
+
 Highlights:
 
 - Dual-pane layout (side by side or stacked), each pane with its own independent tabs; panes can be added or removed.

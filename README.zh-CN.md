@@ -2,6 +2,8 @@
 
 基于 Rust 和 [eframe/egui](https://github.com/emilk/egui) 开发的 Windows 双栏文件管理器，侧重多标签页浏览、跨栏拖放传输，以及界面状态的完整持久化。
 
+名称 **Rufdir** 由「Rufous」与「Directory」两个单词拼接而成。
+
 English version: [README.md](README.md)　｜　帮助文档：[中文](HELP.zh-CN.md) / [English](HELP.md)
 
 > Rufdir 目前仅支持 Windows：驱动器枚举、隐藏 / 系统属性判断、剪贴板文件操作与回收站都依赖 Win32 API。
