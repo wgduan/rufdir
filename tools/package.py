@@ -44,9 +44,9 @@ DOWNLOAD_LINK_RE = re.compile(
 EXPECTED_LINK_COUNT = 3
 
 CLEAN_CONFIG_SIZE = 1575
-EXPECTED_ENTRY_COUNT = 20
+EXPECTED_ENTRY_COUNT = 21
 LANG_NAMES = ["en.json", "zh.json"]
-THEME_NAMES = ["rust.json", "light.json", "dark.json"]
+THEME_NAMES = ["rust.json", "light.json", "dark.json", "ocean.json"]
 ICON_NAMES = [
     "about.svg",
     "add-panel.svg",

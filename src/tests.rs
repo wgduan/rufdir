@@ -230,6 +230,7 @@ fn theme_codes_are_parsed_with_aliases() {
     assert_eq!(crate::Theme::from_config("深色").unwrap().code(), 1);
     assert_eq!(crate::Theme::from_config("light").unwrap().code(), 2);
     assert_eq!(crate::Theme::from_config("浅色").unwrap().code(), 2);
+    assert_eq!(crate::Theme::from_config("ocean").unwrap().code(), 3);
     assert!(crate::Theme::from_config("unknown").is_none());
 }
 
@@ -254,7 +255,7 @@ fn theme_resources_have_all_key_colors() {
         "hovered_bg",
         "active_bg",
     ];
-    for name in ["rust.json", "light.json", "dark.json"] {
+    for name in ["rust.json", "light.json", "dark.json", "ocean.json"] {
         let value = load(name);
         let object = value.as_object().unwrap();
         assert!(object.contains_key("_theme_name"), "{} missing name", name);

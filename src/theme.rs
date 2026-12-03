@@ -166,6 +166,7 @@ impl Theme {
             "rust" => Some(Self { code: 0 }),
             "dark" => Some(Self { code: 1 }),
             "light" => Some(Self { code: 2 }),
+            "ocean" => Some(Self { code: 3 }),
             _ => None,
         }
     }

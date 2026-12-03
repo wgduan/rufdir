@@ -15,7 +15,7 @@ Highlights:
 - Multi-pane layout (side by side or stacked), each pane with its own independent tabs; panes can be added or removed.
 - Clipboard operations interoperable with Windows Explorer, native Windows context menus, and Recycle Bin deletion.
 - Quick filter with Chinese pinyin-initial matching.
-- English / Chinese interface and three color themes: Light, Dark and Rust (Rust by default).
+- English / Chinese interface and four color themes: Light, Dark, Rust and Ocean (Rust by default).
 - Font and text size can be changed in System Settings and take effect immediately.
 - Favorites, sidebar, tabs, theme, window geometry and system settings are all saved automatically.
 - Portable: just unzip and run; no installation required.
@@ -112,7 +112,7 @@ Seven system folders are created on first launch. Add more from a tab's context 
 
 ### 5.1 Theme
 
-Click the theme button and choose Light, Dark or Rust; the active one is marked "(current)". Rust is the factory default, and the choice takes effect immediately. Themes are read from files next to the program, so additional color schemes can be made available simply by adding their files; the menu lists every theme found there.
+Click the theme button and choose Light, Dark, Rust or Ocean; the active one is marked "(current)". Rust is the factory default, and the choice takes effect immediately. Themes are read from files next to the program, so additional color schemes can be made available simply by adding their files; the menu lists every theme found there.
 
 ### 5.2 Language
 
