@@ -73,7 +73,7 @@ impl Tab {
     /// "Drives list" tab: content is the drive list, not bound to any directory.
     pub(crate) fn drives() -> Self {
         let mut tab = Self {
-            title: crate::tr("Drives", "驱动器").to_string(),
+            title: crate::tr("Drives").to_string(),
             source: TabSource::Drives,
             path: PathBuf::new(),
             path_input: String::new(),
@@ -155,7 +155,7 @@ impl Tab {
         if !path.is_dir() {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                crate::tf!("Not a valid folder: {}", "不是有效文件夹：{}", path.display()),
+                crate::tf!("Not a valid folder: {}", path.display()),
             ));
         }
         if self.history.get(self.history_index) == Some(&path) {
@@ -267,7 +267,7 @@ impl Tab {
             .iter()
             .map(|entry| {
                 let size_label = if entry.is_dir {
-                    crate::tr("Folder", "文件夹").to_string()
+                    crate::tr("Folder").to_string()
                 } else {
                     format_bytes(entry.size)
                 };
@@ -300,9 +300,9 @@ impl Tab {
             // Header labels share the data rows' column offsets, so reserve enough width for them too.
             // Measure with the widest sort-arrow suffix; the row cache is rebuilt on language/font changes.
             let header_widths = [
-                crate::tr("Name", "名称"),
-                crate::tr("Size", "大小"),
-                crate::tr("Modified", "修改时间"),
+                crate::tr("Name"),
+                crate::tr("Size"),
+                crate::tr("Modified"),
             ]
             .map(|label| {
                 fonts

@@ -16,14 +16,14 @@ pub(crate) fn favorite_insert_at(rects: &[egui::Rect], pointer: egui::Pos2) -> u
 impl FileExplorerApp {
     pub(crate) fn draw_sidebar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            sidebar_heading(ui, &mut self.ui_icons, "drive", crate::tr("Drives", "驱动器"));
+            sidebar_heading(ui, &mut self.ui_icons, "drive", crate::tr("Drives"));
             // Same style as the address bar refresh button: borderless at rest, highlighted on hover.
             // scope() keeps the style change from leaking into the drive list below.
             ui.scope(|ui| {
                 hide_idle_button_frame(ui);
                 if ui
                     .button("⟳")
-                    .on_hover_text(crate::tr("Refresh drives", "刷新驱动器"))
+                    .on_hover_text(crate::tr("Refresh drives"))
                     .clicked()
                 {
                     self.request_drive_refresh();
@@ -53,7 +53,7 @@ impl FileExplorerApp {
                             format_capacity(drive.total)
                         )
                     } else {
-                        crate::tf!("{} capacity unknown", "{} 容量未知", label_name)
+                        crate::tf!("{} capacity unknown", label_name)
                     };
                     // The button fills the sidebar width; the drive's system icon precedes the text (built-in disk icon if unavailable).
                     let row_width = ui.available_width();
@@ -76,12 +76,12 @@ impl FileExplorerApp {
                             .min_size(egui::vec2(row_width, ui.spacing().interact_size.y)),
                         )
                         .on_hover_text(if drive.total > 0 {
-                            crate::tf!("{}  {}  total {} · free {}", "{}  {}  共 {} · 剩余 {}", drive.name,
+                            crate::tf!("{}  {}  total {} · free {}", drive.name,
                                 drive.kind,
                                 format_bytes(drive.total),
                                 format_bytes(drive.free))
                         } else {
-                            crate::tf!("{}  {}  capacity unknown", "{}  {}  容量未知", drive.name, drive.kind)
+                            crate::tf!("{}  {}  capacity unknown", drive.name, drive.kind)
                         });
                     if response.clicked() {
                         drive_path = Some(PathBuf::from(&drive.name));
@@ -111,9 +111,9 @@ impl FileExplorerApp {
 
         ui.separator();
         ui.horizontal(|ui| {
-            sidebar_heading(ui, &mut self.ui_icons, "favorites", crate::tr("Favorites", "收藏栏")).on_hover_text(crate::tf!("Config file: {}", "配置文件：{}", config_path()
+            sidebar_heading(ui, &mut self.ui_icons, "favorites", crate::tr("Favorites")).on_hover_text(crate::tf!("Config file: {}", config_path()
                     .map(|path| path.display().to_string())
-                    .unwrap_or_else(|| crate::tr("(no config directory available)", "（无可用配置目录）").to_string())));
+                    .unwrap_or_else(|| crate::tr("(no config directory available)").to_string())));
         });
 
         let mut favorite_path = None;
@@ -176,12 +176,12 @@ impl FileExplorerApp {
                         if path.is_dir() {
                             favorite_path = Some(path.clone());
                         } else {
-                            self.set_alert(crate::tf!("Favorite folder no longer exists: {}", "收藏的目录已不存在：{}", path.display()));
+                            self.set_alert(crate::tf!("Favorite folder no longer exists: {}", path.display()));
                         }
                     }
                     // Context menu: remove this favorite item.
                     response.context_menu(|ui| {
-                        if ui.button(crate::tr("Remove", "移除")).clicked() {
+                        if ui.button(crate::tr("Remove")).clicked() {
                             remove_favorite = Some(path.clone());
                             ui.close_menu();
                         }
@@ -212,7 +212,7 @@ impl FileExplorerApp {
                 let insert = favorite_insert_at(&favorite_rects, pos);
                 if Self::reorder_favorite(&mut self.favorites, from, insert) {
                     self.set_info(
-                        crate::tr("Favorite order updated", "收藏栏顺序已更新").to_string(),
+                        crate::tr("Favorite order updated").to_string(),
                     );
                     self.persist_config();
                 }
@@ -253,7 +253,7 @@ impl FileExplorerApp {
                 "drive",
                 drives_open,
             )
-            .on_hover_text(crate::tr("Drive list", "驱动器列表"));
+            .on_hover_text(crate::tr("Drive list"));
             if drives_button.clicked() {
                 ui.memory_mut(|memory| memory.toggle_popup(drives_id));
             }
@@ -279,14 +279,14 @@ impl FileExplorerApp {
                                 format_capacity(drive.total)
                             )
                         } else {
-                            crate::tf!("{}  capacity unknown", "{}  容量未知", label_name)
+                            crate::tf!("{}  capacity unknown", label_name)
                         };
                         if ui.button(text).on_hover_text(&drive.name).clicked() {
                             drive_target = Some(PathBuf::from(&drive.name));
                         }
                     }
                     ui.separator();
-                    if ui.button(crate::tr("Refresh drive list", "刷新驱动器列表")).clicked() {
+                    if ui.button(crate::tr("Refresh drive list")).clicked() {
                         refresh = true;
                     }
                 },
@@ -299,7 +299,7 @@ impl FileExplorerApp {
             let favorites_open = ui.memory(|memory| memory.is_popup_open(favorites_id));
             let favorites_button =
                 svg_icon_button(ui, &mut self.ui_icons, "favorites", favorites_open)
-                    .on_hover_text(crate::tr("Favorites", "收藏目录"));
+                    .on_hover_text(crate::tr("Favorites (tooltip)"));
             if favorites_button.clicked() {
                 ui.memory_mut(|memory| memory.toggle_popup(favorites_id));
             }
@@ -313,7 +313,7 @@ impl FileExplorerApp {
                 |ui| {
                     ui.set_min_width(210.0);
                     if favorites.is_empty() {
-                        ui.add_enabled(false, egui::Button::new(crate::tr("(Favorites is empty)", "（收藏栏为空）")));
+                        ui.add_enabled(false, egui::Button::new(crate::tr("(Favorites is empty)")));
                     }
                     for (label, path) in &favorites {
                         if ui
@@ -344,7 +344,7 @@ impl FileExplorerApp {
             self.navigate_active(path);
         }
         if let Some(path) = missing_favorite {
-            self.set_alert(crate::tf!("Favorite folder no longer exists: {}", "收藏的目录已不存在：{}", path.display()));
+            self.set_alert(crate::tf!("Favorite folder no longer exists: {}", path.display()));
         }
     }
 

@@ -49,7 +49,7 @@ mod imp {
     use std::path::Path;
 
     pub fn open_with_default(_path: &Path) -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::Unsupported, crate::tr("Windows only", "仅 Windows 支持")))
+        Err(io::Error::new(io::ErrorKind::Unsupported, crate::tr("Windows only")))
     }
 }
 

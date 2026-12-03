@@ -157,9 +157,9 @@ impl eframe::App for FileExplorerApp {
                 // No selected highlight: like "Add pane", only the icon itself; the background appears on hover.
                 if svg_icon_button(ui, &mut self.ui_icons, "sidebar", false)
                     .on_hover_text(if self.sidebar_collapsed {
-                        crate::tr("Expand sidebar", "展开侧栏")
+                        crate::tr("Expand sidebar")
                     } else {
-                        crate::tr("Collapse sidebar", "收起侧栏")
+                        crate::tr("Collapse sidebar")
                     })
                     .clicked()
                 {
@@ -170,13 +170,13 @@ impl eframe::App for FileExplorerApp {
                 }
                 ui.separator();
                 if svg_icon_button(ui, &mut self.ui_icons, "add-panel", false)
-                    .on_hover_text(crate::tr("Add pane", "增加一栏"))
+                    .on_hover_text(crate::tr("Add pane"))
                     .clicked()
                 {
                     self.add_pane();
                 }
                 if svg_icon_button(ui, &mut self.ui_icons, "remove-panel", false)
-                    .on_hover_text(crate::tr("Remove current pane (at least one must remain)", "删除当前栏（至少保留一栏）"))
+                    .on_hover_text(crate::tr("Remove current pane (at least one must remain)"))
                     .clicked()
                 {
                     self.remove_pane();
@@ -184,13 +184,13 @@ impl eframe::App for FileExplorerApp {
                 ui.separator();
                 // The two layout buttons also have no selected highlight, matching the look of "Add pane".
                 if svg_icon_button(ui, &mut self.ui_icons, "left-right", false)
-                    .on_hover_text(crate::tr("Arrange side by side", "左右排列"))
+                    .on_hover_text(crate::tr("Arrange side by side"))
                     .clicked()
                 {
                     self.layout = PaneLayout::Horizontal;
                 }
                 if svg_icon_button(ui, &mut self.ui_icons, "up-down", false)
-                    .on_hover_text(crate::tr("Arrange top and bottom", "上下排列"))
+                    .on_hover_text(crate::tr("Arrange top and bottom"))
                     .clicked()
                 {
                     self.layout = PaneLayout::Vertical;
@@ -201,7 +201,7 @@ impl eframe::App for FileExplorerApp {
                 let theme_id = ui.make_persistent_id("theme_popup");
                 let theme_open = ui.memory(|memory| memory.is_popup_open(theme_id));
                 let theme_button = svg_icon_button(ui, &mut self.ui_icons, "bw", theme_open)
-                    .on_hover_text(crate::tf!("Theme (current: {})", "界面配色（当前：{}）", self.theme.label()));
+                    .on_hover_text(crate::tf!("Theme (current: {})", self.theme.label()));
                 if theme_button.clicked() {
                     ui.memory_mut(|memory| memory.toggle_popup(theme_id));
                 }
@@ -217,7 +217,7 @@ impl eframe::App for FileExplorerApp {
                         for theme in Theme::ALL {
                             // The active theme stays clickable (clicking just keeps it), with "current" appended to the text.
                             let text = if theme == current_theme {
-                                crate::tf!("{} (current)", "{}（当前）", theme.label())
+                                crate::tf!("{} (current)", theme.label())
                             } else {
                                 theme.label().to_string()
                             };
@@ -236,7 +236,7 @@ impl eframe::App for FileExplorerApp {
                 // Under right_to_left layout, earlier buttons appear on the right, so draw About first.
                 ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                     if svg_icon_button(ui, &mut self.ui_icons, "about", false)
-                        .on_hover_text(crate::tr("About", "关于"))
+                        .on_hover_text(crate::tr("About"))
                         .clicked()
                     {
                         self.about_open = true;
@@ -247,7 +247,7 @@ impl eframe::App for FileExplorerApp {
                         self.filter_query.clear();
                     }
                     if svg_icon_button(ui, &mut self.ui_icons, "setting", false)
-                        .on_hover_text(crate::tr("System Settings", "系统配置"))
+                        .on_hover_text(crate::tr("System Settings"))
                         .clicked()
                     {
                         self.config_open = true;
@@ -489,33 +489,33 @@ impl FileExplorerApp {
             self.panes.push(FilePane::new(path));
         }
         self.active_pane = self.panes.len() - 1;
-        self.set_info(crate::tf!("Pane {} added", "已添加第 {} 栏", self.active_pane + 1));
+        self.set_info(crate::tf!("Pane {} added", self.active_pane + 1));
     }
 
     pub(crate) fn remove_pane(&mut self) {
         if self.panes.len() <= 1 {
-            self.set_alert(crate::tr("At least one pane must remain", "至少需要保留一栏").to_string());
+            self.set_alert(crate::tr("At least one pane must remain").to_string());
             return;
         }
         let index = self.active_pane;
         self.panes.remove(index);
         self.active_pane = self.active_pane.min(self.panes.len() - 1);
-        self.set_info(crate::tf!("Pane removed; {} panes remain", "已删除一栏，当前共 {} 栏", self.panes.len()));
+        self.set_info(crate::tf!("Pane removed; {} panes remain", self.panes.len()));
     }
 
     /// Add a directory to favorites (used by the tab context menu "Add to favorites").
     pub(crate) fn add_favorite_path(&mut self, path: PathBuf) {
         let name = title_of(&path);
         if name.is_empty() || path.parent().is_none() {
-            self.set_alert(crate::tr("The root directory cannot be added to favorites", "根目录无法加入收藏").to_string());
+            self.set_alert(crate::tr("The root directory cannot be added to favorites").to_string());
             return;
         }
         if self.favorites.iter().any(|(_, favorite)| *favorite == path) {
-            self.set_alert(crate::tr("This folder is already in favorites", "该文件夹已在收藏栏中").to_string());
+            self.set_alert(crate::tr("This folder is already in favorites").to_string());
             return;
         }
         self.favorites.push((name, path));
-        self.set_info(crate::tr("Added to favorites", "已加入收藏栏").to_string());
+        self.set_info(crate::tr("Added to favorites").to_string());
         self.persist_config();
     }
 
@@ -524,7 +524,7 @@ impl FileExplorerApp {
         let before = self.favorites.len();
         self.favorites.retain(|(_, favorite)| favorite != path);
         if self.favorites.len() != before {
-            self.set_info(crate::tf!("Removed from favorites: {}", "已从收藏栏移除：{}", path.file_name().unwrap_or_default().to_string_lossy()));
+            self.set_info(crate::tf!("Removed from favorites: {}", path.file_name().unwrap_or_default().to_string_lossy()));
             self.persist_config();
         }
     }
@@ -628,7 +628,7 @@ impl FileExplorerApp {
             self.window_state(),
             self.config_saved.clone(),
         ) {
-            let message = crate::tf!("{} (failed to save settings: {})", "{}（配置写入失败：{}）", self.status, error);
+            let message = crate::tf!("{} (failed to save settings: {})", self.status, error);
             self.set_alert(message);
         }
     }

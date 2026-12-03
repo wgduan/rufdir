@@ -23,9 +23,9 @@ impl FileExplorerApp {
                 cache.name_width,
                 cache.size_width,
                 [
-                    tab.sort_label(SortColumn::Name, crate::tr("Name", "名称")),
-                    tab.sort_label(SortColumn::Size, crate::tr("Size", "大小")),
-                    tab.sort_label(SortColumn::Modified, crate::tr("Modified", "修改时间")),
+                    tab.sort_label(SortColumn::Name, crate::tr("Name")),
+                    tab.sort_label(SortColumn::Size, crate::tr("Size")),
+                    tab.sort_label(SortColumn::Modified, crate::tr("Modified")),
                 ],
             )
         };
@@ -129,12 +129,12 @@ impl FileExplorerApp {
                 }
             }
             let text = if selected_count == 0 {
-                crate::tf!("{item_count} items", "{item_count} 个项目")
+                crate::tf!("{} items", item_count)
             } else if selected_dirs == 0 {
-                crate::tf!("{selected_count} items selected · total {} · {item_count} items in all", "已选中 {selected_count} 个项目 · 合计 {} · 共 {item_count} 个项目", format_bytes(selected_bytes))
+                crate::tf!("{} items selected · total {} · {} items in all", selected_count, format_bytes(selected_bytes), item_count)
             } else {
                 // Folder sizes are not computed here (a recursive walk would be too expensive); show the item count instead.
-                crate::tf!("{selected_count} items selected ({selected_dirs} folders) · files total {} · {item_count} items in all", "已选中 {selected_count} 个项目（含 {selected_dirs} 个文件夹）· 文件合计 {} · 共 {item_count} 个项目", format_bytes(selected_bytes))
+                crate::tf!("{} items selected ({} folders) · files total {} · {} items in all", selected_count, selected_dirs, format_bytes(selected_bytes), item_count)
             };
 
             // The quick-filter input appears only in the bottom status bar of the currently active file-list pane.
@@ -168,7 +168,7 @@ impl FileExplorerApp {
                                 [170.0, 20.0],
                                 TextEdit::singleline(query_mut)
                                     .id(filter_edit_id())
-                                    .hint_text(crate::tr("Filter files…", "过滤文件…")),
+                                    .hint_text(crate::tr("Filter files…")),
                             );
                             *edit_rect = Some(response.rect);
                             if *focus_pending {
@@ -176,10 +176,7 @@ impl FileExplorerApp {
                                 *focus_pending = false;
                             }
                             if ui.small_button("×")
-                                .on_hover_text(crate::tr(
-                                    "Close filter (Esc)",
-                                    "关闭过滤（Esc）",
-                                ))
+                                .on_hover_text(crate::tr("Close filter (Esc)"))
                                 .clicked()
                             {
                                 close_clicked = true;
@@ -466,11 +463,11 @@ impl FileExplorerApp {
                                 |ui| {
                                     if ui
                                         .add(
-                                            egui::Button::new(crate::tr("×", "×"))
+                                            egui::Button::new(crate::tr("×"))
                                                 .frame(false)
                                                 .min_size(egui::vec2(close_size, row_height)),
                                         )
-                                        .on_hover_text(crate::tr("Cancel rename", "取消重命名"))
+                                        .on_hover_text(crate::tr("Cancel rename"))
                                         .clicked()
                                     {
                                         rename_close_clicked = true;
@@ -528,7 +525,7 @@ impl FileExplorerApp {
                                         vec![entry.path.clone()]
                                     };
                                 let label = if paths.len() > 1 {
-                                    crate::tf!("{} items", "{} 个项目", paths.len())
+                                    crate::tf!("{} items", paths.len())
                                 } else {
                                     entry.name.clone()
                                 };
@@ -638,9 +635,9 @@ impl FileExplorerApp {
                         let describe = if payload.paths.len() == 1 {
                             format!("“{}”", path_display_name(&payload.paths[0]))
                         } else {
-                            crate::tf!("these {} items", "这 {} 个项目", payload.paths.len())
+                            crate::tf!("these {} items", payload.paths.len())
                         };
-                        self.set_info(crate::tf!("Dropping into {}: choose copy or move", "拖拽到 {}：请选择复制还是移动", dest_dir.display()));
+                        self.set_info(crate::tf!("Dropping into {}: choose copy or move", dest_dir.display()));
                         self.pending_transfer = Some(PendingTransfer {
                             sources: payload.paths,
                             dest_dir,
@@ -649,7 +646,7 @@ impl FileExplorerApp {
                     }
                     // Dropping on this pane's empty area or an invalid region: treat as cancel, no prompt.
                     None => {
-                        self.set_info(crate::tr("Drag canceled", "已取消拖拽").to_string());
+                        self.set_info(crate::tr("Drag canceled").to_string());
                     }
                 }
             }
@@ -703,12 +700,12 @@ impl FileExplorerApp {
         if let Some(path) = open_file {
             match windows_shell::open_with_default(&path) {
                 Ok(()) => {
-                    self.set_info(crate::tf!("Opened: {}", "已打开：{}", path.file_name()
+                    self.set_info(crate::tf!("Opened: {}", path.file_name()
                             .unwrap_or_default()
                             .to_string_lossy()));
                 }
                 Err(error) => {
-                    self.set_alert(crate::tf!("Could not open file: {}", "打开文件失败：{}", error));
+                    self.set_alert(crate::tf!("Could not open file: {}", error));
                 }
             }
         }
@@ -736,9 +733,9 @@ impl FileExplorerApp {
             match windows_menu::show_multi(ui.ctx(), &targets, pos) {
                 Ok(windows_menu::MenuResult::Executed) => {
                     self.set_info(if targets.len() > 1 {
-                        crate::tf!("Menu command executed: {} items", "已执行菜单命令：{} 个项目", targets.len())
+                        crate::tf!("Menu command executed: {} items", targets.len())
                     } else {
-                        crate::tf!("Menu command executed: {}", "已执行菜单命令：{}", path.file_name().unwrap_or_default().to_string_lossy())
+                        crate::tf!("Menu command executed: {}", path.file_name().unwrap_or_default().to_string_lossy())
                     });
                     if let Err(error) = self.panes[pane_index].active_mut().reload() {
                         self.set_alert(error.to_string());
@@ -763,7 +760,7 @@ impl FileExplorerApp {
                 }
                 Ok(windows_menu::MenuResult::Dismissed) => {}
                 Err(error) => {
-                    self.set_alert(crate::tf!("Context menu failed: {}", "右键菜单失败：{}", error));
+                    self.set_alert(crate::tf!("Context menu failed: {}", error));
                 }
             }
         }

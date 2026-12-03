@@ -91,10 +91,10 @@ mod imp {
         };
         let code = unsafe { SHFileOperationW(&mut operation) };
         if code != 0 {
-            return Err(crate::tf!("Error code {}", "错误码 {}", code));
+            return Err(crate::tf!("Error code {}", code));
         }
         if operation.any_operations_aborted != 0 {
-            return Err(crate::tr("The operation was canceled", "操作已被取消").to_string());
+            return Err(crate::tr("The operation was canceled").to_string());
         }
         Ok(())
     }
@@ -107,22 +107,22 @@ mod imp {
             return Ok(());
         }
         if unsafe { OpenClipboard(std::ptr::null_mut()) } == 0 {
-            return Err(crate::tr("Could not open the clipboard", "无法打开剪贴板").to_string());
+            return Err(crate::tr("Could not open the clipboard").to_string());
         }
         let result = unsafe {
             if EmptyClipboard() == 0 {
-                Err(crate::tr("Could not clear the clipboard", "清空剪贴板失败").to_string())
+                Err(crate::tr("Could not clear the clipboard").to_string())
             } else {
                 let data = paths_to_wide(paths);
                 let header_size = size_of::<DropFiles>();
                 let data_bytes = data.len() * 2;
                 let handle = GlobalAlloc(GMEM_MOVEABLE, header_size + data_bytes);
                 if handle.is_null() {
-                    Err(crate::tr("Memory allocation failed", "内存分配失败").to_string())
+                    Err(crate::tr("Memory allocation failed").to_string())
                 } else {
                     let ptr = GlobalLock(handle) as *mut u8;
                     if ptr.is_null() {
-                        Err(crate::tr("Memory lock failed", "内存锁定失败").to_string())
+                        Err(crate::tr("Memory lock failed").to_string())
                     } else {
                         let header = DropFiles {
                             file_offset: header_size as u32,
@@ -144,7 +144,7 @@ mod imp {
                         GlobalUnlock(handle);
                         // On success the clipboard takes ownership of the memory; we must not free it.
                         if SetClipboardData(CF_HDROP, handle).is_null() {
-                            Err(crate::tr("Could not write to the clipboard", "写入剪贴板失败").to_string())
+                            Err(crate::tr("Could not write to the clipboard").to_string())
                         } else {
                             // Mark the operation type so Explorer decides copy versus move on paste.
                             let format_name: Vec<u16> =
@@ -245,11 +245,11 @@ mod imp {
     use std::path::PathBuf;
 
     pub fn delete(_paths: &[PathBuf], _to_recycle_bin: bool) -> Result<(), String> {
-        Err(crate::tr("Windows only", "仅 Windows 支持").to_string())
+        Err(crate::tr("Windows only").to_string())
     }
 
     pub fn copy_to_clipboard(_paths: &[PathBuf], _cut: bool) -> Result<(), String> {
-        Err(crate::tr("Windows only", "仅 Windows 支持").to_string())
+        Err(crate::tr("Windows only").to_string())
     }
 
     pub fn clipboard_files() -> Vec<PathBuf> {

@@ -104,7 +104,7 @@ impl FileExplorerApp {
                     let response = ui.add(
                         TextEdit::singleline(&mut tab.path_input)
                             .desired_width(edit_width)
-                            .hint_text(crate::tr("Enter a folder path and press Enter", "输入文件夹路径，回车跳转")),
+                            .hint_text(crate::tr("Enter a folder path and press Enter")),
                     );
                     if tab.path_edit_focus {
                         response.request_focus();
@@ -151,7 +151,7 @@ impl FileExplorerApp {
                     let separator_color = visuals.weak_text_color();
                     let segments = if tab.source == TabSource::Drives {
                         // The drives list has no levels, so the address bar shows a single non-navigable title.
-                        vec![(crate::tr("Drives", "驱动器").to_string(), PathBuf::new())]
+                        vec![(crate::tr("Drives").to_string(), PathBuf::new())]
                     } else {
                         breadcrumb_segments(&tab.path)
                     };
@@ -205,7 +205,7 @@ impl FileExplorerApp {
                                 egui::Id::new(("crumb_more", pane_index)),
                                 egui::Sense::click(),
                             )
-                            .on_hover_text(crate::tf!("Expand {} collapsed path level(s)", "展开被折叠的 {} 级路径", first));
+                            .on_hover_text(crate::tf!("Expand {} collapsed path level(s)", first));
                         if response.hovered() {
                             ui.painter().rect_filled(ellipsis_rect, 3.0, hover_fill);
                         }

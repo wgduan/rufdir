@@ -26,15 +26,15 @@ impl FileExplorerApp {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(crate::tf!("Permanently delete {}?", "确实要永久删除{}吗？", describe));
+                ui.label(crate::tf!("Permanently delete {}?", describe));
                 ui.add_space(4.0);
-                ui.label(crate::tr("This will not move the item to the Recycle Bin and cannot be undone.", "此操作不会移入回收站，且无法撤销。"));
+                ui.label(crate::tr("This will not move the item to the Recycle Bin and cannot be undone."));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button(crate::tr("Yes (Y)", "是(Y)")).clicked() {
+                    if ui.button(crate::tr("Yes (Y)")).clicked() {
                         confirmed = true;
                     }
-                    if ui.button(crate::tr("No (N)", "否(N)")).clicked() {
+                    if ui.button(crate::tr("No (N)")).clicked() {
                         cancelled = true;
                     }
                 });
@@ -42,8 +42,8 @@ impl FileExplorerApp {
         if confirmed {
             let result = windows_fileops::delete(&paths, false);
             match result {
-                Ok(()) => self.set_info(crate::tf!("Permanently deleted: {}", "已彻底删除：{}", describe)),
-                Err(error) => self.set_alert(crate::tf!("Delete failed: {}", "删除失败：{}", error)),
+                Ok(()) => self.set_info(crate::tf!("Permanently deleted: {}", describe)),
+                Err(error) => self.set_alert(crate::tf!("Delete failed: {}", error)),
             };
             self.pending_permanent_delete = None;
             let tab = self.panes[self.active_pane].active_mut();
@@ -52,7 +52,7 @@ impl FileExplorerApp {
             let _ = tab.reload();
         } else if cancelled {
             self.pending_permanent_delete = None;
-            self.set_info(crate::tr("Deletion canceled", "已取消删除").to_string());
+            self.set_info(crate::tr("Deletion canceled").to_string());
         }
     }
 
@@ -137,10 +137,10 @@ impl FileExplorerApp {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(crate::tf!("Move or copy {} into the folder below?", "要把{}放到下面的目录吗？", pending.describe));
+                ui.label(crate::tf!("Move or copy {} into the folder below?", pending.describe));
                 ui.add_space(6.0);
                 ui.label(
-                    egui::RichText::new(crate::tf!("Destination: {}", "目标：{}", pending.dest_dir.display()))
+                    egui::RichText::new(crate::tf!("Destination: {}", pending.dest_dir.display()))
                         .small()
                         .color(ui.visuals().weak_text_color()),
                 );
@@ -151,28 +151,28 @@ impl FileExplorerApp {
                     let text_color = ui.visuals().selection.stroke.color;
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new(crate::tr("Copy", "复制")).color(text_color))
+                            egui::Button::new(egui::RichText::new(crate::tr("Copy")).color(text_color))
                                 .fill(fill),
                         )
-                        .on_hover_text(crate::tr("Enter", "回车"))
+                        .on_hover_text(crate::tr("Enter"))
                         .clicked()
                     {
                         action = Some(false);
                     }
-                    if ui.button(crate::tr("Move", "移动")).clicked() {
+                    if ui.button(crate::tr("Move")).clicked() {
                         action = Some(true);
                     }
-                    if ui.button(crate::tr("Cancel", "取消")).clicked() {
+                    if ui.button(crate::tr("Cancel")).clicked() {
                         cancelled = true;
                     }
                 });
             });
         if let Some(is_move) = action {
             let (done, failures) = transfer_paths(&pending.sources, &pending.dest_dir, is_move);
-            let verb = if is_move { crate::tr("Move", "移动") } else { crate::tr("Copy", "复制") };
-            let mut message = crate::tf!("{} {} items to {}", "已{} {} 个到 {}", verb, done, pending.dest_dir.display());
+            let verb = if is_move { crate::tr("Move") } else { crate::tr("Copy") };
+            let mut message = crate::tf!("{} {} items to {}", verb, done, pending.dest_dir.display());
             if !failures.is_empty() {
-                message.push_str(&crate::tf!(", {} failed ({})", "，失败 {} 个（{}）", failures.len(),
+                message.push_str(&crate::tf!(", {} failed ({})", failures.len(),
                     failures[0]));
             }
             if failures.is_empty() {
@@ -199,7 +199,7 @@ impl FileExplorerApp {
             self.pending_transfer = None;
         } else if cancelled {
             self.pending_transfer = None;
-            self.set_info(crate::tr("Drag canceled", "已取消拖拽").to_string());
+            self.set_info(crate::tr("Drag canceled").to_string());
         }
     }
 
@@ -227,11 +227,11 @@ impl FileExplorerApp {
         let name = pending.name.clone();
         let trimmed = name.trim();
         let error = if trimmed.is_empty() {
-            Some(crate::tr("Enter a name", "请输入名称").to_string())
+            Some(crate::tr("Enter a name").to_string())
         } else if matches!(trimmed, "." | "..")
             || trimmed.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|'])
         {
-            Some(crate::tr("Name contains invalid characters", "名称包含非法字符").to_string())
+            Some(crate::tr("Name contains invalid characters").to_string())
         } else if trimmed
             == pending
                 .path
@@ -249,14 +249,14 @@ impl FileExplorerApp {
                 .unwrap_or_else(|| Path::new(""))
                 .join(trimmed);
             if destination.exists() {
-                Some(crate::tr("An item with that name already exists", "同名项目已存在").to_string())
+                Some(crate::tr("An item with that name already exists").to_string())
             } else {
                 match fs::rename(&pending.path, &destination) {
                     Ok(()) => {
                         self.after_rename(&pending.path, &destination, pending.pane, trimmed);
                         None
                     }
-                    Err(error) => Some(crate::tf!("Rename failed: {}", "重命名失败：{}", error)),
+                    Err(error) => Some(crate::tf!("Rename failed: {}", error)),
                 }
             }
         };
@@ -271,7 +271,7 @@ impl FileExplorerApp {
             }
             None => {
                 self.pending_rename = None;
-                self.set_info(crate::tf!("Renamed to {}", "已重命名为 {}", name));
+                self.set_info(crate::tf!("Renamed to {}", name));
             }
         }
     }
@@ -366,7 +366,7 @@ impl FileExplorerApp {
                         ui.label(
                             egui::RichText::new(format!(
                                 "{} {}",
-                                crate::tr("Version", "版本"),
+                                crate::tr("Version"),
                                 env!("RUFDIR_VERSION")
                             ))
                             .color(ui.visuals().weak_text_color()),
@@ -374,10 +374,7 @@ impl FileExplorerApp {
                     });
                 });
                 ui.add_space(10.0);
-                ui.label(crate::tr(
-                    "A fast dual-pane file manager for Windows, with multi-tab browsing, drag-and-drop transfers and fully persisted UI state.",
-                    "一款面向 Windows 的双栏文件管理器，支持多标签浏览、拖拽传输与界面状态完整持久化。",
-                ));
+                ui.label(crate::tr("A fast dual-pane file manager for Windows, with multi-tab browsing, drag-and-drop transfers and fully persisted UI state."));
                 ui.add_space(10.0);
                 ui.separator();
                 ui.add_space(6.0);
@@ -386,20 +383,20 @@ impl FileExplorerApp {
                     .spacing([16.0, 5.0])
                     .show(ui, |ui| {
                         let rows: [(&str, String); 7] = [
-                            (crate::tr("Version", "版本"), env!("RUFDIR_VERSION").to_string()),
-                            (crate::tr("Build date", "构建日期"), "2026-12-02".to_string()),
-                            (crate::tr("Platform", "运行平台"), "Windows (x64)".to_string()),
-                            (crate::tr("Built with", "技术栈"), "Rust · eframe / egui 0.29.1".to_string()),
+                            (crate::tr("Version"), env!("RUFDIR_VERSION").to_string()),
+                            (crate::tr("Build date"), "2026-12-02".to_string()),
+                            (crate::tr("Platform"), "Windows (x64)".to_string()),
+                            (crate::tr("Built with"), "Rust · eframe / egui 0.29.1".to_string()),
                             (
-                                crate::tr("UI font", "界面字体"),
+                                crate::tr("UI font"),
                                 format!(
                                     "{} · {} px",
                                     font_display_name(&self.config_current.font),
                                     self.config_current.font_size
                                 ),
                             ),
-                            (crate::tr("License", "许可协议"), "MIT".to_string()),
-                            (crate::tr("Copyright", "版权所有"), "© 2026 David Duan".to_string()),
+                            (crate::tr("License"), "MIT".to_string()),
+                            (crate::tr("Copyright"), "© 2026 David Duan".to_string()),
                         ];
                         for (key, value) in rows {
                             ui.label(egui::RichText::new(key).strong());
@@ -410,7 +407,7 @@ impl FileExplorerApp {
                 // Bottom button bar: bottom_up keeps the Close button flush with the window bottom.
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
                     ui.horizontal(|ui| {
-                        if ui.button(crate::tr("Close", "关闭")).clicked() {
+                        if ui.button(crate::tr("Close")).clicked() {
                             close = true;
                         }
                     });
@@ -461,13 +458,13 @@ impl FileExplorerApp {
                         // Under right_to_left layout, earlier buttons are placed on the right, so the visual order is still
                         // "Apply / Save / Cancel".
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button(crate::tr("Cancel", "取消")).clicked() {
+                            if ui.button(crate::tr("Cancel")).clicked() {
                                 cancel = true;
                             }
-                            if ui.button(crate::tr("Save", "保存")).clicked() {
+                            if ui.button(crate::tr("Save")).clicked() {
                                 save = true;
                             }
-                            if ui.button(crate::tr("Apply", "应用")).clicked() {
+                            if ui.button(crate::tr("Apply")).clicked() {
                                 apply = true;
                             }
                         });
@@ -484,29 +481,29 @@ impl FileExplorerApp {
                                 // Control order: Language -> Font / Font size -> Show hidden / system files.
                                 ui.horizontal(|ui| {
                                     ui.label(
-                                        egui::RichText::new(crate::tr("Language", "语言"))
+                                        egui::RichText::new(crate::tr("Language"))
                                             .strong(),
                                     );
-                                    // Options come from Language::ALL: adding a language only requires extending that array; no change here.
+                                    // Options come from the language files discovered at startup:
+                                    // dropping a new lang/<code>.json beside the exe adds it here automatically.
                                     egui::ComboBox::from_id_salt("system_language")
                                         .selected_text(self.config_draft.language.label())
                                         .width(140.0)
                                         .show_ui(ui, |ui| {
-                                            for language in Language::ALL {
+                                            for (code, label) in language_choices() {
+                                                let language = Language::from_config(code)
+                                                    .unwrap_or_else(Language::default);
                                                 ui.selectable_value(
                                                     &mut self.config_draft.language,
                                                     language,
-                                                    language.label(),
+                                                    label.clone(),
                                                 );
                                             }
                                         });
                                 });
                                 ui.add_space(4.0);
                                 ui.label(
-                                    egui::RichText::new(crate::tr(
-                                        "Takes effect on the whole interface after Apply or Save.",
-                                        "应用或保存后整个界面立即切换。",
-                                    ))
+                                    egui::RichText::new(crate::tr("Takes effect on the whole interface after Apply or Save."))
                                     .small()
                                     .color(ui.visuals().weak_text_color()),
                                 );
@@ -514,13 +511,13 @@ impl FileExplorerApp {
                                 ui.separator();
                                 ui.add_space(8.0);
                                 ui.label(
-                                    egui::RichText::new(crate::tr("Appearance", "外观"))
+                                    egui::RichText::new(crate::tr("Appearance"))
                                         .strong(),
                                 );
                                 ui.add_space(6.0);
                                 let selected_font = font_display_name(&self.config_draft.font);
                                 ui.horizontal(|ui| {
-                                    ui.label(crate::tr("Font", "字体"));
+                                    ui.label(crate::tr("Font"));
                                     // Options come from a full scan of the system font directory, usually hundreds of entries,
                                     // so the popup list has its own scroll area; full names from the font files are shown.
                                     egui::ComboBox::from_id_salt("system_font")
@@ -543,7 +540,7 @@ impl FileExplorerApp {
                                 });
                                 ui.add_space(4.0);
                                 ui.horizontal(|ui| {
-                                    ui.label(crate::tr("Font size", "字体大小"));
+                                    ui.label(crate::tr("Font size"));
                                     ui.add(
                                         egui::Slider::new(
                                             &mut self.config_draft.font_size,
@@ -553,10 +550,7 @@ impl FileExplorerApp {
                                     );
                                 });
                                 ui.label(
-                                    egui::RichText::new(crate::tr(
-                                        "Shows each font's full name from its name table, sorted alphabetically; fonts without a readable name fall back to the file name. Default: Microsoft YaHei on Chinese Windows, Segoe UI otherwise. Takes effect after Apply or Save.",
-                                        "按字体文件 name 表里的完整名称显示并排序；少数读不到名称的字体回退到文件名。中文系统默认微软雅黑，其它系统默认 Segoe UI；应用或保存后生效。",
-                                    ))
+                                    egui::RichText::new(crate::tr("Shows each font's full name from its name table, sorted alphabetically; fonts without a readable name fall back to the file name. Default: Microsoft YaHei on Chinese Windows, Segoe UI otherwise. Takes effect after Apply or Save."))
                                     .small()
                                     .color(ui.visuals().weak_text_color()),
                                 );
@@ -564,19 +558,16 @@ impl FileExplorerApp {
                                 ui.separator();
                                 ui.add_space(8.0);
                                 ui.label(
-                                    egui::RichText::new(crate::tr("File list", "文件列表"))
+                                    egui::RichText::new(crate::tr("File list"))
                                         .strong(),
                                 );
                                 ui.add_space(6.0);
                                 ui.checkbox(
                                     &mut self.config_draft.show_hidden_system,
-                                    crate::tr("Show hidden / system files", "显示隐藏 / 系统文件"),
+                                    crate::tr("Show hidden / system files"),
                                 );
                                 ui.label(
-                                    egui::RichText::new(crate::tr(
-                                        "When enabled, directories with Hidden or System attributes are shown in the file list; when disabled they are filtered out.",
-                                        "开启后，带隐藏或系统属性的目录会显示在文件列表中；关闭时自动过滤。",
-                                    ))
+                                    egui::RichText::new(crate::tr("When enabled, directories with Hidden or System attributes are shown in the file list; when disabled they are filtered out."))
                                     .small()
                                     .color(ui.visuals().weak_text_color()),
                                 );

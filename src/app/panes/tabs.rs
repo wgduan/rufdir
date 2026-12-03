@@ -54,11 +54,11 @@ impl FileExplorerApp {
                     let already = is_drives || favorite_paths.iter().any(|item| item == &tab.path);
                     response.context_menu(|ui| {
                         let text = if is_drives {
-                            crate::tr("The drive list cannot be added to favorites", "驱动器列表不能加入收藏")
+                            crate::tr("The drive list cannot be added to favorites")
                         } else if already {
-                            crate::tr("Already in favorites", "已在收藏栏中")
+                            crate::tr("Already in favorites")
                         } else {
-                            crate::tr("Add to favorites", "添加到收藏栏")
+                            crate::tr("Add to favorites")
                         };
                         if ui.add_enabled(!already, egui::Button::new(text)).clicked() {
                             add_favorite = Some(tab.path.clone());
@@ -78,7 +78,7 @@ impl FileExplorerApp {
                 }
                 blank
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(crate::tr("Double-click to open a tab", "双击新建标签"));
+                    .on_hover_text(crate::tr("Double-click to open a tab"));
             });
         }
         if activate {

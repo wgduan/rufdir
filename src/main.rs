@@ -53,12 +53,15 @@ fn main() -> eframe::Result<()> {
     // System settings must be read and applied to the global switch before creating tabs (construction lists directories),
     // otherwise restored panes would filter hidden / system entries with defaults; font and size must also
     // be determined before fonts are installed on the first frame, so all four are read at once in load_system_config.
+    // Discover language resource files first: load_system_config resolves Language codes
+    // against the discovered list, and tr() must have a loaded table before any UI text is built.
+    init_languages();
     let system = load_system_config();
     let font_candidates = font_candidates_for(&system.font);
     let font_size = f32::from(system.font_size);
     set_show_hidden_system(system.show_hidden_system);
     // UI language must likewise be set before building the UI.
-    set_language(system.language);
+    set_language_code(&system.language.config_value());
     // Window geometry saved at last exit: open at the old position/size if available, otherwise use the default size.
     let saved_window = load_window_geometry();
     let inner_size = saved_window

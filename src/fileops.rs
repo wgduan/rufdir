@@ -5,9 +5,9 @@ use crate::prelude::*;
 /// Short description of the selection: name for a single item, count for multiple items.
 pub(crate) fn selection_summary(selected: &[(PathBuf, String)]) -> String {
     match selected.len() {
-        0 => crate::tr("None", "无").to_string(),
+        0 => crate::tr("None").to_string(),
         1 => selected[0].1.clone(),
-        count => crate::tf!("{} items", "{} 个项目", count),
+        count => crate::tf!("{} items", count),
     }
 }
 
@@ -31,14 +31,14 @@ pub(crate) fn unique_dest(dest_dir: &Path, source: &Path) -> PathBuf {
     for attempt in 1..10000u32 {
         let candidate = if attempt == 1 {
             if extension.is_empty() {
-                crate::tf!("{} - copy", "{} - 副本", stem)
+                crate::tf!("{} - copy", stem)
             } else {
-                crate::tf!("{} - copy.{}", "{} - 副本.{}", stem, extension)
+                crate::tf!("{} - copy.{}", stem, extension)
             }
         } else if extension.is_empty() {
-            crate::tf!("{} - copy ({})", "{} - 副本 ({})", stem, attempt)
+            crate::tf!("{} - copy ({})", stem, attempt)
         } else {
-            crate::tf!("{} - copy ({}).{}", "{} - 副本 ({}).{}", stem, attempt, extension)
+            crate::tf!("{} - copy ({}).{}", stem, attempt, extension)
         };
         let candidate_path = dest_dir.join(candidate);
         if !candidate_path.exists() {
@@ -106,7 +106,7 @@ pub(crate) fn transfer_paths(sources: &[PathBuf], dest_dir: &Path, is_move: bool
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| source.to_string_lossy().into_owned());
         if source.is_dir() && dest_dir.starts_with(source) {
-            failures.push(crate::tf!("{}: cannot be moved inside itself", "{}：不能放入其自身内部", name));
+            failures.push(crate::tf!("{}: cannot be moved inside itself", name));
             continue;
         }
         // When moving into the directory that already contains the item, it is already at the target, so count it as success,

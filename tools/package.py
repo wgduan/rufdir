@@ -44,7 +44,8 @@ DOWNLOAD_LINK_RE = re.compile(
 EXPECTED_LINK_COUNT = 3
 
 CLEAN_CONFIG_SIZE = 1575
-EXPECTED_ENTRY_COUNT = 15
+EXPECTED_ENTRY_COUNT = 17
+LANG_NAMES = ["en.json", "zh.json"]
 ICON_NAMES = [
     "about.svg",
     "add-panel.svg",
@@ -123,6 +124,8 @@ def package_items() -> list[tuple[Path, str]]:
         items.append(
             (ROOT / "resources" / "icons" / icon, f"rufdir/resources/icons/{icon}")
         )
+    for lang in LANG_NAMES:
+        items.append((ROOT / "lang" / lang, f"rufdir/lang/{lang}"))
 
     for source, _ in items:
         if not source.is_file():

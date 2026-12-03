@@ -184,3 +184,39 @@ fn favorite_reorder_moves_items_and_ignores_noops() {
         assert_eq!(labels(&favorites), ["A", "B", "C", "D"]);
     }
 }
+
+#[test]
+fn format_template_substitutes_positional_placeholders() {
+    assert_eq!(
+        crate::format_template("{} items selected · total {}", &["3".to_owned(), "10".to_owned()]),
+        "3 items selected · total 10"
+    );
+    // Extra placeholders with no args stay literal; extra args are ignored.
+    assert_eq!(crate::format_template("{} and {}", &["a".to_owned()]), "a and {}");
+    assert_eq!(crate::format_template("no args", &["x".to_owned()]), "no args");
+}
+
+#[test]
+fn language_codes_are_parsed_with_aliases() {
+    // Without init_languages() the table is empty; from_config still accepts built-in en/zh codes.
+    assert_eq!(crate::Language::from_config("en").unwrap().code(), 0);
+    assert_eq!(crate::Language::from_config("English").unwrap().code(), 0);
+    assert_eq!(crate::Language::from_config("zh").unwrap().code(), 1);
+    assert_eq!(crate::Language::from_config("中文").unwrap().code(), 1);
+    assert!(crate::Language::from_config("klingon").is_none());
+}
+
+#[test]
+fn language_resources_have_matching_keys() {
+    let load = |name: &str| -> std::collections::HashMap<String, serde_json::Value> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("lang").join(name);
+        let text = std::fs::read_to_string(path).unwrap();
+        serde_json::from_str(&text).unwrap()
+    };
+    let en = load("en.json");
+    let zh = load("zh.json");
+    assert!(en.len() > 100, "en resource too small: {}", en.len());
+    assert_eq!(en.keys().collect::<std::collections::HashSet<_>>(), zh.keys().collect::<std::collections::HashSet<_>>());
+    assert_eq!(en.get("_language_name").unwrap().as_str(), Some("English"));
+    assert_eq!(zh.get("_language_name").unwrap().as_str(), Some("中文"));
+}

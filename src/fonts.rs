@@ -449,12 +449,14 @@ pub(crate) fn install_font_size(ctx: &egui::Context, size: f32) {
 /// from settings. egui `Window` titles default to `TextStyle::Heading` (set by `install_font_size`
 /// to the current size x 1.44); an explicit `RichText::size` override avoids that extra scaling.
 /// The window Id is still derived from the title text and is unaffected.
+/// `en` is the lookup key into the active language resource; `zh` is kept for call-site clarity
+/// but resolution is entirely resource-driven.
 pub(crate) fn configured_window_title(
     en: &'static str,
-    zh: &'static str,
+    _zh: &'static str,
     font_size: u8,
 ) -> egui::RichText {
-    egui::RichText::new(crate::tr(en, zh)).size(f32::from(font_size))
+    egui::RichText::new(crate::tr(en).to_owned()).size(f32::from(font_size))
 }
 
 /// Cache of loaded font bytes, so switching fonts does not repeatedly `set_fonts` and leak the same data.

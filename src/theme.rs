@@ -60,9 +60,9 @@ impl Theme {
     /// Name of this theme (used by the theme menu and hint text).
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Dark => crate::tr("Dark", "深色"),
-            Self::Light => crate::tr("Light", "浅色"),
-            Self::Rust => crate::tr("Rust", "铁锈"),
+            Self::Dark => crate::tr("Dark"),
+            Self::Light => crate::tr("Light"),
+            Self::Rust => crate::tr("Rust"),
         }
     }
 

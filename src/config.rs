@@ -49,7 +49,7 @@ pub(crate) fn load_favorites() -> Option<Vec<(String, PathBuf)>> {
         }
         if line.starts_with('[') && line.ends_with(']') {
             let name = line[1..line.len() - 1].trim();
-            in_section = name == "Favorites" || name == crate::tr("Favorites", "收藏栏");
+            in_section = name == "Favorites" || name == crate::tr("Favorites");
             continue;
         }
         if !in_section {
@@ -322,7 +322,7 @@ pub(crate) struct SystemConfig {
 pub(crate) fn load_system_config() -> SystemConfig {
     let mut config = SystemConfig {
         show_hidden_system: false,
-        language: Language::English,
+        language: Language::default(),
         font: default_font_id(),
         font_size: FONT_SIZE_DEFAULT,
     };
@@ -393,7 +393,7 @@ pub(crate) fn write_config(
     let Some(path) = config_path() else {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
-            crate::tr("Could not find a writable config directory", "找不到可写配置目录"),
+            crate::tr("Could not find a writable config directory"),
         ));
     };
     if let Some(dir) = path.parent() {
@@ -406,7 +406,8 @@ pub(crate) fn write_config(
          # [Panes] saved tabs of each pane: PaneN=active index|path|path...\n\
          #   An empty path shows the drive list; lines starting with # or ; are comments.\n\
          # [Sidebar] whether the sidebar is collapsed into a narrow icon rail (1 = collapsed).\n\
-         # [System] ShowHiddenSystem=0/1; Language=en|zh; Font=<font name>; FontSize=8-32 (UI text px).\n\
+         # [System] ShowHiddenSystem=0/1; Language=<lang code>; Font=<font name>; FontSize=8-32 (UI text px).\n\
+         #   Language: file name of a lang/<code>.json beside the exe (en, zh, ...).\n\
          #   Font: any .ttf/.ttc/.otf/.otc in the Windows Fonts folder, by file name\n\
          #     without extension (the drop-down shows its full font name); a full\n\
          #     font name is accepted too. Empty = Microsoft YaHei on Chinese Windows,\n\
@@ -449,7 +450,7 @@ pub(crate) fn write_config(
         "ShowHiddenSystem={}\n",
         u8::from(system.show_hidden_system)
     ));
-    text.push_str("# UI language: en = English, zh = Chinese.\n");
+    text.push_str("# UI language: code = file name of a lang/<code>.json next to the exe\n#   (en = English, zh = Chinese); unknown codes fall back to en.\n");
     text.push_str(&format!("Language={}\n", system.language.config_value()));
     text.push_str("# Font: installed Windows font file name (drop-down shows its full name);\n#   a full font name is accepted too; empty uses the system default.\n");
     text.push_str(&format!("Font={}\n", system.font));
@@ -492,7 +493,7 @@ pub(crate) fn default_favorites() -> Vec<(String, PathBuf)> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("C:\\"));
 
-    let mut favorites = vec![(crate::tr("Home", "主目录").to_string(), home.clone())];
+    let mut favorites = vec![(crate::tr("Home").to_string(), home.clone())];
     // The desktop follows the home directory: prefer the system-registered desktop path (supports redirection / OneDrive),
     // falling back to USERPROFILE\Desktop if unavailable.
     #[cfg(windows)]
@@ -506,14 +507,14 @@ pub(crate) fn default_favorites() -> Vec<(String, PathBuf)> {
         fallback.is_dir().then_some(fallback)
     };
     if let Some(path) = desktop.filter(|path| path.is_dir()) {
-        favorites.push((crate::tr("Desktop", "桌面").to_string(), path));
+        favorites.push((crate::tr("Desktop").to_string(), path));
     }
     let folders = [
-        (crate::tr("Documents", "文档"), "Documents"),
-        (crate::tr("Downloads", "下载"), "Downloads"),
-        (crate::tr("Pictures", "图片"), "Pictures"),
-        (crate::tr("Music", "音乐"), "Music"),
-        (crate::tr("Videos", "视频"), "Videos"),
+        (crate::tr("Documents"), "Documents"),
+        (crate::tr("Downloads"), "Downloads"),
+        (crate::tr("Pictures"), "Pictures"),
+        (crate::tr("Music"), "Music"),
+        (crate::tr("Videos"), "Videos"),
     ];
     for (label, folder) in folders {
         let path = home.join(folder);

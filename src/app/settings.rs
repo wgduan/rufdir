@@ -16,26 +16,20 @@ impl FileExplorerApp {
         }
         self.config_current = config.clone();
         if config.language != previous.language {
-            set_language(config.language);
+            set_language_code(&config.language.config_value());
             self.refresh_localized_views();
         }
         if reload {
             self.reload_all_tabs();
         }
         if !font_ok {
-            self.set_alert(crate::tr(
-                "No usable font file found; the previous font is kept.",
-                "未找到可用字体文件，已保留原字体。",
-            ));
+            self.set_alert(crate::tr("No usable font file found; the previous font is kept."));
         } else if persist {
             self.config_saved = config;
             self.persist_config();
-            self.set_info(crate::tr("System settings saved", "系统配置已保存"));
+            self.set_info(crate::tr("System settings saved"));
         } else {
-            self.set_info(crate::tr(
-                "System settings applied (not saved to config file)",
-                "系统配置已应用（未保存到配置文件）",
-            ));
+            self.set_info(crate::tr("System settings applied (not saved to config file)"));
         }
     }
 
@@ -51,7 +45,7 @@ impl FileExplorerApp {
         }
         self.config_current = config.clone();
         if config.language != previous.language {
-            set_language(config.language);
+            set_language_code(&config.language.config_value());
             self.refresh_localized_views();
         }
         self.config_draft = config;
@@ -59,15 +53,9 @@ impl FileExplorerApp {
             self.reload_all_tabs();
         }
         if font_ok {
-            self.set_info(crate::tr(
-                "System settings changes canceled",
-                "已取消系统配置修改",
-            ));
+            self.set_info(crate::tr("System settings changes canceled"));
         } else {
-            self.set_alert(crate::tr(
-                "No usable font file found; the previous font is kept.",
-                "未找到可用字体文件，已保留原字体。",
-            ));
+            self.set_alert(crate::tr("No usable font file found; the previous font is kept."));
         }
     }
 
@@ -106,7 +94,7 @@ impl FileExplorerApp {
         for pane in &mut self.panes {
             for tab in &mut pane.tabs {
                 if tab.source == TabSource::Drives {
-                    tab.title = crate::tr("Drives", "驱动器").to_string();
+                    tab.title = crate::tr("Drives").to_string();
                 }
                 // The row cache stores strings like "Folder"; it needs rebuilding to use the new language.
                 tab.row_cache = None;

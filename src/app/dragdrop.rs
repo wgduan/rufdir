@@ -49,15 +49,15 @@ impl FileExplorerApp {
             resolve_drop_target(&self.pane_drop_zones, pos, usize::MAX, &payload)
         });
         let Some(target) = target else {
-            self.set_alert(crate::tr("Drop onto a file list to copy or move", "请拖到文件列表中以复制或移动").to_string());
+            self.set_alert(crate::tr("Drop onto a file list to copy or move").to_string());
             return;
         };
         let describe = if dropped.len() == 1 {
             format!("“{}”", path_display_name(&dropped[0]))
         } else {
-            crate::tf!("these {} items", "这 {} 个项目", dropped.len())
+            crate::tf!("these {} items", dropped.len())
         };
-        self.set_info(crate::tf!("Dropping into {}: choose copy or move", "拖拽到 {}：请选择复制还是移动", target.path.display()));
+        self.set_info(crate::tf!("Dropping into {}: choose copy or move", target.path.display()));
         self.pending_transfer = Some(PendingTransfer {
             sources: dropped,
             dest_dir: target.path,
@@ -87,7 +87,7 @@ impl FileExplorerApp {
         }
         let payload = self.drag_payload.take().expect("checked above");
         self.native_drag_rx = Some(windows_dragdrop::start_native_drag(payload.paths));
-        self.set_info(crate::tr("Dragging files to the system file manager", "正在向系统文件管理器拖放文件").to_string());
+        self.set_info(crate::tr("Dragging files to the system file manager").to_string());
     }
 
     /// Pick up the result of a native drag. On MOVE the source files were already copied by the
@@ -131,9 +131,9 @@ impl FileExplorerApp {
                 let describe = if paths.len() == 1 {
                     format!("“{}”", path_display_name(&paths[0]))
                 } else {
-                    crate::tf!("these {} items", "这 {} 个项目", paths.len())
+                    crate::tf!("these {} items", paths.len())
                 };
-                self.set_info(crate::tf!("Dropping into {}: choose copy or move", "拖拽到 {}：请选择复制还是移动", target.path.display()));
+                self.set_info(crate::tf!("Dropping into {}: choose copy or move", target.path.display()));
                 self.pending_transfer = Some(PendingTransfer {
                     sources: paths,
                     dest_dir: target.path,
@@ -144,17 +144,17 @@ impl FileExplorerApp {
         }
 
         if let Some(error) = outcome.error {
-            self.set_alert(crate::tf!("Drag and drop failed: {}", "拖放失败：{}", error));
+            self.set_alert(crate::tf!("Drag and drop failed: {}", error));
             return;
         }
         if outcome.effect == windows_dragdrop::DROPEFFECT_NONE {
-            self.set_info(crate::tr("Drag canceled", "已取消拖拽").to_string());
+            self.set_info(crate::tr("Drag canceled").to_string());
             return;
         }
         let is_move = outcome.effect == windows_dragdrop::DROPEFFECT_MOVE;
         if is_move {
             if let Err(error) = windows_fileops::delete(&outcome.paths, false) {
-                self.set_alert(crate::tf!("Files were copied but the originals could not be removed: {}", "文件已复制，但无法删除原文件：{}", error));
+                self.set_alert(crate::tf!("Files were copied but the originals could not be removed: {}", error));
             } else {
                 let mut affected: Vec<PathBuf> = outcome
                     .paths
@@ -171,14 +171,11 @@ impl FileExplorerApp {
             }
         }
         let verb = if is_move {
-            crate::tr("Moved", "已移动")
+            crate::tr("Moved")
         } else {
-            crate::tr("Copied", "已复制")
+            crate::tr("Copied")
         };
-        self.set_info(crate::tf!(
-            "{} {} items to the system file manager",
-            "已{} {} 个文件到系统文件管理器",
-            verb,
+        self.set_info(crate::tf!("{} {} items to the system file manager", verb,
             outcome.paths.len()
         ));
     }

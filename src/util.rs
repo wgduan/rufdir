@@ -11,12 +11,12 @@ pub(crate) fn refresh_drives() -> Vec<DriveInfo> {
             .map(|path| {
                 let (free, total) = windows_api::disk_usage(&path).unwrap_or((0, 0));
                 let kind = match windows_api::drive_type(&path) {
-                    2 => crate::tr("Removable disk", "可移动磁盘"),
-                    3 => crate::tr("Local disk", "本地磁盘"),
-                    4 => crate::tr("Network drive", "网络驱动器"),
-                    5 => crate::tr("CD/DVD drive", "光盘"),
-                    6 => crate::tr("Virtual disk", "虚拟磁盘"),
-                    _ => crate::tr("Drive", "驱动器"),
+                    2 => crate::tr("Removable disk"),
+                    3 => crate::tr("Local disk"),
+                    4 => crate::tr("Network drive"),
+                    5 => crate::tr("CD/DVD drive"),
+                    6 => crate::tr("Virtual disk"),
+                    _ => crate::tr("Drive"),
                 };
                 DriveInfo {
                     name: path,
@@ -33,7 +33,7 @@ pub(crate) fn refresh_drives() -> Vec<DriveInfo> {
             name: "/".to_string(),
             total: 0,
             free: 0,
-            kind: crate::tr("Root directory", "根目录"),
+            kind: crate::tr("Root directory"),
         }]
     }
 }

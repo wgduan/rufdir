@@ -15,7 +15,7 @@ pub(crate) use std::collections::{BTreeSet, HashMap, HashSet};
 pub(crate) use std::fs;
 pub(crate) use std::io::{self, Read, Seek, SeekFrom};
 pub(crate) use std::path::{Path, PathBuf};
-pub(crate) use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+pub(crate) use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 pub(crate) use std::sync::mpsc::{self, Receiver, Sender};
 pub(crate) use std::sync::{Arc, Mutex, OnceLock};
 pub(crate) use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};

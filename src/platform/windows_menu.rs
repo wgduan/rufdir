@@ -295,7 +295,7 @@ mod imp {
             active
         };
         if hwnd.is_null() {
-            return Err(crate::tr("Could not get the window handle", "无法获取窗口句柄").to_string());
+            return Err(crate::tr("Could not get the window handle").to_string());
         }
 
         let com_hr = unsafe { CoInitializeEx(null_mut(), 0x02 | 0x04) };
@@ -462,7 +462,7 @@ mod imp {
                 release_com(cm2);
                 release_com(cm);
             }
-            return Err(crate::tr("Could not create the menu", "创建菜单失败").to_string());
+            return Err(crate::tr("Could not create the menu").to_string());
         }
 
         let first_cmd = 1u32;
@@ -483,7 +483,7 @@ mod imp {
         // the verb needs a shell view site to start its in-place edit. Append our own item instead,
         // and handle it in-app (see `MenuResult::Rename`). Only for a single file/folder, never drives.
         if rename_target.is_some() {
-            let label = crate::tr("Rename", "重命名");
+            let label = crate::tr("Rename");
             let wide: Vec<u16> = label.encode_utf16().chain(std::iter::once(0)).collect();
             unsafe {
                 AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());

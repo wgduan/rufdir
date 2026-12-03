@@ -232,7 +232,7 @@ impl FileExplorerApp {
         if self.drag_payload.is_some() || self.native_drag_rx.is_some() {
             if esc_pressed {
                 self.drag_payload = None;
-                self.set_info(crate::tr("Drag canceled (Esc)", "已取消拖拽（Esc）").to_string());
+                self.set_info(crate::tr("Drag canceled (Esc)").to_string());
             }
             return;
         }
@@ -264,7 +264,7 @@ impl FileExplorerApp {
                 self.filter_query.clear();
             } else {
                 self.set_alert(
-                    crate::tr("Select one file or folder to rename", "请选中一个文件或文件夹进行重命名")
+                    crate::tr("Select one file or folder to rename")
                         .to_string(),
                 );
             }
@@ -290,7 +290,7 @@ impl FileExplorerApp {
             }
             let selected_count = tab.selected.len();
             tab.selection_anchor = if count > 0 { Some(0) } else { None };
-            self.set_info(crate::tf!("{} items selected", "已选中 {} 个项目", selected_count));
+            self.set_info(crate::tf!("{} items selected", selected_count));
         }
 
         // All selected items in the current pane (multi-select): (path, name), ordered by index.
@@ -322,20 +322,20 @@ impl FileExplorerApp {
         if esc_pressed && !self.cut_paths.is_empty() {
             self.cut_paths.clear();
             windows_fileops::clear_clipboard();
-            self.set_info(crate::tr("Cut canceled", "已取消剪切").to_string());
+            self.set_info(crate::tr("Cut canceled").to_string());
         }
 
         if cut_pressed {
             if selected_paths.is_empty() {
-                self.set_alert(crate::tr("Select files or folders to cut first", "请先选中要剪切的文件或文件夹").to_string());
+                self.set_alert(crate::tr("Select files or folders to cut first").to_string());
             } else {
                 match windows_fileops::copy_to_clipboard(&selected_paths, true) {
                     Ok(()) => {
                         self.cut_paths.clear();
                         self.cut_paths.extend(selected_paths.iter().cloned());
-                        self.set_info(crate::tf!("Cut: {}", "已剪切：{}", selected_summary));
+                        self.set_info(crate::tf!("Cut: {}", selected_summary));
                     }
-                    Err(error) => self.set_alert(crate::tf!("Cut failed: {}", "剪切失败：{}", error)),
+                    Err(error) => self.set_alert(crate::tf!("Cut failed: {}", error)),
                 }
             }
         }
@@ -343,31 +343,31 @@ impl FileExplorerApp {
             // A new copy operation overwrites the cut mark.
             self.cut_paths.clear();
             if selected_paths.is_empty() {
-                self.set_alert(crate::tr("Select files or folders to copy first", "请先选中要复制的文件或文件夹").to_string());
+                self.set_alert(crate::tr("Select files or folders to copy first").to_string());
             } else {
                 match windows_fileops::copy_to_clipboard(&selected_paths, false) {
-                    Ok(()) => self.set_info(crate::tf!("Copied: {}", "已复制：{}", selected_summary)),
-                    Err(error) => self.set_alert(crate::tf!("Copy failed: {}", "复制失败：{}", error)),
+                    Ok(()) => self.set_info(crate::tf!("Copied: {}", selected_summary)),
+                    Err(error) => self.set_alert(crate::tf!("Copy failed: {}", error)),
                 }
             }
         }
         if paste_pressed && self.panes[self.active_pane].active_tab().source == TabSource::Drives {
-            self.set_alert(crate::tr("Cannot paste into the drive list; open a drive first", "驱动器列表不能粘贴，请先进入某个驱动器").to_string());
+            self.set_alert(crate::tr("Cannot paste into the drive list; open a drive first").to_string());
         } else if paste_pressed {
             let files = windows_fileops::clipboard_files();
             // When the clipboard declares MOVE, perform a cut move (the source is removed),
             // so files cut with Ctrl+X in Explorer are also moved when pasted here.
             let is_move = windows_fileops::clipboard_is_move();
             if files.is_empty() {
-                self.set_alert(crate::tr("No files to paste in the clipboard", "剪贴板中没有可粘贴的文件").to_string());
+                self.set_alert(crate::tr("No files to paste in the clipboard").to_string());
                 self.cut_paths.clear();
             } else {
                 let dest_dir = self.panes[self.active_pane].active_tab().path.clone();
                 let (done, failures) = transfer_paths(&files, &dest_dir, is_move);
-                let verb = if is_move { crate::tr("Move", "移动") } else { crate::tr("Paste", "粘贴") };
-                let mut message = crate::tf!("{} {} items", "已{} {} 个项目", verb, done);
+                let verb = if is_move { crate::tr("Move") } else { crate::tr("Paste") };
+                let mut message = crate::tf!("{} {} items", verb, done);
                 if !failures.is_empty() {
-                    message.push_str(&crate::tf!(", {} failed", "，失败 {} 个", failures.len()));
+                    message.push_str(&crate::tf!(", {} failed", failures.len()));
                 }
                 if is_move && failures.is_empty() {
                     // Same as Windows: one cut can be pasted only once; the clipboard is cleared afterwards.
@@ -399,25 +399,25 @@ impl FileExplorerApp {
         }
         if delete_pressed && self.panes[self.active_pane].active_tab().source == TabSource::Drives {
             // "Items" in the drives list are drive letters and must not go through delete logic.
-            self.set_alert(crate::tr("Drives cannot be deleted", "驱动器不能被删除").to_string());
+            self.set_alert(crate::tr("Drives cannot be deleted").to_string());
         } else if delete_pressed {
             if selected_paths.is_empty() {
-                self.set_alert(crate::tr("Select files or folders to delete first", "请先选中要删除的文件或文件夹").to_string());
+                self.set_alert(crate::tr("Select files or folders to delete first").to_string());
             } else if shift_held {
                 // Same as Windows: permanent deletion needs confirmation. Use our own confirmation dialog,
                 // not a system Shell dialog, so there is always visible feedback.
                 let describe = if selected.len() == 1 {
                     format!("“{}”", selected[0].1)
                 } else {
-                    crate::tf!("these {} items", "这 {} 个项目", selected.len())
+                    crate::tf!("these {} items", selected.len())
                 };
-                self.set_alert(crate::tf!("Confirm permanent deletion: {}", "确认彻底删除：{}", describe));
+                self.set_alert(crate::tf!("Confirm permanent deletion: {}", describe));
                 self.pending_permanent_delete = Some((selected_paths.clone(), describe));
             } else {
                 let result = windows_fileops::delete(&selected_paths, true);
                 match result {
-                    Ok(()) => self.set_info(crate::tf!("Moved to Recycle Bin: {}", "已删除到回收站：{}", selected_summary)),
-                    Err(error) => self.set_alert(crate::tf!("Delete failed: {}", "删除失败：{}", error)),
+                    Ok(()) => self.set_info(crate::tf!("Moved to Recycle Bin: {}", selected_summary)),
+                    Err(error) => self.set_alert(crate::tf!("Delete failed: {}", error)),
                 };
                 let tab = self.panes[self.active_pane].active_mut();
                 tab.selected.clear();
