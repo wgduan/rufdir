@@ -93,7 +93,8 @@ impl FileExplorerApp {
         ui.vertical(|ui| {
             self.draw_tab_strip(pane_index, ui, faded_tab_colors, &favorite_paths);
             let address = self.draw_address_bar(pane_index, ui);
-            self.draw_sort_header(pane_index, ui);
+            // The sort header is now drawn inside draw_file_rows' horizontal scroll area, so its
+            // columns stay aligned with the rows when long names force horizontal scrolling.
             self.request_file_icons(pane_index);
             self.draw_pane_status(pane_index, ui, is_active);
             let outcome = self.draw_file_rows(

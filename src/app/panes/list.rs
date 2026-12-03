@@ -5,13 +5,19 @@ use crate::prelude::*;
 use crate::*;
 
 impl FileExplorerApp {
-    pub(crate) fn draw_sort_header(&mut self, pane_index: usize, ui: &mut egui::Ui) {
+    /// Draw the sort header. The caller invokes this inside the pane's horizontal scroll area so the
+    /// header columns scroll in sync with the file rows; it sits outside the vertical scroll area so
+    /// the header stays pinned when scrolling down. Returns the clicked column (sorting is applied by
+    /// the caller after the scroll closures end, to avoid borrowing `self` mutably inside them).
+    pub(crate) fn draw_sort_header(
+        &self,
+        pane_index: usize,
+        ui: &mut egui::Ui,
+    ) -> Option<SortColumn> {
         let mut sort_column = None;
         let header_height = ui.text_style_height(&egui::TextStyle::Button) + 6.0;
         let (name_width, size_width, labels) = {
-            let pane = &mut self.panes[pane_index];
-            pane.active_mut().ensure_row_cache(ui);
-            let tab = pane.active_tab();
+            let tab = self.panes[pane_index].active_tab();
             let cache = tab.row_cache.as_ref().expect("row cache");
             (
                 cache.name_width,
@@ -68,11 +74,8 @@ impl FileExplorerApp {
             }
         }
         ui.add_space(header_height);
-
-        if let Some(column) = sort_column {
-            self.panes[pane_index].active_mut().toggle_sort(column);
-        }
         ui.separator();
+        sort_column
     }
 
     pub(crate) fn request_file_icons(&mut self, pane_index: usize) {
@@ -240,6 +243,7 @@ impl FileExplorerApp {
             let tab = self.panes[pane_index].active_mut();
             tab.ensure_row_cache(ui);
         }
+        let mut sort_column = None;
         {
             let tab = self.panes[pane_index].active_tab();
             let icons = &self.icons;
@@ -265,10 +269,20 @@ impl FileExplorerApp {
                 drop_zone = Some((ui.available_rect_before_wrap(), tab.path.clone()));
             }
 
-            ScrollArea::both()
-                .id_salt(("files_scroll", pane_index))
+            // The header stays pinned while scrolling down, but must scroll horizontally together with
+            // the rows: long file names widen the name column, pushing Size/Modified off-screen. Put the
+            // header inside the horizontal scroll area (so its columns track the data), but outside the
+            // nested vertical scroll area (so it does not scroll away vertically).
+            ScrollArea::horizontal()
+                .id_salt(("files_scroll_x", pane_index))
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    ui.set_width(content_width);
+                    sort_column = self.draw_sort_header(pane_index, ui);
+                    ScrollArea::vertical()
+                        .id_salt(("files_scroll_y", pane_index))
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
                     ui.set_width(content_width);
                     // Use interact for hit-testing the empty area (it does not participate in layout,
                     // so it will not push the file table down). Registering it first means later file rows
@@ -435,7 +449,12 @@ impl FileExplorerApp {
                             }
                         }
                     }
+                        });
                 });
+        }
+
+        if let Some(column) = sort_column {
+            self.panes[pane_index].active_mut().toggle_sort(column);
         }
 
         FileListOutcome {
