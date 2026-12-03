@@ -84,6 +84,8 @@ Click the Name / Size / Modified header to sort by that column; click again to r
 - Drag files onto another pane, onto a folder row, or onto a breadcrumb segment to choose the destination; the target pane is highlighted while dragging.
 - On release, choose **Copy / Move / Cancel**. Copy is the default: `Enter` copies immediately, `Esc` cancels.
 - Press `Esc` mid-drag to abort at any time; no floating label is left behind.
+- Drag files from Windows Explorer or the desktop into a file list, a folder row, or a breadcrumb segment; the same Copy / Move dialog opens.
+- Drag files out of a file list to Windows Explorer or the desktop. Dropping with Move removes the originals once the destination has them.
 - If any item fails to transfer, a warning appears in the bottom status bar.
 
 ### 4.7 Context Menus

@@ -7,3 +7,4 @@ pub(crate) mod windows_shell;
 pub(crate) mod windows_fileops;
 pub(crate) mod windows_menu;
 pub(crate) mod windows_icons;
+pub(crate) mod windows_dragdrop;

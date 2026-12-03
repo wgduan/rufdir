@@ -26,10 +26,27 @@ mod imp {
         ) -> i32;
     }
 
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+
     #[link(name = "user32")]
     extern "system" {
         fn GetAsyncKeyState(virtual_key: i32) -> i16;
         fn GetKeyState(virtual_key: i32) -> i16;
+        fn GetCursorPos(point: *mut Point) -> i32;
+    }
+
+    /// Physical cursor position in screen pixels, used to locate an Explorer drop.
+    pub fn cursor_position() -> Option<(f32, f32)> {
+        let mut point = Point { x: 0, y: 0 };
+        if unsafe { GetCursorPos(&mut point) } == 0 {
+            return None;
+        }
+        Some((point.x as f32, point.y as f32))
     }
 
     /// Read a physical key's down state directly. egui Key events on Windows do not always carry correct
@@ -41,6 +58,12 @@ mod imp {
             let sync_state = GetKeyState(virtual_key) as u16 & 0x8000 != 0;
             async_state || sync_state
         }
+    }
+
+    /// Physical state of the left mouse button (VK_LBUTTON), used to hand an in-app drag over to
+    /// a native OLE drag while the button is still held.
+    pub fn mouse_left_down() -> bool {
+        unsafe { GetAsyncKeyState(0x01) as u16 & 0x8000 != 0 }
     }
 
     fn to_wide(text: &str) -> Vec<u16> {
@@ -181,6 +204,14 @@ mod imp {
 mod imp {
     pub fn key_down(_virtual_key: i32) -> bool {
         false
+    }
+
+    pub fn mouse_left_down() -> bool {
+        false
+    }
+
+    pub fn cursor_position() -> Option<(f32, f32)> {
+        None
     }
 
     pub fn pinyin_initial(_ch: char) -> Option<u8> {

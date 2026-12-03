@@ -1,6 +1,7 @@
 //! Application core: state, lifecycle and top-level layout of `FileExplorerApp`.
 
 mod dialogs;
+mod dragdrop;
 mod panes;
 mod settings;
 mod shortcuts;
@@ -46,6 +47,12 @@ pub(crate) struct FileExplorerApp {
     pub(crate) pending_rename: Option<PendingRename>,
     /// Entries currently being dragged (source paths and floating label text), cleared on release.
     pub(crate) drag_payload: Option<DragPayload>,
+    /// Native OLE drag handed off to Windows when an in-app drag crosses the window boundary;
+    /// the channel reports whether the drop copied or moved the files.
+    pub(crate) native_drag_rx: Option<Receiver<windows_dragdrop::NativeDragOutcome>>,
+    /// Files from our own OLE drag dropped back onto Rufdir: winit reports them as DroppedFile but
+    /// performs no transfer, so resolve a pane target once the drag result arrives.
+    pub(crate) native_drop_on_self: Option<(Vec<PathBuf>, egui::Pos2)>,
     /// Index of the favorite item being dragged for reordering; valid only while the pointer is down.
     pub(crate) favorite_drag_from: Option<usize>,
     /// Drop targets for each pane (whole-pane area + precise folder-row/breadcrumb targets),
@@ -137,6 +144,8 @@ impl eframe::App for FileExplorerApp {
         }
         self.poll_icons(ctx);
         self.poll_drive_refresh();
+        self.handle_external_drops(ctx);
+        self.poll_native_drag(ctx);
         self.handle_shortcuts(ctx);
         if self.last_drive_refresh.elapsed() > Duration::from_secs(30) {
             self.request_drive_refresh();
@@ -305,6 +314,9 @@ impl eframe::App for FileExplorerApp {
             });
         });
 
+        // A drag that started in a pane may cross the window boundary this frame. Those pointer events
+        // no longer reach egui, so hand off to an OLE drag while the mouse button is still held.
+        self.maybe_handoff_native_drag(ctx);
         self.draw_crumb_menu(ctx);
         self.draw_delete_confirm(ctx);
         self.draw_drag_feedback(ctx);
@@ -402,6 +414,8 @@ impl FileExplorerApp {
             pending_transfer: None,
             pending_rename: None,
             drag_payload: None,
+            native_drag_rx: None,
+            native_drop_on_self: None,
             favorite_drag_from: None,
             pane_drop_zones: Vec::new(),
             crumb_menu: None,

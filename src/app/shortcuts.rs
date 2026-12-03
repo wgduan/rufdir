@@ -196,7 +196,8 @@ impl FileExplorerApp {
             || self.pending_rename.is_some()
             || self.config_open
             || self.about_open
-            || self.drag_payload.is_some();
+            || self.drag_payload.is_some()
+            || self.native_drag_rx.is_some();
         if !filter_blocked && !alt_down && !ctrl_down {
             if let Some(character) = typed {
                 if !self.filter_open {
@@ -228,7 +229,7 @@ impl FileExplorerApp {
 
         // During a drag: Esc aborts the drag (no confirmation after release),
         // and all other file shortcuts are ignored to avoid accidental deletes or pastes while dragging files.
-        if self.drag_payload.is_some() {
+        if self.drag_payload.is_some() || self.native_drag_rx.is_some() {
             if esc_pressed {
                 self.drag_payload = None;
                 self.set_info(crate::tr("Drag canceled (Esc)", "已取消拖拽（Esc）").to_string());
