@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rufdir — 双栏文件管理器</title>
+  <meta name="description" content="Rufdir 是一款面向 Windows 的双栏文件管理器，支持多标签浏览、跨栏拖放、快速过滤与界面个性化。">
+  <link rel="icon" href="assets/favicon.png">
+  <style>
+    :root {
+      --bg: #16110f;
+      --panel: #1c1613;
+      --panel-soft: #241d19;
+      --faint: #302520;
+      --border: #5a4337;
+      --accent: #be6b48;
+      --accent-dark: #7a3b25;
+      --accent-deep: #5e2c1c;
+      --text: #f3e7dc;
+      --text-dim: #b9a79a;
+      --text-weak: #8d7a6e;
+      --radius: 14px;
+      --shadow: 0 20px 60px rgba(0, 0, 0, .45);
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { color: #d98b66; }
+
+    .container { width: min(1120px, calc(100% - 48px)); margin: 0 auto; }
+
+    /* 顶部导航 */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(22, 17, 15, .92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(90, 67, 55, .5);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-size: 19px; font-weight: 700; letter-spacing: .3px; }
+    .brand img { width: 30px; height: 30px; border-radius: 7px; }
+    .brand span { color: var(--accent); }
+    .nav-links { display: flex; align-items: center; gap: 28px; font-size: 14px; }
+    .nav-links a { color: var(--text-dim); }
+    .nav-links a:hover { color: var(--text); }
+    .nav-cta {
+      padding: 8px 18px;
+      border: 1px solid var(--accent-dark);
+      border-radius: 8px;
+      color: var(--text) !important;
+      background: var(--accent-dark);
+    }
+    .nav-cta:hover { background: var(--accent); border-color: var(--accent); }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 96px 0 64px;
+      text-align: center;
+      background:
+        radial-gradient(900px 420px at 50% -10%, rgba(190, 107, 72, .17), transparent 70%),
+        linear-gradient(180deg, #1c1613 0%, var(--bg) 100%);
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(rgba(190, 107, 72, .13) 1px, transparent 1px);
+      background-size: 28px 28px;
+      mask-image: linear-gradient(to bottom, #000, transparent 78%);
+      pointer-events: none;
+    }
+    .hero .container { position: relative; }
+    .eyebrow {
+      display: inline-block;
+      margin-bottom: 22px;
+      padding: 5px 14px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--accent);
+      font-size: 12px;
+      letter-spacing: 1.6px;
+      text-transform: uppercase;
+    }
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(44px, 7vw, 76px);
+      line-height: 1.12;
+      letter-spacing: -1.5px;
+      font-weight: 750;
+    }
+    .hero h1 em { font-style: normal; color: var(--accent); }
+    .hero .lead {
+      max-width: 720px;
+      margin: 24px auto 0;
+      color: var(--text-dim);
+      font-size: clamp(16px, 2vw, 19px);
+    }
+    .hero .origin { margin: 12px 0 0; color: var(--text-weak); font-size: 14px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 36px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 13px 26px;
+      border-radius: 9px;
+      font-size: 15px;
+      font-weight: 600;
+      transition: transform .15s ease, background .15s ease, border-color .15s ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-primary { background: var(--accent-dark); color: #fff4ec; border: 1px solid var(--accent); }
+    .btn-primary:hover { background: var(--accent); color: #fff; }
+    .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover { border-color: var(--accent); background: rgba(190, 107, 72, .08); }
+    .version-note { margin-top: 20px; color: var(--text-weak); font-size: 13px; }
+
+    /* 区块通用 */
+    section { padding: 76px 0; }
+    .section-head { text-align: center; margin-bottom: 44px; }
+    .section-head h2 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 38px);
+      letter-spacing: -.5px;
+    }
+    .section-head p { margin: 12px 0 0; color: var(--text-dim); font-size: 15px; }
+    .kicker { color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+
+    /* 截图展示 */
+    .showcase { background: var(--panel); border-top: 1px solid rgba(90, 67, 55, .35); border-bottom: 1px solid rgba(90, 67, 55, .35); }
+    .shot {
+      margin-top: 40px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #1c1613;
+      box-shadow: var(--shadow);
+    }
+    .shot + .shot { margin-top: 34px; }
+    .shot-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 16px;
+      background: var(--panel-soft);
+      border-bottom: 1px solid var(--border);
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-dark); }
+    .dot:nth-child(2) { background: #6a5548; }
+    .dot:nth-child(3) { background: #4e3c32; }
+    .shot-bar span { margin-left: 10px; color: var(--text-weak); font-size: 12px; }
+    .shot img { display: block; width: 100%; height: auto; }
+    .shot figcaption { padding: 13px 18px; color: var(--text-weak); font-size: 13px; background: var(--panel-soft); border-top: 1px solid var(--border); }
+
+    /* 特性网格 */
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+    .card {
+      padding: 26px 26px 24px;
+      background: var(--panel);
+      border: 1px solid rgba(90, 67, 55, .55);
+      border-radius: var(--radius);
+      transition: border-color .2s ease, transform .2s ease, background .2s ease;
+    }
+    .card:hover { border-color: var(--accent-dark); background: var(--panel-soft); transform: translateY(-3px); }
+    .card .num { color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: 1px; }
+    .card h3 { margin: 12px 0 8px; font-size: 18px; }
+    .card p { margin: 0; color: var(--text-dim); font-size: 14px; }
+
+    /* 大标语 */
+    .band {
+      text-align: center;
+      padding: 64px 24px;
+      background: linear-gradient(135deg, var(--accent-deep), var(--accent-dark) 55%, #6d3220);
+      border-top: 1px solid var(--accent);
+      border-bottom: 1px solid var(--accent);
+    }
+    .band h2 { margin: 0; font-size: clamp(24px, 3.5vw, 34px); }
+    .band p { margin: 12px 0 26px; color: #f1d9c9; }
+    .band .btn-ghost { border-color: rgba(255, 255, 255, .45); color: #fff7f1; }
+    .band .btn-ghost:hover { background: rgba(255, 255, 255, .12); border-color: #fff; }
+
+    /* 页脚 */
+    footer { padding: 44px 0 34px; background: #120e0c; border-top: 1px solid rgba(90, 67, 55, .4); }
+    .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; align-items: center; }
+    .foot p { margin: 0; color: var(--text-weak); font-size: 13px; }
+    .foot-links { display: flex; gap: 22px; font-size: 13px; }
+
+    @media (max-width: 720px) {
+      .container { width: min(100% - 32px, 1120px); }
+      .nav-links a:not(.nav-cta) { display: none; }
+      .nav-links { gap: 0; }
+      .hero { padding: 64px 0 48px; }
+      section { padding: 56px 0; }
+      .card { padding: 22px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <div class="brand"><img src="assets/favicon.png" alt="">Ruf<span>dir</span></div>
+    <nav class="nav-links">
+      <a href="#features">功能</a>
+      <a href="#screenshots">界面</a>
+      <a href="#docs">文档</a>
+      <a class="nav-cta" href="downloads/Rufdir-20261202.zip">下载</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="container">
+      <div class="eyebrow">Windows · Dual-pane File Manager</div>
+      <h1>让文件管理<br><em>更从容</em></h1>
+      <p class="lead">Rufdir 是一款面向 Windows 的双栏文件管理器。多标签浏览、跨栏拖放、快速过滤与个性化设置，让日常文件操作变得直观而高效。</p>
+      <p class="origin">名称 Rufdir 来自 Rufous 与 Directory 的拼接。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="downloads/Rufdir-20261202.zip">下载 Windows 版</a>
+        <a class="btn btn-ghost" href="#screenshots">查看界面</a>
+      </div>
+      <p class="version-note">绿色便携 · 解压即用 · 无需安装</p>
+    </div>
+  </div>
+
+  <section id="screenshots" class="showcase">
+    <div class="container">
+      <div class="section-head">
+        <div class="kicker">界面一览</div>
+        <h2>熟悉的操作，清爽的布局</h2>
+        <p>双栏文件列表、独立标签、侧栏收藏与地址栏，一目了然。</p>
+      </div>
+      <figure class="shot">
+        <div class="shot-bar"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>Rufdir — 主界面</span></div>
+        <img src="assets/app-main.png" alt="Rufdir 双栏文件管理器主界面，左侧为文件夹列表，右侧为 C 盘目录，侧栏显示驱动器与收藏">
+        <figcaption>左右两栏独立浏览，侧栏提供驱动器与收藏目录，文件列表按名称、大小和修改时间排序。</figcaption>
+      </figure>
+      <figure class="shot">
+        <div class="shot-bar"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>Rufdir — 系统配置</span></div>
+        <img src="assets/app-settings.png" alt="Rufdir 系统配置窗口，包含语言、字体与字号、显示隐藏系统文件选项">
+        <figcaption>语言、字体与字号、隐藏 / 系统文件显示，都在一个配置窗口里完成。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="container">
+      <div class="section-head">
+        <div class="kicker">核心能力</div>
+        <h2>为高频操作而设计</h2>
+        <p>从浏览、选择到传输，每一步都尽量少打断你的思路。</p>
+      </div>
+      <div class="features">
+        <article class="card">
+          <div class="num">01</div>
+          <h3>双栏与多标签</h3>
+          <p>左右或上下分栏，每栏拥有独立标签页，随时添加或移除分栏。</p>
+        </article>
+        <article class="card">
+          <div class="num">02</div>
+          <h3>拖放传输</h3>
+          <p>把文件拖到另一栏、文件夹行或面包屑上，确认后即可复制或移动。</p>
+        </article>
+        <article class="card">
+          <div class="num">03</div>
+          <h3>快速过滤</h3>
+          <p>在当前栏直接键入字母或数字即时筛选，中文名称还支持拼音首字母。</p>
+        </article>
+        <article class="card">
+          <div class="num">04</div>
+          <h3>资源管理器互通</h3>
+          <p>与 Windows 资源管理器共享剪贴板，原生右键菜单与回收站删除随手可用。</p>
+        </article>
+        <article class="card">
+          <div class="num">05</div>
+          <h3>个性化</h3>
+          <p>英 / 中双语界面，三套配色，字体与字号可调，显示选项按需开关。</p>
+        </article>
+        <article class="card">
+          <div class="num">06</div>
+          <h3>状态自动保存</h3>
+          <p>收藏、分栏、标签、主题、窗口位置与系统设置自动保存，下次打开一如既往。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <div class="band">
+    <h2>解压，然后开始</h2>
+    <p>一个可执行文件，无需安装，不写系统目录。</p>
+    <a class="btn btn-ghost" href="downloads/Rufdir-20261202.zip">获取发布包</a>
+  </div>
+
+  <section id="docs">
+    <div class="container">
+      <div class="section-head">
+        <div class="kicker">文档</div>
+        <h2>需要更多细节？</h2>
+        <p>项目说明与帮助文档提供中英文两个版本。</p>
+      </div>
+      <div class="features">
+        <article class="card">
+          <h3>README</h3>
+          <p>项目概览、功能特性、源码结构与配置说明。</p>
+          <p><a href="../README.md">English</a> · <a href="../README.zh-CN.md">中文</a></p>
+        </article>
+        <article class="card">
+          <h3>帮助文档</h3>
+          <p>安装、界面、操作指南、快捷键与常见问题。</p>
+          <p><a href="../HELP.md">English</a> · <a href="../HELP.zh-CN.md">中文</a></p>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container foot">
+    <p>Rufdir · 0.1.0 · MIT © 2026 David Duan</p>
+    <div class="foot-links">
+      <a href="#screenshots">界面</a>
+      <a href="#features">功能</a>
+      <a href="downloads/Rufdir-20261202.zip">下载</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
