@@ -51,13 +51,25 @@ pub(crate) enum IconResult {
     Failed(String),
 }
 
-/// Operation awaiting confirmation after a drop: source paths, target directory and a description for the hint.
+/// Where a transfer awaiting confirmation came from. Drag/drop asks Copy vs Move;
+/// paste already knows the operation from the clipboard drop effect, so it only asks
+/// what to do with colliding names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TransferKind {
+    Drop,
+    PasteCopy,
+    PasteMove,
+}
+
+/// Operation awaiting confirmation after a drop or a conflicting paste: source paths,
+/// target directory, a description for the hint and the operation it originated from.
 #[derive(Clone)]
 pub(crate) struct PendingTransfer {
     pub(crate) sources: Vec<PathBuf>,
     pub(crate) dest_dir: PathBuf,
     /// The "a.txt" or "these 3 items" part of a hint text.
     pub(crate) describe: String,
+    pub(crate) kind: TransferKind,
 }
 
 /// Inline rename request from the file/folder context menu.

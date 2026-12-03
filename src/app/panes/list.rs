@@ -642,6 +642,7 @@ impl FileExplorerApp {
                             sources: payload.paths,
                             dest_dir,
                             describe,
+                            kind: TransferKind::Drop,
                         });
                     }
                     // Dropping on this pane's empty area or an invalid region: treat as cancel, no prompt.

@@ -62,6 +62,7 @@ impl FileExplorerApp {
             sources: dropped,
             dest_dir: target.path,
             describe,
+            kind: TransferKind::Drop,
         });
     }
 
@@ -138,6 +139,7 @@ impl FileExplorerApp {
                     sources: paths,
                     dest_dir: target.path,
                     describe,
+                    kind: TransferKind::Drop,
                 });
             }
             return;

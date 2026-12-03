@@ -113,8 +113,8 @@ impl FileExplorerApp {
         painter.galley(rect.min + Vec2::new(6.0, 4.0), galley, color);
     }
 
-    /// Confirmation dialog after a drop: Copy / Move / Cancel, with Copy as the default button,
-    /// so Enter copies and Esc cancels.
+    /// Confirmation dialog after a drop, or after a paste that found colliding names.
+    /// Enter triggers the safe default (Rename for copies, Move for cut pastes), Esc cancels.
     pub(crate) fn draw_transfer_confirm(&mut self, ctx: &egui::Context) {
         let Some(pending) = self.pending_transfer.clone() else {
             return;
@@ -125,24 +125,37 @@ impl FileExplorerApp {
                 input.key_pressed(egui::Key::Escape),
             )
         });
+        let is_paste = pending.kind != TransferKind::Drop;
+        let paste_move = pending.kind == TransferKind::PasteMove;
         // Collisions only change the Copy choice: offer Overwrite / Rename instead of silently
         // auto-renaming. Rename stays the default (Enter), so a stray Enter can never overwrite.
-        let conflicts = conflicting_names(&pending.sources, &pending.dest_dir, false);
+        let conflicts = conflicting_names(&pending.sources, &pending.dest_dir, paste_move);
         let has_conflict = !conflicts.is_empty();
-        // (is_move, overwrite): Copy = (false, false), Move = (true, false),
+        // (is_move, overwrite): Copy / Rename = (false, false), Move = (true, false),
         // Overwrite = (false, true). None = not decided yet.
-        let mut action: Option<(bool, bool)> = if enter { Some((false, false)) } else { None };
+        let default_action = if paste_move { (true, false) } else { (false, false) };
+        let mut action: Option<(bool, bool)> = if enter { Some(default_action) } else { None };
         let mut cancelled = escape;
-        egui::Window::new(configured_window_title(
-            "Drag and drop",
-            "拖拽操作",
-            self.config_current.font_size,
-        ))
+        let title = if is_paste {
+            configured_window_title("Paste", "粘贴", self.config_current.font_size)
+        } else {
+            configured_window_title("Drag and drop", "拖拽操作", self.config_current.font_size)
+        };
+        egui::Window::new(title)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(crate::tf!("Move or copy {} into the folder below?", pending.describe));
+                if is_paste {
+                    let question = if paste_move {
+                        crate::tf!("Move {} into the folder below?", pending.describe)
+                    } else {
+                        crate::tf!("Paste {} into the folder below?", pending.describe)
+                    };
+                    ui.label(question);
+                } else {
+                    ui.label(crate::tf!("Move or copy {} into the folder below?", pending.describe));
+                }
                 ui.add_space(6.0);
                 ui.label(
                     egui::RichText::new(crate::tf!("Destination: {}", pending.dest_dir.display()))
@@ -164,37 +177,49 @@ impl FileExplorerApp {
                     // Default button: filled with the selection color, triggered by Enter.
                     let fill = ui.visuals().selection.bg_fill;
                     let text_color = ui.visuals().selection.stroke.color;
-                    if has_conflict {
-                        // Renaming keeps the old "… - copy" behaviour and is the safe default.
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new(crate::tr("Rename")).color(text_color),
-                                )
+                    let default_button = |ui: &mut egui::Ui, label: &str| -> bool {
+                        ui.add(
+                            egui::Button::new(egui::RichText::new(label).color(text_color))
                                 .fill(fill),
-                            )
-                            .on_hover_text(crate::tr("Enter"))
-                            .clicked()
-                        {
-                            action = Some((false, false));
-                        }
-                        if ui.button(crate::tr("Overwrite")).clicked() {
-                            action = Some((false, true));
-                        }
-                    } else if ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new(crate::tr("Copy")).color(text_color),
-                            )
-                            .fill(fill),
                         )
                         .on_hover_text(crate::tr("Enter"))
                         .clicked()
-                    {
-                        action = Some((false, false));
-                    }
-                    if ui.button(crate::tr("Move")).clicked() {
-                        action = Some((true, false));
+                    };
+                    if has_conflict {
+                        if paste_move {
+                            // Moving cannot overwrite (`transfer_paths` ignores it for moves),
+                            // so renaming is the only safe default here.
+                            if default_button(ui, crate::tr("Move")) {
+                                action = Some((true, false));
+                            }
+                        } else {
+                            // Renaming keeps the old "… - copy" behaviour and is the safe default.
+                            if default_button(ui, crate::tr("Rename")) {
+                                action = Some((false, false));
+                            }
+                            if ui.button(crate::tr("Overwrite")).clicked() {
+                                action = Some((false, true));
+                            }
+                        }
+                        if pending.kind == TransferKind::Drop
+                            && ui.button(crate::tr("Move")).clicked()
+                        {
+                            action = Some((true, false));
+                        }
+                    } else {
+                        let (label, choice) = match pending.kind {
+                            TransferKind::Drop => (crate::tr("Copy"), (false, false)),
+                            TransferKind::PasteCopy => (crate::tr("Paste"), (false, false)),
+                            TransferKind::PasteMove => (crate::tr("Move"), (true, false)),
+                        };
+                        if default_button(ui, label) {
+                            action = Some(choice);
+                        }
+                        if pending.kind == TransferKind::Drop
+                            && ui.button(crate::tr("Move")).clicked()
+                        {
+                            action = Some((true, false));
+                        }
                     }
                     if ui.button(crate::tr("Cancel")).clicked() {
                         cancelled = true;
@@ -204,8 +229,18 @@ impl FileExplorerApp {
         if let Some((is_move, overwrite)) = action {
             let (done, failures) =
                 transfer_paths(&pending.sources, &pending.dest_dir, is_move, overwrite);
-            let verb = if is_move { crate::tr("Move") } else { crate::tr("Copy") };
-            let mut message = crate::tf!("{} {} items to {}", verb, done, pending.dest_dir.display());
+            let verb = if is_move {
+                crate::tr("Move")
+            } else if is_paste {
+                crate::tr("Paste")
+            } else {
+                crate::tr("Copy")
+            };
+            let mut message = if is_paste {
+                crate::tf!("{} {} items", verb, done)
+            } else {
+                crate::tf!("{} {} items to {}", verb, done, pending.dest_dir.display())
+            };
             if !failures.is_empty() {
                 message.push_str(&crate::tf!(", {} failed ({})", failures.len(),
                     failures[0]));
@@ -214,6 +249,14 @@ impl FileExplorerApp {
                 self.set_info(message);
             } else {
                 self.set_alert(message);
+            }
+            if is_paste {
+                // Same as the direct-paste path: drop the local cut mark, and release the
+                // system clipboard only after a move succeeded.
+                self.cut_paths.clear();
+                if is_move && failures.is_empty() {
+                    windows_fileops::clear_clipboard();
+                }
             }
             // Always refresh the target directory; when moving, refresh the source directory too.
             let mut affected: Vec<PathBuf> = vec![pending.dest_dir.clone()];
@@ -234,7 +277,11 @@ impl FileExplorerApp {
             self.pending_transfer = None;
         } else if cancelled {
             self.pending_transfer = None;
-            self.set_info(crate::tr("Drag canceled").to_string());
+            if is_paste {
+                self.set_info(crate::tr("Paste canceled").to_string());
+            } else {
+                self.set_info(crate::tr("Drag canceled").to_string());
+            }
         }
     }
 

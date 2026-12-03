@@ -363,8 +363,37 @@ impl FileExplorerApp {
                 self.cut_paths.clear();
             } else {
                 let dest_dir = self.panes[self.active_pane].active_tab().path.clone();
-                // Paste keeps the Explorer-style automatic "… - copy" renaming; the drop dialog
-                // is the only path that offers an explicit Overwrite choice.
+                // Only interrupt with a dialog when a name actually collides: an ordinary paste
+                // stays a single keystroke, just like Explorer. The drop confirmation is reused
+                // so Rename / Overwrite behave identically for both gestures.
+                let conflicts = conflicting_names(&files, &dest_dir, is_move);
+                if !conflicts.is_empty() {
+                    let describe = if files.len() == 1 {
+                        format!("“{}”", path_display_name(&files[0]))
+                    } else {
+                        crate::tf!("these {} items", files.len())
+                    };
+                    self.set_info(crate::tf!(
+                        "Pasting into {}: resolve name conflicts",
+                        dest_dir.display()
+                    ));
+                    self.pending_transfer = Some(PendingTransfer {
+                        sources: files,
+                        dest_dir,
+                        describe,
+                        // A cut paste has no Overwrite mode: `transfer_paths` only honours
+                        // overwrite for copies, so it offers Rename / Cancel instead.
+                        kind: if is_move {
+                            TransferKind::PasteMove
+                        } else {
+                            TransferKind::PasteCopy
+                        },
+                    });
+                    self.filter_open = false;
+                    self.filter_query.clear();
+                    // Keep the cut mark and clipboard until a choice is made, so Cancel is harmless.
+                    return;
+                }
                 let (done, failures) = transfer_paths(&files, &dest_dir, is_move, false);
                 let verb = if is_move { crate::tr("Move") } else { crate::tr("Paste") };
                 let mut message = crate::tf!("{} {} items", verb, done);

@@ -76,7 +76,7 @@ Click the Name / Size / Modified header to sort by that column; click again to r
 
 - `Ctrl+C` copy, `Ctrl+X` cut, `Ctrl+V` paste. The clipboard interoperates with Windows Explorer: files copied or cut there can be pasted here, and a cut/paste is treated as a move.
 - `Delete` moves the selection to the Recycle Bin; `Shift+Delete` deletes permanently after a confirmation dialog (`Y` to confirm, `N` or `Esc` to cancel).
-- Name collisions during paste are resolved automatically with a "… - copy" suffix. When copying by drag-and-drop into a folder that already contains the same name, the confirmation dialog lists the conflicts and offers **Overwrite** or **Rename**.
+- Pasting (`Ctrl+V`) into a folder that already contains the same name opens a confirmation dialog listing the conflicts, with **Rename** (default, creates "… - copy"), **Overwrite** and **Cancel**. Pastes without collisions run immediately. Drag-and-drop copies use the same dialog; a cut paste (move) only offers **Rename** / **Cancel**, since a move cannot overwrite.
 - The drive list cannot be pasted into, and drives cannot be deleted; both actions produce a warning in the bottom status bar.
 
 ### 4.6 Drag and Drop

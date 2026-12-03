@@ -346,3 +346,39 @@ fn copy_conflict_detection_and_overwrite() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn paste_conflict_detection_reports_only_colliding_names() {
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let base = std::env::temp_dir().join(format!(
+        "rufdir_paste_conflict_{}_{}",
+        std::process::id(),
+        unique
+    ));
+    let source_dir = base.join("source");
+    let dest_dir = base.join("dest");
+    fs::create_dir_all(&source_dir).unwrap();
+    fs::create_dir_all(&dest_dir).unwrap();
+    let clash = source_dir.join("clash.txt");
+    let clean = source_dir.join("clean.txt");
+    fs::write(&clash, b"new").unwrap();
+    fs::write(&clean, b"data").unwrap();
+    fs::write(dest_dir.join("clash.txt"), b"old").unwrap();
+
+    // The paste prompt must only list the name the user actually has to decide about.
+    assert_eq!(
+        conflicting_names(&[clash.clone(), clean], &dest_dir, false),
+        vec!["clash.txt".to_string()]
+    );
+    // A cut paste reports colliding sources, but a source already in the target is a no-op.
+    assert_eq!(
+        conflicting_names(&[clash], &dest_dir, true),
+        vec!["clash.txt".to_string()]
+    );
+    assert!(conflicting_names(&[dest_dir.join("clash.txt")], &dest_dir, true).is_empty());
+
+    let _ = fs::remove_dir_all(&base);
+}
