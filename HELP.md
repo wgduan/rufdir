@@ -6,13 +6,13 @@
 
 ## 1. Introduction
 
-Rufdir is a dual-pane file manager for Windows with multi-tab browsing, drag-and-drop transfers between panes, and automatically saved UI state.
+Rufdir is a multi-pane file manager for Windows with multi-tab browsing, drag-and-drop transfers between panes, and automatically saved UI state.
 
 The name **Rufdir** is a blend of "Rufous" and "Directory".
 
 Highlights:
 
-- Dual-pane layout (side by side or stacked), each pane with its own independent tabs; panes can be added or removed.
+- Multi-pane layout (side by side or stacked), each pane with its own independent tabs; panes can be added or removed.
 - Clipboard operations interoperable with Windows Explorer, native Windows context menus, and Recycle Bin deletion.
 - Quick filter with Chinese pinyin-initial matching.
 - English / Chinese interface and three color themes: Light, Dark and Rust (Rust by default).
@@ -28,7 +28,7 @@ Highlights:
 2. Run `rufdir.exe` directly. No installer is needed; the folder can live anywhere, including removable storage.
 3. The `config.ini` settings file sits next to the executable.
 4. On first launch Rufdir populates favorites automatically: Home, Desktop, Documents, Downloads, Pictures, Music and Videos (Desktop follows Home).
-5. Both panes start on the drive list, the sidebar is expanded, and Windows places the window at its default size.
+5. All panes start on the drive list, the sidebar is expanded, and Windows places the window at its default size.
 6. UI state and settings are saved automatically on exit.
 
 ## 3. Interface Overview

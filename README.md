@@ -1,6 +1,6 @@
 # Rufdir
 
-A dual-pane file manager for Windows, built with Rust and [eframe/egui](https://github.com/emilk/egui). It emphasizes multi-tab browsing, drag-and-drop transfers between panes, and fully persisted UI state.
+A multi-pane file manager for Windows, built with Rust and [eframe/egui](https://github.com/emilk/egui). It emphasizes multi-tab browsing, drag-and-drop transfers between panes, and fully persisted UI state.
 
 The name **Rufdir** is a blend of "Rufous" and "Directory".
 
@@ -10,7 +10,7 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 
 ## Features
 
-- **Dual-pane layout** — horizontal or vertical split; add/remove panes from the toolbar. Each pane has its own independent tabs.
+- **Multi-pane layout** — horizontal or vertical split; add/remove panes from the toolbar. Each pane has its own independent tabs.
 - **Tabs** — middle-click a tab to close it, double-click the empty tab-bar area to create a new one, right-click a tab to add its folder to favorites. Tab width is clamped so labels stay readable.
 - **Collapsible sidebar** — drive list and favorites; collapse it into a narrow icon rail and open each as a popup menu. The collapsed state is remembered. Drag a favorite up or down in the expanded sidebar to reorder it; the new order is saved.
 - **Drag and drop** — drag files/folders onto another pane, onto a folder row, or onto a breadcrumb segment to drop into that subdirectory. A confirmation dialog offers **Copy / Move / Cancel** (Copy is the default, so Enter copies). Press **Esc** mid-drag to cancel.
@@ -88,7 +88,7 @@ Modules exchange items through `pub(crate)` and crate-root re-exports, so call s
 [Window]           # Position=x,y / Size=w,h / Maximized=0/1
 ```
 
-The shipped `config.ini` is a clean template with no machine-specific paths: `[Favorites]` and `[Window]` are empty, pane paths are blank, the sidebar is expanded (showing drives and favorites), and the theme is Rust. On first launch Rufdir fills in system folders (home, Desktop, Documents, Downloads, Pictures, Music, Videos; Desktop follows the Windows known-folder path, including redirected/OneDrive desktops), opens the drive list in both panes, uses the default window size and lets Windows place the window, then saves the result back to `config.ini`. The default theme is Rust, with a subdued rust highlight so light text stays readable; Light and Dark are available from the theme menu. The interface supports English and Chinese; `[System] Language` defaults to `en`. Open the System Settings window from the gear button in the toolbar to switch languages: Apply changes it live without writing the file, Save changes it and writes `config.ini`, Cancel restores the saved value.
+The shipped `config.ini` is a clean template with no machine-specific paths: `[Favorites]` and `[Window]` are empty, pane paths are blank, the sidebar is expanded (showing drives and favorites), and the theme is Rust. On first launch Rufdir fills in system folders (home, Desktop, Documents, Downloads, Pictures, Music, Videos; Desktop follows the Windows known-folder path, including redirected/OneDrive desktops), opens the drive list in every pane, uses the default window size and lets Windows place the window, then saves the result back to `config.ini`. The default theme is Rust, with a subdued rust highlight so light text stays readable; Light and Dark are available from the theme menu. The interface supports English and Chinese; `[System] Language` defaults to `en`. Open the System Settings window from the gear button in the toolbar to switch languages: Apply changes it live without writing the file, Save changes it and writes `config.ini`, Cancel restores the saved value.
 
 ## License
 
