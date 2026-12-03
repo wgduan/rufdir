@@ -9,6 +9,12 @@ mod sidebar;
 
 use crate::prelude::*;
 use crate::*;
+use std::sync::atomic::AtomicU64;
+
+/// Last user input timestamp (Unix milliseconds). A background thread trims the process working
+/// set only after the user has been idle for a few seconds, so Task Manager's memory figure drops
+/// while nobody is interacting, without causing page-fault stutter during active use.
+pub(crate) static LAST_INPUT_MS: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) struct FileExplorerApp {
     pub(crate) panes: Vec<FilePane>,
@@ -126,6 +132,18 @@ impl eframe::App for FileExplorerApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let input_now = ctx.input(|input| {
+            !input.events.is_empty() || !input.pointer.is_still() || input.pointer.any_down()
+        });
+        if input_now {
+            LAST_INPUT_MS.store(
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64,
+                Ordering::Relaxed,
+            );
+        }
         self.track_window(ctx);
         // Compare the full theme id: both Dark and Rust have dark_mode = true, so comparing only light/dark misses the switch.
         if self.applied_theme != Some(self.theme) {
@@ -350,6 +368,19 @@ impl FileExplorerApp {
         std::thread::spawn(move || {
             for () in drive_req_rx {
                 let _ = drive_result_tx.send(refresh_drives());
+            }
+        });
+        // Idle memory trim: egui/OpenGL keeps ~120 MB of mostly cold pages resident when the
+        // window is untouched. EmptyWorkingSet releases them without affecting committed bytes;
+        // only do it after a few seconds without input so active browsing never stutters.
+        std::thread::spawn(|| loop {
+            std::thread::sleep(Duration::from_secs(5));
+            let now_ms = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64;
+            if now_ms.saturating_sub(LAST_INPUT_MS.load(Ordering::Relaxed)) > 5_000 {
+                crate::windows_api::trim_working_set();
             }
         });
         // Restore each pane's paths from config first; only when there is no `[Panes]` section (first run / old version)

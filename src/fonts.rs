@@ -502,7 +502,9 @@ pub(crate) fn install_chinese_font(ctx: &egui::Context, candidates: &[PathBuf]) 
             .font_data
             .insert(key.clone(), FontData::from_static(font_bytes));
         installed.push(key);
-        if installed.len() >= 3 {
+        // Two fonts are enough: the selected face plus one fallback for glyphs it lacks.
+        // Loading a third multi-megabyte Chinese font adds ~10 MB of permanent resident memory.
+        if installed.len() >= 2 {
             break;
         }
     }
