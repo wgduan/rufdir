@@ -24,6 +24,7 @@
   "Close": "Close",
   "Collapse sidebar": "Collapse sidebar",
   "Config file: {}": "Config file: {}",
+  "Configuration file was damaged and rebuilt from defaults; the original was kept as config.corrupt.*.ini": "Configuration file was damaged and rebuilt from defaults; the original was kept as config.corrupt.*.ini",
   "Confirm deletion": "Confirm deletion",
   "Confirm permanent deletion: {}": "Confirm permanent deletion: {}",
   "Context menu failed: {}": "Context menu failed: {}",

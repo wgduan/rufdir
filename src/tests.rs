@@ -269,6 +269,45 @@ fn theme_resources_have_all_key_colors() {
 }
 
 #[test]
+fn config_usability_and_repair_helpers() {
+    // A healthy config (even with only one recognized section) is left alone.
+    assert!(config_text_is_usable("[Panes]\nLayout=horizontal\n"));
+    assert!(config_text_is_usable("[Favorites]\n\n[Window]\n"));
+    assert!(config_text_is_usable("[分栏]\n")); // legacy localized section
+    // Garbage / truncated writes / binary content are detected as damage.
+    assert!(!config_text_is_usable(""));
+    assert!(!config_text_is_usable("not an ini file at all"));
+    assert!(!config_text_is_usable("[Unknown]\nx=1\n"));
+
+    // Recognizable lines are salvaged, localized names are normalized to current keys.
+    let damaged = "[System]\nLanguage=zh\nFontSize=20\n[分栏]\n布局=vertical\nPane0=1|D:\\work\n[Theme]\nMode=ocean\n";
+    let salvaged = salvage_config(damaged);
+    assert_eq!(
+        salvaged,
+        vec![
+            ("System", "Language".to_string(), "zh".to_string()),
+            ("System", "FontSize".to_string(), "20".to_string()),
+            ("Panes", "Layout".to_string(), "vertical".to_string()),
+            ("Panes", "Pane0".to_string(), "1|D:\\work".to_string()),
+            ("Theme", "Mode".to_string(), "ocean".to_string()),
+        ]
+    );
+
+    // Rebuilt config starts from the template and keeps the user's values.
+    let mut rebuilt = MINIMAL_CONFIG.to_string();
+    for (section, key, value) in salvaged {
+        set_config_value(&mut rebuilt, section, &key, &value);
+    }
+    assert!(rebuilt.contains("Language=zh\n"));
+    assert!(rebuilt.contains("FontSize=20\n"));
+    assert!(rebuilt.contains("Layout=vertical\n"));
+    assert!(rebuilt.contains("Pane0=1|D:\\work\n"));
+    assert!(rebuilt.contains("Mode=ocean\n"));
+    assert!(rebuilt.contains("[Favorites]"));
+    assert!(config_text_is_usable(&rebuilt));
+}
+
+#[test]
 fn copy_conflict_detection_and_overwrite() {
     let unique = SystemTime::now()
         .duration_since(UNIX_EPOCH)

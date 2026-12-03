@@ -24,6 +24,7 @@
   "Close": "关闭",
   "Collapse sidebar": "收起侧栏",
   "Config file: {}": "配置文件：{}",
+  "Configuration file was damaged and rebuilt from defaults; the original was kept as config.corrupt.*.ini": "配置文件已损坏，已用默认配置重建；原文件保留为 config.corrupt.*.ini",
   "Confirm deletion": "确认删除",
   "Confirm permanent deletion: {}": "确认彻底删除：{}",
   "Context menu failed: {}": "右键菜单失败：{}",

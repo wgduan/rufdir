@@ -36,7 +36,10 @@ RELEASE_DIR = ROOT / "target" / "release"
 PUBLISH_DIR = ROOT / "publish"
 EXTRACT_DIR = PUBLISH_DIR / "rufdir"
 EXE = RELEASE_DIR / "rufdir.exe"
+# Shipped under a different name so extracting a new version over an old install
+# never overwrites the user's own config.ini. The app copies it on first launch.
 CONFIG_TEMPLATE = RELEASE_DIR / "config.ini"
+CONFIG_TEMPLATE_ZIP_NAME = "rufdir/config.default.ini"
 WEBSITE_DIR = ROOT / "website"
 DOWNLOADS_DIR = WEBSITE_DIR / "downloads"
 PAGES = (WEBSITE_DIR / "index.html", WEBSITE_DIR / "index.zh-CN.html")
@@ -132,7 +135,7 @@ def build_release(version: list[int]) -> None:
 def package_items() -> list[tuple[Path, str]]:
     items = [
         (EXE, "rufdir/rufdir.exe"),
-        (CONFIG_TEMPLATE, "rufdir/config.ini"),
+        (CONFIG_TEMPLATE, CONFIG_TEMPLATE_ZIP_NAME),
     ]
     for icon in ICON_NAMES:
         items.append(

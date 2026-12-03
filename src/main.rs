@@ -50,6 +50,10 @@ pub(crate) use util::*;
 use crate::prelude::*;
 
 fn main() -> eframe::Result<()> {
+    // Seed config.ini from the shipped config.default.ini (or migrate an older APPDATA config).
+    // Must run before every loader below: a healthy user config is left untouched, so upgrading
+    // the executable never resets their settings.
+    ensure_config_file();
     // System settings must be read and applied to the global switch before creating tabs (construction lists directories),
     // otherwise restored panes would filter hidden / system entries with defaults; font and size must also
     // be determined before fonts are installed on the first frame, so all four are read at once in load_system_config.

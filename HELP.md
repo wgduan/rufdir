@@ -163,7 +163,7 @@ Click the rightmost About button on the toolbar to see the app version, platform
 - **No message after a successful copy?** By design, the bottom status bar shows only warnings and errors. Confirm routine results through the list or the per-pane statistics.
 - **Is deleting while filtering safe?** Yes. Hidden items are excluded from select-all, copy, cut, delete and open.
 - **Desktop missing from favorites?** The Desktop path follows your system settings, including redirected and OneDrive desktops. If the folder truly no longer exists, clicking it shows a warning.
-- **Settings got messed up?** Close the program, replace `config.ini` with the clean template from the release archive, or delete it and let Rufdir regenerate it.
+- **Settings got messed up?** Close the program, then replace `config.ini` with the `config.default.ini` template from the release archive, or delete `config.ini` and let Rufdir regenerate it. Upgrading never overwrites your `config.ini`; if it becomes unreadable, Rufdir keeps a `config.corrupt.*.ini` backup, rebuilds from the template and restores recognizable custom values.
 - **Can I switch languages without restarting?** Yes — Apply or Save refreshes the whole interface immediately.
 - **Why can't I find `msyh` in the drop-down?** Fonts are listed by full name (for example `Microsoft YaHei`); look for the name instead.
 - **Any macOS / Linux build?** Not yet.

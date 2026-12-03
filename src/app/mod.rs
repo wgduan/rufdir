@@ -443,6 +443,11 @@ impl FileExplorerApp {
         // Persist once at startup: makes later manual editing easy and lets old configs with only `[Favorites]`
         // gain a `[Panes]` section.
         app.persist_config();
+        // A damaged config was rebuilt from the default template; surface one warning instead of
+        // silently dropping the user's settings (the original was backed up in the exe folder).
+        if crate::config_was_rebuilt() {
+            app.set_alert(crate::tr("Configuration file was damaged and rebuilt from defaults; the original was kept as config.corrupt.*.ini").to_string());
+        }
         // Kick off the first drive enumeration in the background (the thread was spawned above).
         app.request_drive_refresh();
         app
