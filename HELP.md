@@ -6,7 +6,7 @@
 
 ## 1. Introduction
 
-Rufdir is a dual-pane file manager for Windows, built with Rust and eframe / egui. It focuses on multi-tab browsing, drag-and-drop transfers between panes, and fully persisted UI state.
+Rufdir is a dual-pane file manager for Windows with multi-tab browsing, drag-and-drop transfers between panes, and automatically saved UI state.
 
 Highlights:
 
@@ -14,20 +14,20 @@ Highlights:
 - Clipboard operations interoperable with Windows Explorer, native Windows context menus, and Recycle Bin deletion.
 - Quick filter with Chinese pinyin-initial matching.
 - English / Chinese interface and three color themes: Light, Dark and Rust (Rust by default).
-- Font (every font in the Windows Fonts folder, listed by its full name) and text size can be changed in System Settings and take effect immediately.
+- Font and text size can be changed in System Settings and take effect immediately.
 - Favorites, sidebar, tabs, theme, window geometry and system settings are all saved automatically.
 - Portable: just unzip and run; no installation required.
 
-> Rufdir is Windows-only: drive enumeration, hidden/system attributes, clipboard file operations and the Recycle Bin rely on Win32 APIs.
+> Rufdir is Windows-only.
 
 ## 2. Installation and First Launch
 
-1. Unzip the release archive (e.g. `Rufdir-20261202.zip`) to get the `rufdir/` folder.
+1. Unzip the release archive to get the `rufdir/` folder.
 2. Run `rufdir.exe` directly. No installer is needed; the folder can live anywhere, including removable storage.
-3. `config.ini` sits next to the executable. The shipped template is clean and contains no machine-specific paths.
-4. On first launch Rufdir populates favorites automatically: Home, Desktop, Documents, Downloads, Pictures, Music and Videos (Desktop follows Home). The Desktop path comes from the Windows known-folder API, so redirected and OneDrive desktops are handled correctly.
+3. The `config.ini` settings file sits next to the executable.
+4. On first launch Rufdir populates favorites automatically: Home, Desktop, Documents, Downloads, Pictures, Music and Videos (Desktop follows Home).
 5. Both panes start on the drive list, the sidebar is expanded, and Windows places the window at its default size.
-6. On exit, favorites, panes and tabs, sidebar state, theme, window geometry and system settings are written back to `config.ini`.
+6. UI state and settings are saved automatically on exit.
 
 ## 3. Interface Overview
 
@@ -108,7 +108,7 @@ Seven system folders are created on first launch. Add more from a tab's context 
 
 ### 5.1 Theme
 
-Click the theme button and choose Light, Dark or Rust; the active one is marked "(current)". Rust is the factory default, and the choice is saved immediately. You can also start with `--theme=light|dark|rust` or the `RUFDIR_THEME` environment variable.
+Click the theme button and choose Light, Dark or Rust; the active one is marked "(current)". Rust is the factory default, and the choice takes effect immediately.
 
 ### 5.2 Language
 
@@ -116,11 +116,11 @@ Gear → System Settings → from top to bottom the dialog shows Language, Appea
 
 | Button | Effect |
 | --- | --- |
-| Apply | Takes effect immediately but does not write `config.ini` (session only) |
-| Save | Takes effect immediately and writes `config.ini` |
-| Cancel | Discards the draft and reverts to the last saved values (`Esc` does the same) |
+| Apply | Takes effect immediately, for this session only |
+| Save | Takes effect immediately and saves the settings |
+| Cancel | Discards the changes and restores the last saved values (`Esc` does the same) |
 
-Switching language refreshes tab titles, column headers, favorite default names, drive type labels and all other cached text — no restart needed. The System Settings and About title bars always use the default **12 px** text size and do not scale with the UI font size; the content inside still follows it.
+Language changes take effect immediately — no restart needed.
 
 ### 5.3 Font and Size
 
@@ -131,27 +131,9 @@ Gear → System Settings → the **Appearance** section:
 
 ### 5.4 Hidden / System Files
 
-Tick "Show hidden / system files" in the File list section at the bottom of the same dialog to include directories with Hidden or System attributes; it is off by default. Apply / Save / Cancel behave exactly as for the language setting.
+Tick "Show hidden / system files" in the File list section at the bottom of the same dialog to show hidden and system directories; it is off by default. The three buttons work as they do for the language setting.
 
-## 6. The `config.ini` File
-
-It lives next to `rufdir.exe`. Lines starting with `#` or `;` are comments. Manual edits take effect on the next launch, and the program rewrites the file on exit.
-
-| Section | Key | Factory value | Meaning |
-| --- | --- | --- | --- |
-| `[Favorites]` | `path=display name` | empty | One favorite per line; system folders are filled in on first launch |
-| `[Panes]` | `Layout` / `ActivePane` / `Pane0` / `Pane1` | `horizontal` / `0` / `0\|` / `0\|` | Layout, active pane and saved tabs; an empty path means the drive list |
-| `[Sidebar]` | `Collapsed` | `0` | Whether the sidebar is collapsed into a rail (expanded by default) |
-| `[System]` | `ShowHiddenSystem` | `0` | Show hidden / system directories |
-| `[System]` | `Language` | `en` | UI language: `en` English / `zh` Chinese |
-| `[System]` | `Font` | empty | Font file name without its extension (the drop-down shows its full name, e.g. `Microsoft YaHei`); a full font name is accepted too; empty = Microsoft YaHei on Chinese Windows, Segoe UI otherwise |
-| `[System]` | `FontSize` | `12` | UI text size in px (integer 8–32) |
-| `[Theme]` | `Mode` | `rust` | Theme: `light` / `dark` / `rust` |
-| `[Window]` | position and size | empty | Empty on first launch (Windows places the window); later stores position, size and maximized state |
-
-When distributing the app, use the clean template from the release archive — a config written on exit contains local paths and window geometry.
-
-## 7. Keyboard Shortcuts
+## 6. Keyboard Shortcuts
 
 | Key | Action |
 | --- | --- |
@@ -167,17 +149,16 @@ When distributing the app, use the clean template from the release archive — a
 
 File shortcuts are suspended while editing the address bar or filter box, and while a dialog is open.
 
-## 8. About Dialog
+## 7. About Dialog
 
 Click the rightmost About button on the toolbar to see the app version, platform, and license information. Press `Esc` or click Close to exit.
 
-## 9. Tips and Troubleshooting
+## 8. Tips and Troubleshooting
 
 - **No message after a successful copy?** By design, the bottom status bar shows only warnings and errors. Confirm routine results through the list or the per-pane statistics.
 - **Is deleting while filtering safe?** Yes. Hidden items are excluded from select-all, copy, cut, delete and open.
-- **Desktop missing from favorites?** The Desktop path comes from the Windows known-folder API, including redirected and OneDrive desktops. If the folder truly no longer exists, clicking it shows a warning.
+- **Desktop missing from favorites?** The Desktop path follows your system settings, including redirected and OneDrive desktops. If the folder truly no longer exists, clicking it shows a warning.
 - **Settings got messed up?** Close the program, replace `config.ini` with the clean template from the release archive, or delete it and let Rufdir regenerate it.
 - **Can I switch languages without restarting?** Yes — Apply or Save refreshes the whole interface immediately.
-- **Why can't I find `msyh` in the drop-down?** The list shows each font's full name from its `name` table (for example `Microsoft YaHei`) rather than the short file name; it is sorted alphabetically and scrolls. `config.ini` still stores the stable file-name ID, so old configs keep working; a full font name is also accepted in the config file or with `--font`.
-- **Picked a font but nothing changed?** That font file may be missing or unparsable, so Rufdir falls back to the default font and then to other system fonts without crashing; try another font and Apply / Save. For font collections (`.ttc`) only the first face is used. After applying a large size (e.g. 32px) the settings window grows to fit; merely moving the slider never resizes it.
-- **Any macOS / Linux build?** Not yet; core file operations depend on Win32 APIs.
+- **Why can't I find `msyh` in the drop-down?** Fonts are listed by full name (for example `Microsoft YaHei`); look for the name instead.
+- **Any macOS / Linux build?** Not yet.
