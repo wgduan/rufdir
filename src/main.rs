@@ -56,6 +56,8 @@ fn main() -> eframe::Result<()> {
     // Discover language resource files first: load_system_config resolves Language codes
     // against the discovered list, and tr() must have a loaded table before any UI text is built.
     init_languages();
+    // Discover theme resource files before resolve_theme() maps the config code to a theme.
+    init_themes();
     let system = load_system_config();
     let font_candidates = font_candidates_for(&system.font);
     let font_size = f32::from(system.font_size);

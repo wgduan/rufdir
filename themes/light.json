@@ -1,0 +1,20 @@
+{
+  "_theme_name": "Light",
+  "base": "light",
+  "tint": 0,
+  "weak_tint": 0,
+  "accent_strokes": false,
+  "colors": {
+    "panel_fill": "#F8F8F8",
+    "window_fill": "#F8F8F8",
+    "extreme_bg": "#FFFFFF",
+    "faint_bg": "#05050500",
+    "text": null,
+    "selection_bg": "#90D1FF",
+    "accent": "#00537D",
+    "hyperlink": "#009BFF",
+    "border": "#BEBEBE",
+    "hovered_bg": "#DCDCDC",
+    "active_bg": "#A5A5A5"
+  }
+}

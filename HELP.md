@@ -112,7 +112,7 @@ Seven system folders are created on first launch. Add more from a tab's context 
 
 ### 5.1 Theme
 
-Click the theme button and choose Light, Dark or Rust; the active one is marked "(current)". Rust is the factory default, and the choice takes effect immediately.
+Click the theme button and choose Light, Dark or Rust; the active one is marked "(current)". Rust is the factory default, and the choice takes effect immediately. Themes are read from files next to the program, so additional color schemes can be made available simply by adding their files; the menu lists every theme found there.
 
 ### 5.2 Language
 

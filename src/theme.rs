@@ -1,95 +1,297 @@
-//! Color themes: Light / Dark / Rust `Visuals` and config reading.
+//! Color themes loaded from `themes/*.json` next to the executable.
+//!
+//! Each file describes one theme: a short human-readable name, the egui base (`dark` / `light`),
+//! optional widget-derivation parameters, and a flat map of at most 11 key colors. Adding a new
+//! color scheme only requires dropping another JSON file there — no code change and no rebuild.
 
 use crate::prelude::*;
 use crate::*;
+use serde_json::Value;
+use std::sync::OnceLock;
 
-/// UI themes: Light / Dark / Rust, switchable any time from the toolbar below the title bar;
-/// the default can also be set with `--theme=light|dark|rust` / `RUFDIR_THEME`.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Theme {
-    Dark,
-    Light,
-    Rust,
+/// One discovered theme, loaded from a `themes/<code>.json` file.
+#[derive(Clone, Debug)]
+struct ThemeInfo {
+    code: String,
+    name: String,
+    base_light: bool,
+    tint: f32,
+    weak_tint: f32,
+    accent_strokes: bool,
+    colors: HashMap<String, Option<egui::Color32>>,
 }
 
-impl Theme {
-    pub(crate) fn visuals(self) -> egui::Visuals {
-        match self {
-            Self::Dark => egui::Visuals::dark(),
-            Self::Light => egui::Visuals::light(),
-            Self::Rust => {
-                // Warm black background + rust orange accents; tint on top of the default dark theme, keeping all interaction states.
-                let mut visuals = egui::Visuals::dark();
-                visuals.panel_fill = egui::Color32::from_rgb(0x24, 0x1D, 0x19);
-                visuals.window_fill = egui::Color32::from_rgb(0x1C, 0x16, 0x13);
-                visuals.extreme_bg_color = egui::Color32::from_rgb(0x16, 0x11, 0x0F);
-                visuals.faint_bg_color = egui::Color32::from_rgb(0x30, 0x25, 0x20);
-                visuals.override_text_color = Some(egui::Color32::from_rgb(0xF3, 0xE7, 0xDC));
-                // Selection background darkened one step: warm-white text has better contrast on selected rows / the current tab.
-                visuals.selection.bg_fill = egui::Color32::from_rgb(0x7A, 0x3B, 0x25);
-                visuals.selection.stroke = egui::Stroke::new(
-                    1.0_f32,
-                    egui::Color32::from_rgb(0xBE, 0x6B, 0x48),
-                );
-                visuals.hyperlink_color = egui::Color32::from_rgb(0xBE, 0x6B, 0x48);
-                let hovered = egui::Color32::from_rgba_premultiplied(0x7A, 0x3B, 0x25, 52);
-                let active = egui::Color32::from_rgb(0x5E, 0x2C, 0x1C);
-                let border = egui::Color32::from_rgb(0x5A, 0x43, 0x37);
-                for style in [
-                    &mut visuals.widgets.noninteractive,
-                    &mut visuals.widgets.inactive,
-                ] {
-                    style.bg_fill = style.bg_fill.lerp_to_gamma(visuals.panel_fill, 0.45);
-                    style.weak_bg_fill = style.weak_bg_fill.lerp_to_gamma(visuals.faint_bg_color, 0.35);
-                    style.bg_stroke.color = border;
+/// All themes discovered in `themes/` at startup, in menu order. Empty until `init_themes` runs.
+static THEMES: OnceLock<Vec<ThemeInfo>> = OnceLock::new();
+/// Ordered `(code, name)` pairs for the toolbar menu / settings drop-down.
+static THEME_CHOICES: OnceLock<Vec<(String, String)>> = OnceLock::new();
+
+/// Directory holding the theme resource files: `themes/` next to the running executable.
+fn theme_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.join("themes"))
+}
+
+/// Parse `#RRGGBB` (opaque) or `#RRGGBBAA` (egui premultiplied alpha) into a Color32.
+fn parse_color(text: &str) -> Option<egui::Color32> {
+    let hex = text.strip_prefix('#')?;
+    let byte = |range: std::ops::Range<usize>| -> Option<u8> {
+        u8::from_str_radix(hex.get(range)?, 16).ok()
+    };
+    match hex.len() {
+        6 => Some(egui::Color32::from_rgb(byte(0..2)?, byte(2..4)?, byte(4..6)?)),
+        8 => Some(egui::Color32::from_rgba_premultiplied(
+            byte(0..2)?,
+            byte(2..4)?,
+            byte(4..6)?,
+            byte(6..8)?,
+        )),
+        _ => None,
+    }
+}
+
+fn read_theme_file(path: &Path) -> Option<(String, ThemeInfo)> {
+    let bytes = fs::read(path).ok()?;
+    let value: Value = serde_json::from_slice(&bytes).ok()?;
+    let object = value.as_object()?;
+    let code = path.file_stem()?.to_str()?.to_owned();
+    let name = object
+        .get("_theme_name")
+        .and_then(Value::as_str)
+        .unwrap_or(&code)
+        .to_owned();
+    let base_light = object
+        .get("base")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.eq_ignore_ascii_case("light"));
+    let num = |key: &str| -> f32 {
+        object
+            .get(key)
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0) as f32
+    };
+    let accent_strokes = object
+        .get("accent_strokes")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mut colors = HashMap::new();
+    if let Some(map) = object.get("colors").and_then(Value::as_object) {
+        for (key, val) in map {
+            // `null` means "keep the egui base value" (used by text, which is otherwise an override).
+            let color = val.as_str().and_then(parse_color);
+            colors.insert(key.clone(), color);
+        }
+    }
+    Some((
+        code.clone(),
+        ThemeInfo {
+            code,
+            name,
+            base_light,
+            tint: num("tint"),
+            weak_tint: num("weak_tint"),
+            accent_strokes,
+            colors,
+        },
+    ))
+}
+
+/// Discover all theme files. Called once at startup; `Rust` is put first so it stays the default.
+pub(crate) fn init_themes() {
+    let mut discovered: Vec<(String, ThemeInfo)> = Vec::new();
+    if let Some(dir) = theme_dir() {
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
                 }
-                visuals.widgets.hovered.bg_fill = hovered;
-                visuals.widgets.hovered.weak_bg_fill = hovered;
-                visuals.widgets.hovered.bg_stroke.color = visuals.selection.stroke.color;
-                visuals.widgets.active.bg_fill = active;
-                visuals.widgets.active.weak_bg_fill = active;
-                visuals.widgets.active.bg_stroke.color = visuals.selection.stroke.color;
-                visuals.widgets.open.bg_fill = hovered;
-                visuals.widgets.open.weak_bg_fill = hovered;
-                visuals.widgets.open.bg_stroke.color = visuals.selection.stroke.color;
-                visuals
+                if let Some(pair) = read_theme_file(&path) {
+                    discovered.push(pair);
+                }
             }
         }
     }
+    discovered.sort_by(|a, b| a.0.cmp(&b.0));
+    if let Some(pos) = discovered.iter().position(|item| item.0 == "rust") {
+        let rust = discovered.remove(pos);
+        discovered.insert(0, rust);
+    }
+    let choices = discovered
+        .iter()
+        .map(|(code, info)| (code.clone(), info.name.clone()))
+        .collect();
+    let _ = THEME_CHOICES.set(choices);
+    let _ = THEMES.set(discovered.into_iter().map(|(_, info)| info).collect());
+}
 
-    /// Name of this theme (used by the theme menu and hint text).
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Dark => crate::tr("Dark"),
-            Self::Light => crate::tr("Light"),
-            Self::Rust => crate::tr("Rust"),
+/// Drop-down / menu options: `(code, name)` for each discovered theme file.
+pub(crate) fn theme_choices() -> &'static [(String, String)] {
+    THEME_CHOICES.get_or_init(Vec::new).as_slice()
+}
+
+/// A theme value stored in the config. Copy so `FileExplorerApp` stays cheap to compare.
+/// The `code` is an index into the discovered theme list; index 0 is the default.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Theme {
+    code: u8,
+}
+
+impl Theme {
+    /// Config value: the discovered theme code (file stem) for this index.
+    pub(crate) fn config_value(self) -> String {
+        THEMES
+            .get()
+            .and_then(|all| all.get(self.code as usize))
+            .map(|info| info.code.clone())
+            .unwrap_or_else(|| "rust".to_owned())
+    }
+
+    /// Parse a config code into a Theme. Legacy localized names map to the same colors.
+    pub(crate) fn from_config(value: &str) -> Option<Self> {
+        let normalized = value.trim().to_ascii_lowercase();
+        let normalized = match normalized.as_str() {
+            "white" | "浅色" => "light".to_owned(),
+            "black" | "深色" => "dark".to_owned(),
+            "铁锈" => "rust".to_owned(),
+            other => other.to_owned(),
+        };
+        let themes = THEMES.get_or_init(Vec::new);
+        if let Some(index) = themes.iter().position(|info| info.code == normalized) {
+            return Some(Self { code: index as u8 });
+        }
+        // Before discovery (unit tests / very early config load) accept built-in codes optimistically.
+        match normalized.as_str() {
+            "rust" => Some(Self { code: 0 }),
+            "dark" => Some(Self { code: 1 }),
+            "light" => Some(Self { code: 2 }),
+            _ => None,
         }
     }
 
-    /// List of themes, in menu order.
-    pub(crate) const ALL: [Theme; 3] = [Theme::Light, Theme::Dark, Theme::Rust];
+    /// Name shown in the toolbar menu, from the resource file (translated via lang resources).
+    pub(crate) fn label(self) -> String {
+        THEMES
+            .get()
+            .and_then(|all| all.get(self.code as usize))
+            .map(|info| crate::tr(&info.name).to_owned())
+            .unwrap_or_else(|| self.config_value())
+    }
+
+    /// Index into the discovered theme list (tests use this to verify code parsing).
+    #[cfg(test)]
+    pub(crate) fn code(self) -> u8 {
+        self.code
+    }
+
+    /// The default theme (Rust / the first discovered file).
+    pub(crate) fn default() -> Self {
+        Self { code: 0 }
+    }
+
+    /// Build egui `Visuals` from the resource-file colors. Any color missing from the file keeps
+    /// the egui base value, so a partial theme file is still a valid theme.
+    pub(crate) fn visuals(self) -> egui::Visuals {
+        let Some(info) = THEMES.get().and_then(|all| all.get(self.code as usize)) else {
+            return egui::Visuals::dark();
+        };
+        let mut visuals = if info.base_light {
+            egui::Visuals::light()
+        } else {
+            egui::Visuals::dark()
+        };
+        let get = |key: &str| -> Option<egui::Color32> {
+            info.colors.get(key).copied().flatten()
+        };
+
+        if let Some(c) = get("panel_fill") {
+            visuals.panel_fill = c;
+        }
+        if let Some(c) = get("window_fill") {
+            visuals.window_fill = c;
+        }
+        if let Some(c) = get("extreme_bg") {
+            visuals.extreme_bg_color = c;
+        }
+        if let Some(c) = get("faint_bg") {
+            visuals.faint_bg_color = c;
+        }
+        if let Some(c) = get("text") {
+            visuals.override_text_color = Some(c);
+        }
+        if let Some(c) = get("selection_bg") {
+            visuals.selection.bg_fill = c;
+        }
+        let accent = get("accent");
+        if let Some(c) = accent {
+            visuals.selection.stroke.color = c;
+        }
+        if let Some(c) = get("hyperlink") {
+            visuals.hyperlink_color = c;
+        }
+        let border = get("border");
+        if let Some(c) = border {
+            visuals.widgets.noninteractive.bg_stroke.color = c;
+            visuals.window_stroke.color = c;
+        }
+        if let Some(c) = get("hovered_bg") {
+            visuals.widgets.hovered.bg_fill = c;
+            visuals.widgets.hovered.weak_bg_fill = c;
+        }
+        if let Some(c) = get("active_bg") {
+            visuals.widgets.active.bg_fill = c;
+            visuals.widgets.active.weak_bg_fill = c;
+        }
+
+        // Optional derivation used by the Rust theme: blend normal widgets toward the panel colors
+        // and unify the hover / active / open strokes. Kept as data-driven switches so a new theme
+        // can opt in without any code change.
+        if info.tint > 0.0 || info.weak_tint > 0.0 {
+            for style in [
+                &mut visuals.widgets.noninteractive,
+                &mut visuals.widgets.inactive,
+            ] {
+                if info.tint > 0.0 {
+                    style.bg_fill = style.bg_fill.lerp_to_gamma(visuals.panel_fill, info.tint);
+                }
+                if info.weak_tint > 0.0 {
+                    style.weak_bg_fill = style
+                        .weak_bg_fill
+                        .lerp_to_gamma(visuals.faint_bg_color, info.weak_tint);
+                }
+            }
+        }
+        if info.accent_strokes {
+            if let Some(c) = border {
+                visuals.widgets.noninteractive.bg_stroke.color = c;
+                visuals.widgets.inactive.bg_stroke.color = c;
+            }
+            if let Some(c) = accent {
+                visuals.widgets.hovered.bg_stroke.color = c;
+                visuals.widgets.active.bg_stroke.color = c;
+                visuals.widgets.open.bg_stroke.color = c;
+            }
+            if let Some(c) = get("hovered_bg") {
+                visuals.widgets.open.bg_fill = c;
+                visuals.widgets.open.weak_bg_fill = c;
+            }
+        }
+        visuals
+    }
 }
 
-/// Theme explicitly given on the command line / via environment variable (`--theme=light|dark|rust` / `RUFDIR_THEME`).
+/// Theme explicitly given on the command line / via environment variable (`--theme=<code>` / `RUFDIR_THEME`).
 /// Return `None` when absent or unrecognized, letting the remembered value in config decide.
 pub(crate) fn resolve_theme_arg() -> Option<Theme> {
     let requested = std::env::args()
         .find_map(|a| a.strip_prefix("--theme=").map(|s| s.to_string()))
         .or_else(|| std::env::var("RUFDIR_THEME").ok())?;
-    let value = requested.trim().to_ascii_lowercase();
-    if value.starts_with("light") || value.starts_with("white") || value.starts_with("浅色") {
-        Some(Theme::Light)
-    } else if value.starts_with("dark") || value.starts_with("black") || value.starts_with("深色") {
-        Some(Theme::Dark)
-    } else if value.starts_with("rust") || value.starts_with("铁锈") {
-        Some(Theme::Rust)
-    } else {
-        None
-    }
+    Theme::from_config(requested.trim())
 }
 
-/// Read the remembered theme from the `[Theme]` section. Return `None` if the section, field or value is missing/unknown.
-/// Legacy localized section/key names for the theme are also accepted.
+/// Read the remembered theme code from the `[Theme]` section. Legacy localized section/key names
+/// and values are also accepted.
 pub(crate) fn load_theme() -> Option<Theme> {
     let path = config_path()?;
     let text = fs::read_to_string(&path).ok()?;
@@ -113,18 +315,13 @@ pub(crate) fn load_theme() -> Option<Theme> {
         if !matches!(key.trim(), "Mode" | "配色" | "模式") {
             continue;
         }
-        return match value.trim().to_ascii_lowercase().as_str() {
-            "light" | "浅色" => Some(Theme::Light),
-            "dark" | "深色" => Some(Theme::Dark),
-            "rust" | "铁锈" => Some(Theme::Rust),
-            _ => None,
-        };
+        return Theme::from_config(value.trim());
     }
     None
 }
 
-/// Startup theme: command line / environment > last used from config > default Rust.
+/// Startup theme: command line / environment > last used from config > default (Rust).
 /// Choosing another theme at runtime is written back to config immediately.
 pub(crate) fn resolve_theme() -> Theme {
-    resolve_theme_arg().or_else(load_theme).unwrap_or(Theme::Rust)
+    resolve_theme_arg().or_else(load_theme).unwrap_or_else(Theme::default)
 }

@@ -1,0 +1,20 @@
+{
+  "_theme_name": "Rust",
+  "base": "dark",
+  "tint": 0.45,
+  "weak_tint": 0.35,
+  "accent_strokes": true,
+  "colors": {
+    "panel_fill": "#241D19",
+    "window_fill": "#1C1613",
+    "extreme_bg": "#16110F",
+    "faint_bg": "#302520",
+    "text": "#F3E7DC",
+    "selection_bg": "#7A3B25",
+    "accent": "#BE6B48",
+    "hyperlink": "#BE6B48",
+    "border": "#5A4337",
+    "hovered_bg": "#7A3B2534",
+    "active_bg": "#5E2C1C"
+  }
+}

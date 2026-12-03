@@ -214,12 +214,17 @@ impl eframe::App for FileExplorerApp {
                     egui::PopupCloseBehavior::CloseOnClick,
                     |ui| {
                         ui.set_min_width(110.0);
-                        for theme in Theme::ALL {
+                        // Options come from the theme files discovered at startup: dropping a new
+                        // themes/<code>.json beside the exe adds it here automatically.
+                        for (code, _name) in theme_choices() {
+                            let Some(theme) = Theme::from_config(code) else {
+                                continue;
+                            };
                             // The active theme stays clickable (clicking just keeps it), with "current" appended to the text.
                             let text = if theme == current_theme {
                                 crate::tf!("{} (current)", theme.label())
                             } else {
-                                theme.label().to_string()
+                                theme.label()
                             };
                             if ui.button(text).clicked() {
                                 picked_theme = Some(theme);

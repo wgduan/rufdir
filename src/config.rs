@@ -457,14 +457,7 @@ pub(crate) fn write_config(
     text.push_str("# FontSize: UI text size in px (8-32).\n");
     text.push_str(&format!("FontSize={}\n", system.font_size));
     text.push_str("\n[Theme]\n");
-    text.push_str(&format!(
-        "Mode={}\n",
-        match theme {
-            Theme::Dark => "dark",
-            Theme::Light => "light",
-            Theme::Rust => "rust",
-        }
-    ));
+    text.push_str(&format!("Mode={}\n", theme.config_value()));
     // Always keep the [Window] section header: leave it empty when there is no geometry, so startup uses the default size/position.
     text.push_str("\n[Window]\n");
     if let Some(window) = window {

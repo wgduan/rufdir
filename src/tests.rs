@@ -220,3 +220,49 @@ fn language_resources_have_matching_keys() {
     assert_eq!(en.get("_language_name").unwrap().as_str(), Some("English"));
     assert_eq!(zh.get("_language_name").unwrap().as_str(), Some("中文"));
 }
+
+#[test]
+fn theme_codes_are_parsed_with_aliases() {
+    init_themes();
+    assert_eq!(crate::Theme::from_config("rust").unwrap().code(), 0);
+    assert_eq!(crate::Theme::from_config("铁锈").unwrap().code(), 0);
+    assert_eq!(crate::Theme::from_config("dark").unwrap().code(), 1);
+    assert_eq!(crate::Theme::from_config("深色").unwrap().code(), 1);
+    assert_eq!(crate::Theme::from_config("light").unwrap().code(), 2);
+    assert_eq!(crate::Theme::from_config("浅色").unwrap().code(), 2);
+    assert!(crate::Theme::from_config("unknown").is_none());
+}
+
+#[test]
+fn theme_resources_have_all_key_colors() {
+    let load = |name: &str| -> serde_json::Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("themes")
+            .join(name);
+        let text = std::fs::read_to_string(path).unwrap();
+        serde_json::from_str(&text).unwrap()
+    };
+    let required = [
+        "panel_fill",
+        "window_fill",
+        "extreme_bg",
+        "faint_bg",
+        "selection_bg",
+        "accent",
+        "hyperlink",
+        "border",
+        "hovered_bg",
+        "active_bg",
+    ];
+    for name in ["rust.json", "light.json", "dark.json"] {
+        let value = load(name);
+        let object = value.as_object().unwrap();
+        assert!(object.contains_key("_theme_name"), "{} missing name", name);
+        assert!(object.contains_key("base"), "{} missing base", name);
+        let colors = object.get("colors").unwrap().as_object().unwrap();
+        for key in required {
+            let val = colors.get(key).unwrap_or_else(|| panic!("{} missing {}", name, key));
+            assert!(val.as_str().unwrap_or("").starts_with('#'), "{} bad {}", name, key);
+        }
+    }
+}
