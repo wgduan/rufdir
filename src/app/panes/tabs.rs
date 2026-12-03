@@ -1,0 +1,100 @@
+//! 标签栏：标签切换 / 关闭 / 新建，以及右键加入收藏。
+
+use crate::prelude::*;
+use crate::*;
+
+impl FileExplorerApp {
+    pub(crate) fn draw_tab_strip(
+        &mut self,
+        pane_index: usize,
+        ui: &mut egui::Ui,
+        faded_tab_colors: Option<(egui::Color32, egui::Color32)>,
+        favorite_paths: &[PathBuf],
+    ) {
+        let mut select_tab = None;
+        let mut close_tab = None;
+        let mut add_tab = false;
+        let mut add_favorite = None;
+        let mut activate = false;
+        {
+            let pane = &self.panes[pane_index];
+            // 先按分栏可用宽度与标签数量定出统一的宽度上限，避免后面的标签
+            // 因为前面的标签已经占位而被越挤越窄。
+            let bar_width = ui.available_width();
+            let tab_max = tab_width_limit(bar_width, pane.tabs.len());
+            ui.horizontal(|ui| {
+                for (index, tab) in pane.tabs.iter().enumerate() {
+                    // 非当前分栏的标签背景淡化呈现"失去焦点"，但文字颜色不变；
+                    // 当前分栏保持完整的选中高亮。
+                    let label = match faded_tab_colors {
+                        Some((normal_text, selected_text)) => {
+                            let color = if index == pane.active {
+                                selected_text
+                            } else {
+                                normal_text
+                            };
+                            egui::RichText::new(tab.title.as_str()).color(color)
+                        }
+                        None => egui::RichText::new(tab.title.as_str()),
+                    };
+                    let response =
+                        tab_label(ui, label, tab.title.as_str(), index == pane.active, tab_max);
+                    if response.clicked() {
+                        select_tab = Some(index);
+                        activate = true;
+                    }
+                    if response.middle_clicked() {
+                        close_tab = Some(index);
+                        activate = true;
+                    }
+                    // 右键标签：把该标签所在的文件夹加入收藏栏。
+                    // 已在收藏栏中时给出禁用态提示，避免重复添加。
+                    // 驱动器列表是虚拟视图，没有可收藏的目录。
+                    let is_drives = tab.source == TabSource::Drives;
+                    let already = is_drives || favorite_paths.iter().any(|item| item == &tab.path);
+                    response.context_menu(|ui| {
+                        let text = if is_drives {
+                            crate::tr("The drive list cannot be added to favorites", "驱动器列表不能加入收藏")
+                        } else if already {
+                            crate::tr("Already in favorites", "已在收藏栏中")
+                        } else {
+                            crate::tr("Add to favorites", "添加到收藏栏")
+                        };
+                        if ui.add_enabled(!already, egui::Button::new(text)).clicked() {
+                            add_favorite = Some(tab.path.clone());
+                            ui.close_menu();
+                        }
+                    });
+                }
+                let blank_height = ui.spacing().interact_size.y;
+                let blank_width = ui.available_width().max(24.0);
+                let blank = ui.allocate_response(
+                    Vec2::new(blank_width, blank_height),
+                    egui::Sense::click(),
+                );
+                if blank.double_clicked() {
+                    add_tab = true;
+                    activate = true;
+                }
+                blank
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(crate::tr("Double-click to open a tab", "双击新建标签"));
+            });
+        }
+        if activate {
+            self.active_pane = pane_index;
+        }
+        if let Some(index) = select_tab {
+            self.panes[pane_index].active = index;
+        }
+        if let Some(index) = close_tab {
+            self.panes[pane_index].close_tab(index);
+        }
+        if let Some(path) = add_favorite {
+            self.add_favorite_path(path);
+        }
+        if add_tab {
+            self.panes[pane_index].new_tab_like_active();
+        }
+    }
+}
