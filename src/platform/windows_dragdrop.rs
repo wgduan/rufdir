@@ -57,6 +57,7 @@ mod imp {
     const IID_IUNKNOWN: Guid = guid(0, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
     const IID_IDATA_OBJECT: Guid = guid(0x0000_0150, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
     const IID_IDROP_SOURCE: Guid = guid(0x0000_0121, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+    const IID_IDROP_SOURCE_NOTIFY: Guid = guid(0x0000_012B, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
     const IID_IENUM_FORMATETC: Guid = guid(0x0000_0103, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
 
     #[repr(C)]
@@ -101,6 +102,9 @@ mod imp {
     extern "system" {
         fn OleInitialize(reserved: *mut c_void) -> i32;
         fn OleUninitialize();
+        fn OleSetClipboard(data: *mut c_void) -> i32;
+        fn OleGetClipboard(out: *mut *mut c_void) -> i32;
+        fn OleFlushClipboard() -> i32;
         fn DoDragDrop(
             data_object: *mut c_void,
             drop_source: *mut c_void,
@@ -135,6 +139,12 @@ mod imp {
     #[repr(C)]
     struct DropSource {
         vtbl: *const IDropSourceVtbl,
+        notifier: *mut DropSourceNotify,
+    }
+
+    #[repr(C)]
+    struct DropSourceNotify {
+        vtbl: *const IDropSourceNotifyVtbl,
     }
 
     #[repr(C)]
@@ -166,6 +176,15 @@ mod imp {
         release: unsafe extern "system" fn(*mut c_void) -> u32,
         query_continue_drag: unsafe extern "system" fn(*mut c_void, i32, u32) -> i32,
         give_feedback: unsafe extern "system" fn(*mut c_void, u32) -> i32,
+    }
+
+    #[repr(C)]
+    struct IDropSourceNotifyVtbl {
+        query_interface: unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32,
+        add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
+        release: unsafe extern "system" fn(*mut c_void) -> u32,
+        drag_enter: unsafe extern "system" fn(*mut c_void, *mut c_void) -> i32,
+        drag_leave: unsafe extern "system" fn(*mut c_void, *mut c_void) -> i32,
     }
 
     #[repr(C)]
@@ -210,9 +229,39 @@ mod imp {
         if *iid == IID_IUNKNOWN || *iid == IID_IDROP_SOURCE {
             *out = this;
             S_OK
+        } else if *iid == IID_IDROP_SOURCE_NOTIFY {
+            let source = &*(this as *const DropSource);
+            *out = source.notifier as *mut c_void;
+            S_OK
         } else {
             E_NOINTERFACE
         }
+    }
+
+    unsafe extern "system" fn notify_query_interface(
+        this: *mut c_void,
+        iid: *const Guid,
+        out: *mut *mut c_void,
+    ) -> i32 {
+        if iid.is_null() || out.is_null() {
+            return E_INVALIDARG;
+        }
+        *out = std::ptr::null_mut();
+        let iid = &*iid;
+        if *iid == IID_IUNKNOWN || *iid == IID_IDROP_SOURCE_NOTIFY {
+            *out = this;
+            S_OK
+        } else {
+            E_NOINTERFACE
+        }
+    }
+
+    unsafe extern "system" fn notify_drag_enter(_this: *mut c_void, _hwnd: *mut c_void) -> i32 {
+        S_OK
+    }
+
+    unsafe extern "system" fn notify_drag_leave(_this: *mut c_void, _hwnd: *mut c_void) -> i32 {
+        S_OK
     }
 
     unsafe extern "system" fn enum_query_interface(
@@ -433,9 +482,12 @@ mod imp {
         escape_pressed: i32,
         key_state: u32,
     ) -> i32 {
+        // GET_KEY_STATE is thread-local in some cases; OLE pumps messages itself so key_state
+        // normally reflects the mouse. Fall back to the global async state for reliability.
+        let button_down = key_state & MK_LBUTTON != 0 || crate::windows_api::mouse_left_down();
         if escape_pressed != 0 {
             DRAGDROP_S_CANCEL
-        } else if key_state & MK_LBUTTON == 0 {
+        } else if !button_down {
             DRAGDROP_S_DROP
         } else {
             S_OK
@@ -467,6 +519,14 @@ mod imp {
         release: unknown_release,
         query_continue_drag: source_query_continue_drag,
         give_feedback: source_give_feedback,
+    };
+
+    static NOTIFY_VTBL: IDropSourceNotifyVtbl = IDropSourceNotifyVtbl {
+        query_interface: notify_query_interface,
+        add_ref: unknown_add_ref,
+        release: unknown_release,
+        drag_enter: notify_drag_enter,
+        drag_leave: notify_drag_leave,
     };
 
     static ENUM_VTBL: IEnumFormatEtcVtbl = IEnumFormatEtcVtbl {
@@ -511,16 +571,36 @@ mod imp {
             paths: paths.to_vec(),
             preferred_effect: AtomicU32::new(DROPEFFECT_COPY),
         };
+        // A stack-allocated COM object cannot be marshaled to Explorer's process. Publish it
+        // through the OLE clipboard: OLE wraps it in a system-provided, marshalable IDataObject
+        // that we take back for DoDragDrop. This is the standard trick for hand-written sources.
+        let data_for_drag: *mut c_void = if OleSetClipboard(&mut data as *mut DataObject as *mut c_void) >= 0 {
+            let mut wrapped: *mut c_void = std::ptr::null_mut();
+            if OleGetClipboard(&mut wrapped) >= 0 && !wrapped.is_null() {
+                wrapped
+            } else {
+                &mut data as *mut DataObject as *mut c_void
+            }
+        } else {
+            &mut data as *mut DataObject as *mut c_void
+        };
+        let mut notifier = DropSourceNotify {
+            vtbl: &NOTIFY_VTBL,
+        };
         let mut source = DropSource {
             vtbl: &SOURCE_VTBL,
+            notifier: &mut notifier as *mut DropSourceNotify,
         };
         let mut effect = DROPEFFECT_NONE;
         let result = DoDragDrop(
-            &mut data as *mut DataObject as *mut c_void,
+            data_for_drag,
             &mut source as *mut DropSource as *mut c_void,
             DROPEFFECT_COPY | DROPEFFECT_MOVE,
             &mut effect,
         );
+        // Hand clipboard ownership to the system so the wrapper stays valid until the drop target
+        // has consumed it, and the clipboard still holds the file list after a Copy drag.
+        OleFlushClipboard();
         OleUninitialize();
         NativeDragOutcome {
             paths: paths.to_vec(),
@@ -537,22 +617,22 @@ mod imp {
         }
     }
 
-    /// Start a native drag on its own STA thread. The returned channel receives exactly one result.
+    /// Start a native drag on the UI thread. `DoDragDrop` pumps messages and needs the mouse input
+    /// queue of the thread that owns the window; running it on a worker thread makes
+    /// `QueryContinueDrag` see an empty key state so the drag ends before Explorer can accept it.
+    /// The returned channel receives exactly one result (available on the next UI frame).
     pub(crate) fn start_native_drag(paths: Vec<PathBuf>) -> Receiver<NativeDragOutcome> {
         let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            if !crate::windows_api::mouse_left_down() {
-                // The mouse button was already released; nothing to drag.
-                let _ = tx.send(NativeDragOutcome {
-                    paths,
-                    effect: DROPEFFECT_NONE,
-                    error: None,
-                });
-                return;
-            }
-            let outcome = unsafe { run_drag(&paths) };
-            let _ = tx.send(outcome);
-        });
+        if !crate::windows_api::mouse_left_down() {
+            let _ = tx.send(NativeDragOutcome {
+                paths,
+                effect: DROPEFFECT_NONE,
+                error: None,
+            });
+            return rx;
+        }
+        let outcome = unsafe { run_drag(&paths) };
+        let _ = tx.send(outcome);
         rx
     }
 }

@@ -74,10 +74,14 @@ impl FileExplorerApp {
         if !windows_api::mouse_left_down() {
             return;
         }
-        let outside = match Self::cursor_points(ctx) {
-            Some(pos) => !ctx.screen_rect().contains(pos),
-            None => return,
-        };
+        // A foreign window may overlap Rufdir, so the cursor can still be inside our rectangle
+        // while Explorer is already receiving the mouse. Check the actual window under the cursor
+        // first; fall back to the rectangle test for a drag that leaves the window into empty space.
+        let outside = windows_api::cursor_over_foreign_window()
+            || match Self::cursor_points(ctx) {
+                Some(pos) => !ctx.screen_rect().contains(pos),
+                None => false,
+            };
         if !outside {
             return;
         }

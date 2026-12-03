@@ -38,6 +38,13 @@ mod imp {
         fn GetAsyncKeyState(virtual_key: i32) -> i16;
         fn GetKeyState(virtual_key: i32) -> i16;
         fn GetCursorPos(point: *mut Point) -> i32;
+        fn WindowFromPoint(point: Point) -> *mut c_void;
+        fn GetWindowThreadProcessId(window: *mut c_void, process_id: *mut u32) -> u32;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcessId() -> u32;
     }
 
     /// Physical cursor position in screen pixels, used to locate an Explorer drop.
@@ -47,6 +54,25 @@ mod imp {
             return None;
         }
         Some((point.x as f32, point.y as f32))
+    }
+
+    /// Whether the window under the physical cursor belongs to another process (Explorer, the
+    /// desktop, etc.). This catches drags onto windows overlapping Rufdir, where the cursor is
+    /// still inside our rectangle but the mouse events already go to that other window.
+    pub fn cursor_over_foreign_window() -> bool {
+        let mut point = Point { x: 0, y: 0 };
+        if unsafe { GetCursorPos(&mut point) } == 0 {
+            return false;
+        }
+        let window = unsafe { WindowFromPoint(point) };
+        if window.is_null() {
+            return false;
+        }
+        let mut process_id = 0u32;
+        unsafe {
+            GetWindowThreadProcessId(window, &mut process_id);
+        }
+        process_id != unsafe { GetCurrentProcessId() }
     }
 
     /// Read a physical key's down state directly. egui Key events on Windows do not always carry correct
@@ -212,6 +238,10 @@ mod imp {
 
     pub fn cursor_position() -> Option<(f32, f32)> {
         None
+    }
+
+    pub fn cursor_over_foreign_window() -> bool {
+        false
     }
 
     pub fn pinyin_initial(_ch: char) -> Option<u8> {
