@@ -4,6 +4,13 @@ use super::AddressOutcome;
 use crate::prelude::*;
 use crate::*;
 
+/// Breadcrumb separator. The root segment already ends with a backslash (e.g. `C:\`),
+/// so no extra separator is drawn after it.
+const CRUMB_SEPARATOR: &str = "\\";
+const CRUMB_PADDING: f32 = 2.0;
+const CRUMB_SEPARATOR_WIDTH: f32 = 9.0;
+const ELLIPSIS_PADDING: f32 = 6.0;
+
 impl FileExplorerApp {
     /// Level dropdown for the breadcrumb "...": lists each collapsed path level; clicking jumps to it.
     pub(crate) fn draw_crumb_menu(&mut self, ctx: &egui::Context) {
@@ -162,14 +169,14 @@ impl FileExplorerApp {
                         let galley = ui.fonts(|fonts| {
                             fonts.layout_no_wrap(label.clone(), font_id.clone(), text_color)
                         });
-                        widths.push(galley.size().x + 8.0);
+                        widths.push(galley.size().x + CRUMB_PADDING * 2.0);
                         galleys.push(galley);
                     }
-                    let separator_width = 14.0;
+                    let separator_width = CRUMB_SEPARATOR_WIDTH;
                     let ellipsis_galley = ui.fonts(|fonts| {
                         fonts.layout_no_wrap("…".to_string(), font_id.clone(), separator_color)
                     });
-                    let ellipsis_width = ellipsis_galley.size().x + 10.0;
+                    let ellipsis_width = ellipsis_galley.size().x + ELLIPSIS_PADDING;
                     let avail = (rect.width() - 12.0).max(24.0);
                     let total: f32 = widths.iter().sum::<f32>()
                         + separator_width * segments.len().saturating_sub(1) as f32;
@@ -224,11 +231,11 @@ impl FileExplorerApp {
                     }
                     for index in first..segments.len() {
                         let (_, target) = &segments[index];
-                        if index > first || ellipsis {
+                        if (index > first || ellipsis) && !segments[index - 1].0.ends_with('\\') {
                             ui.painter().text(
-                                egui::pos2(x + 6.0, rect.center().y),
+                                egui::pos2(x + separator_width * 0.5, rect.center().y),
                                 egui::Align2::CENTER_CENTER,
-                                "›",
+                                CRUMB_SEPARATOR,
                                 font_id.clone(),
                                 separator_color,
                             );
@@ -249,7 +256,7 @@ impl FileExplorerApp {
                             ui.painter().rect_filled(segment_rect, 3.0, hover_fill);
                         }
                         ui.painter().galley(
-                            egui::pos2(x + 4.0, rect.center().y - galley.size().y * 0.5),
+                            egui::pos2(x + CRUMB_PADDING, rect.center().y - galley.size().y * 0.5),
                             galley,
                             text_color,
                         );
