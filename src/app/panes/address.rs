@@ -7,9 +7,9 @@ use crate::*;
 /// Breadcrumb separator. The root segment already ends with a backslash (e.g. `C:\`),
 /// so no extra separator is drawn after it.
 const CRUMB_SEPARATOR: &str = "\\";
-const CRUMB_PADDING: f32 = 2.0;
-const CRUMB_SEPARATOR_WIDTH: f32 = 9.0;
-const ELLIPSIS_PADDING: f32 = 6.0;
+const CRUMB_PADDING: f32 = 1.0;
+const CRUMB_SEPARATOR_WIDTH: f32 = 8.0;
+const ELLIPSIS_PADDING: f32 = 4.0;
 
 impl FileExplorerApp {
     /// Level dropdown for the breadcrumb "...": lists each collapsed path level; clicking jumps to it.
