@@ -1,21 +1,21 @@
-//! 配置文件 `config.ini`：路径、收藏、分栏布局、窗口几何与系统配置读写。
+//! Config file `config.ini`: paths, favorites, pane layout, window geometry and system settings.
 
 use crate::prelude::*;
 use crate::*;
 
-/// 配置文件路径：优先 `%APPDATA%\Rufdir\config.ini`，取不到 APPDATA 时退回
-/// 可执行文件所在目录（便携用法）。用纯文本而不是 JSON，路径里的反斜杠不必转义，
-/// 用户手工编辑也不会踩转义坑。
-/// 配置文件的固定位置：可执行文件同目录下的 `config.ini`。
-/// 这样整个目录（exe + resources + config.ini）可以整体拷走，换机器即用。
+/// Config path: prefer `%APPDATA%\Rufdir\config.ini`; if APPDATA is unavailable, fall back to
+/// the executable's directory (portable use). Plain text rather than JSON means backslashes in paths need no escaping,
+/// so manual editing does not run into escaping pitfalls.
+/// Fixed config location: `config.ini` next to the executable.
+/// This lets the whole folder (exe + resources + config.ini) be copied anywhere and work immediately.
 pub(crate) fn config_path() -> Option<PathBuf> {
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join("config.ini")))
 }
 
-/// 旧版本把配置放在 `%APPDATA%\Rufdir\config.ini`。只在 exe 同目录还没有配置时
-/// 用它兜底读一次并迁移过去，避免升级后丢掉已经攒下的收藏。
+/// Older versions kept config in `%APPDATA%\Rufdir\config.ini`. Only when there is no config next to the exe
+/// read it once and migrate it, so upgrading does not lose accumulated favorites.
 pub(crate) fn legacy_config_path() -> Option<PathBuf> {
     let appdata = std::env::var_os("APPDATA")?;
     if appdata.is_empty() {
@@ -24,17 +24,17 @@ pub(crate) fn legacy_config_path() -> Option<PathBuf> {
     Some(PathBuf::from(appdata).join("Rufdir").join("config.ini"))
 }
 
-/// 读取收藏栏配置。文件不存在或读不出来返回 `None`（调用方据此决定是否用默认值）。
-/// 格式：`[Favorites]` 段内每行 `路径=显示名`，显示名可省略（省略时取目录名）；
-/// `#` / `;` 开头为注释。显示名里可能有 `=`，所以按最后一个 `=` 切分。
-/// 段名同时兼容旧版中文写法 `[收藏栏]`（下次写回时自动换成英文）。
+/// Read favorites config. Return `None` if the file is missing or unreadable (the caller decides whether to use defaults).
+/// Format: in the `[Favorites]` section each line is `path=display name`; the name may be omitted (then the directory name is used);
+/// lines starting with `#` / `;` are comments. Display names may contain `=`, so split at the last `=`.
+/// Also accepts the legacy localized section name for favorites (converted to English on the next write).
 pub(crate) fn load_favorites() -> Option<Vec<(String, PathBuf)>> {
     let path = config_path()?;
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(_) => {
-            // exe 同目录里还没有配置：看看旧位置有没有，有就搬过来（写失败也无妨，
-            // 下次启动会再试一遍，内存里的列表照常可用）。
+            // No config next to the exe: check the old location and move it over if present (a write failure is fine,
+            // we will retry on the next launch and the in-memory list still works).
             let legacy = fs::read_to_string(legacy_config_path()?).ok()?;
             let _ = fs::write(&path, &legacy);
             legacy
@@ -71,7 +71,7 @@ pub(crate) fn load_favorites() -> Option<Vec<(String, PathBuf)>> {
         if entry_label.is_empty() {
             continue;
         }
-        // 同一目录重复出现时只保留第一条。
+        // Keep only the first occurrence when the same directory appears twice.
         if favorites.iter().any(|(_, exist)| exist == &entry_path) {
             continue;
         }
@@ -80,30 +80,30 @@ pub(crate) fn load_favorites() -> Option<Vec<(String, PathBuf)>> {
     Some(favorites)
 }
 
-/// 配置里一个分栏的形态：标签页路径列表（空路径表示「驱动器列表」）+ 当前标签下标。
+/// One pane in config: a list of tab paths (empty path means "drives list") + the active tab index.
 pub(crate) struct SavedPane {
     pub(crate) tabs: Vec<PathBuf>,
     pub(crate) active: usize,
 }
 
-/// `[Panes]` 段解析结果。
+/// Parsed result of the `[Panes]` section.
 pub(crate) struct SavedLayout {
     pub(crate) panes: Vec<SavedPane>,
     pub(crate) layout: PaneLayout,
     pub(crate) active_pane: usize,
 }
 
-/// 读取 `[Panes]` 段：布局方向、活动分栏、每栏的标签路径。
-/// 文件不存在或没有该段时返回 `None`，调用方退回默认布局。
-/// 格式：
+/// Read the `[Panes]` section: layout direction, active pane, and each pane's tab paths.
+/// Return `None` if the file is missing or the section is absent; the caller falls back to the default layout.
+/// Format:
 /// ```ini
 /// [Panes]
-/// Layout=horizontal                   # 或 vertical
+/// Layout=horizontal                   # or vertical
 /// ActivePane=0
-/// Pane0=0|C:\Users\me|D:\work         # 当前标签下标|路径|路径……；空路径=驱动器列表
+/// Pane0=0|C:\Users\me|D:\work         # active tab index|path|path...; empty path = drives list
 /// ```
-/// 段名与键名同时兼容旧版中文写法（`[分栏]` / `布局` / `活动分栏` / `栏N`，
-/// 布局值 `左右` / `上下`），下次写回时自动换成英文。
+/// Legacy localized section/key names for panes, layout and active pane are also accepted,
+/// as are localized layout values for horizontal / vertical; they are converted to English on the next write.
 pub(crate) fn load_saved_layout() -> Option<SavedLayout> {
     let path = config_path()?;
     let text = fs::read_to_string(&path).ok()?;
@@ -149,8 +149,8 @@ pub(crate) fn load_saved_layout() -> Option<SavedLayout> {
                     .next()
                     .and_then(|item| item.trim().parse::<usize>().ok())
                     .unwrap_or(0);
-                // 没有任何路径（例如只写了 `栏0=0`）也算这一栏存在，
-                // 恢复时该栏会显示「驱动器列表」，而不是被跳过、落回默认目录。
+                // A pane with no paths at all (e.g. only an empty Pane0 entry) still counts as present,
+                // and on restore it shows the "drives list" rather than being skipped and falling back to the default directory.
                 let tabs: Vec<PathBuf> = fields.map(PathBuf::from).collect();
                 if panes.len() <= index {
                     panes.resize_with(index + 1, || SavedPane {
@@ -172,8 +172,8 @@ pub(crate) fn load_saved_layout() -> Option<SavedLayout> {
     })
 }
 
-/// 按配置恢复分栏。保存的路径已经不存在（或本来就是驱动器列表）时，
-/// 该标签退回「驱动器列表」视图，而不是显示一个打不开的空目录。
+/// Restore panes from config. If a saved path no longer exists (or was the drives list),
+/// that tab falls back to the "drives list" view instead of showing an unopenable empty directory.
 pub(crate) fn restore_panes(saved: &SavedLayout) -> Vec<FilePane> {
     let panes: Vec<FilePane> = saved
         .panes
@@ -200,11 +200,11 @@ pub(crate) fn restore_panes(saved: &SavedLayout) -> Vec<FilePane> {
     }
 }
 
-/// 窗口几何：外层窗口左上角坐标 + 内容区大小（逻辑像素 points），外加是否最大化。
+/// Window geometry: outer window top-left coordinates + inner size (logical pixels) plus the maximized flag.
 ///
-/// 位置取外框（含标题栏）而不是内容区，是因为 `ViewportBuilder::with_position`
-/// 设置的也是外框位置；大小取内容区，是因为它对应 `with_inner_size`。
-/// 两者各取各的，重启后窗口不会因为标题栏高度而逐次变大或变小。
+/// Position uses the outer frame (including the title bar) because `ViewportBuilder::with_position`
+/// also sets the outer frame; size uses the inner area because it corresponds to `with_inner_size`.
+/// Taking each from its own source keeps the window from gradually growing or shrinking across restarts because of title-bar height.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WindowState {
     pub(crate) pos: egui::Pos2,
@@ -212,9 +212,9 @@ pub(crate) struct WindowState {
     pub(crate) maximized: bool,
 }
 
-/// 读取 `[Window]` 段。缺段、缺字段或数值明显不合理时返回 `None`，
-/// 调用方据此使用默认尺寸、交给系统决定位置。键名兼容旧版中文写法
-/// （`[窗口]` / `位置` / `大小` / `最大化`）。
+/// Read the `[Window]` section. Return `None` if the section or fields are missing or values look unreasonable;
+/// the caller then uses the default size and lets the system decide the position. Old Chinese key names
+/// (legacy localized names for section, position, size and maximized) are also accepted.
 pub(crate) fn load_window_geometry() -> Option<WindowState> {
     let path = config_path()?;
     let text = fs::read_to_string(&path).ok()?;
@@ -239,7 +239,7 @@ pub(crate) fn load_window_geometry() -> Option<WindowState> {
             continue;
         };
         match key.trim() {
-            // 格式：Position=x,y
+            // Format: Position=x,y
             "Position" | "位置" => {
                 let mut parts = value.split(',');
                 let x = parts.next().and_then(|item| item.trim().parse::<f32>().ok());
@@ -248,7 +248,7 @@ pub(crate) fn load_window_geometry() -> Option<WindowState> {
                     pos = Some(egui::pos2(x, y));
                 }
             }
-            // 格式：Size=w,h
+            // Format: Size=w,h
             "Size" | "大小" => {
                 let mut parts = value.split(',');
                 let w = parts.next().and_then(|item| item.trim().parse::<f32>().ok());
@@ -262,7 +262,7 @@ pub(crate) fn load_window_geometry() -> Option<WindowState> {
         }
     }
     let size = size?;
-    // 容忍手工编辑写的离谱数值：太小的当成没配置，避免窗口打不开。
+    // Tolerate absurd hand-edited values: treat too-small values as unset so the window can still open.
     if !(200.0..=20000.0).contains(&size.x) || !(150.0..=20000.0).contains(&size.y) {
         return None;
     }
@@ -273,8 +273,8 @@ pub(crate) fn load_window_geometry() -> Option<WindowState> {
     })
 }
 
-/// 读取 `[Sidebar]` 段里的收起状态。缺段、缺字段或值不认识时返回 `None`
-/// （调用方按展开处理）。键名兼容旧版中文写法（`[侧栏]` / `收起`）。
+/// Read the collapsed state from the `[Sidebar]` section. Return `None` if the section, field or value is missing/unknown
+/// (the caller treats it as expanded). Legacy localized section/key names for the sidebar are also accepted.
 pub(crate) fn load_sidebar_collapsed() -> Option<bool> {
     let path = config_path()?;
     let text = fs::read_to_string(&path).ok()?;
@@ -302,23 +302,23 @@ pub(crate) fn load_sidebar_collapsed() -> Option<bool> {
     None
 }
 
-/// 系统配置：由工具栏最右侧的配置按钮打开界面修改。
+/// System settings: edited through the interface opened by the rightmost settings button in the toolbar.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct SystemConfig {
-    /// 文件列表是否显示带隐藏 / 系统属性的目录。
+    /// Whether the file list shows entries with Hidden / System attributes.
     pub(crate) show_hidden_system: bool,
-    /// 界面语言，默认英文。
+    /// UI language, English by default.
     pub(crate) language: Language,
-    /// 界面字体 ID（系统 Fonts 目录里的字体文件名）；界面显示其完整字体名。
-    /// 默认按系统语言决定。
+    /// UI font ID (a font file name from the system Fonts directory); the UI shows its full font name.
+    /// The default is chosen from the system language.
     pub(crate) font: String,
-    /// 界面字号（整数 px，8~32）。
+    /// UI font size (integer px, 8-32).
     pub(crate) font_size: u8,
 }
 
-/// 读取 `[System]` 段。缺段、缺字段或值不认识时按默认处理
-/// （隐藏系统目录 + 英文界面 + 系统默认字体 12px）。
-/// 命令行 / 环境变量优先级最高，覆盖后作为本次会话的设置参与三态管理。
+/// Read the `[System]` section. Missing section, fields or unknown values fall back to defaults
+/// (hide system entries + English UI + system default font at 12px).
+/// Command line / environment variables take precedence, and once applied join the three-state management for this session.
 pub(crate) fn load_system_config() -> SystemConfig {
     let mut config = SystemConfig {
         show_hidden_system: false,
@@ -378,8 +378,8 @@ pub(crate) fn load_system_config() -> SystemConfig {
     config
 }
 
-/// 把收藏栏、分栏布局、侧栏状态与窗口几何写回配置文件
-/// （先写临时文件再改名，避免写一半断电留下半截配置）。
+/// Write favorites, pane layout, sidebar state and window geometry back to the config file
+/// (write a temporary file then rename, so a power loss mid-write cannot leave a truncated config).
 pub(crate) fn write_config(
     favorites: &[(String, PathBuf)],
     layout: PaneLayout,
@@ -434,7 +434,7 @@ pub(crate) fn write_config(
         text.push_str(&format!("Pane{index}={}", pane.active));
         for tab in &pane.tabs {
             text.push('|');
-            // 驱动器列表没有路径，留空即可（读回时按「驱动器列表」处理）。
+            // The drives list has no path; leave it empty (read back as "drives list").
             if tab.source == TabSource::Directory {
                 text.push_str(&tab.path.to_string_lossy());
             }
@@ -464,7 +464,7 @@ pub(crate) fn write_config(
             Theme::Rust => "rust",
         }
     ));
-    // [Window] 段头始终保留：没有几何数据时留空，启动时按默认尺寸/位置开窗。
+    // Always keep the [Window] section header: leave it empty when there is no geometry, so startup uses the default size/position.
     text.push_str("\n[Window]\n");
     if let Some(window) = window {
         text.push_str(&format!(
@@ -493,8 +493,8 @@ pub(crate) fn default_favorites() -> Vec<(String, PathBuf)> {
         .unwrap_or_else(|| PathBuf::from("C:\\"));
 
     let mut favorites = vec![(crate::tr("Home", "主目录").to_string(), home.clone())];
-    // 桌面紧跟主目录：优先取系统登记的桌面路径（支持重定向 / OneDrive），
-    // 取不到时退回 USERPROFILE\Desktop。
+    // The desktop follows the home directory: prefer the system-registered desktop path (supports redirection / OneDrive),
+    // falling back to USERPROFILE\Desktop if unavailable.
     #[cfg(windows)]
     let desktop = windows_api::desktop_folder().or_else(|| {
         let fallback = home.join("Desktop");

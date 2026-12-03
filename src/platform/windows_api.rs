@@ -32,9 +32,9 @@ mod imp {
         fn GetKeyState(virtual_key: i32) -> i16;
     }
 
-    /// 直接读取物理按键是否按下。egui 的 Key 事件在 Windows 上不一定带对
-    /// 修饰键状态（且 Ctrl+C/Ctrl+V 会被 egui 拦截转成内部事件），
-    /// 因此 Shift/Ctrl 状态在这里直接查询。
+    /// Read a physical key's down state directly. egui Key events on Windows do not always carry correct
+    /// modifier state (and Ctrl+C/Ctrl+V are intercepted by egui and turned into internal events),
+    /// so Shift/Ctrl state is queried directly here.
     pub fn key_down(virtual_key: i32) -> bool {
         unsafe {
             let async_state = GetAsyncKeyState(virtual_key) as u16 & 0x8000 != 0;
@@ -87,8 +87,8 @@ mod imp {
         data4: [u8; 8],
     }
 
-    /// FOLDERID_Desktop：桌面可能被重定向到 OneDrive 或其它盘，
-    /// 不能简单用 USERPROFILE\Desktop。
+    /// FOLDERID_Desktop: the desktop may be redirected to OneDrive or another drive,
+    /// so USERPROFILE\Desktop cannot be used blindly.
     const FOLDERID_DESKTOP: KnownFolderId = KnownFolderId {
         data1: 0xB4BF_CC3A,
         data2: 0xDB2C,
@@ -111,7 +111,7 @@ mod imp {
         fn CoTaskMemFree(ptr: *mut c_void);
     }
 
-    /// 取系统登记的桌面路径（含重定向 / OneDrive），失败时返回 None。
+    /// Get the system-registered desktop path (including redirection / OneDrive); return None on failure.
     pub fn desktop_folder() -> Option<PathBuf> {
         let mut wide: *mut u16 = std::ptr::null_mut();
         let hr = unsafe {
@@ -135,10 +135,10 @@ mod imp {
         Some(path)
     }
 
-    /// 汉字 → 拼音首字母（A-Z）。用 Win32 把字符转成 GBK(CP936)，再按
-    /// GB2312 一级字库「按拼音排序」的区位码区间查表，避免引入拼音库或维护
-    /// 几千字的映射表。非汉字、二级字库（按部首排序）、无法转换的字符返回 None。
-    /// 边界为 A..Z 各组首字（无 I / U / V 开头的拼音），末位是「座」之后的哨兵。
+    /// Chinese character -> pinyin initial (A-Z). Use Win32 to convert the character to GBK (CP936), then look it up by
+    /// the GB2312 level-1 "pinyin ordered" quwei code ranges, avoiding a pinyin library or a mapping table of
+    /// thousands of characters. Non-Chinese characters, level-2 entries (radical ordered) and unconvertible characters return None.
+    /// Boundaries are the first character of each A..Z group (no pinyin starts with I / U / V), with a sentinel after "Zuo".
     pub fn pinyin_initial(ch: char) -> Option<u8> {
         const BOUNDS: [i32; 24] = [
             1601, 1637, 1833, 2078, 2274, 2302, 2433, 2594, 2787, 3106, 3212, 3472,
@@ -166,7 +166,7 @@ mod imp {
         if written != 2 || bytes[0] < 0xB0 || bytes[0] > 0xD7 || bytes[1] < 0xA1 {
             return None;
         }
-        // 区位码 = (高位字节 - 0xA0) * 100 + (低位字节 - 0xA0)
+        // quwei code = (high byte - 0xA0) * 100 + (low byte - 0xA0)
         let area = (bytes[0] as i32 - 0xA0) * 100 + (bytes[1] as i32 - 0xA0);
         for i in 0..LETTERS.len() {
             if area >= BOUNDS[i] && area < BOUNDS[i + 1] {

@@ -1,4 +1,4 @@
-//! 标签栏：标签切换 / 关闭 / 新建，以及右键加入收藏。
+//! Tab strip: tab switching / closing / creation, and adding to favorites via right-click.
 
 use crate::prelude::*;
 use crate::*;
@@ -18,14 +18,14 @@ impl FileExplorerApp {
         let mut activate = false;
         {
             let pane = &self.panes[pane_index];
-            // 先按分栏可用宽度与标签数量定出统一的宽度上限，避免后面的标签
-            // 因为前面的标签已经占位而被越挤越窄。
+            // First determine a uniform width cap from the pane's available width and the number of tabs, so later tabs
+            // are not squeezed narrower and narrower by the tabs before them.
             let bar_width = ui.available_width();
             let tab_max = tab_width_limit(bar_width, pane.tabs.len());
             ui.horizontal(|ui| {
                 for (index, tab) in pane.tabs.iter().enumerate() {
-                    // 非当前分栏的标签背景淡化呈现"失去焦点"，但文字颜色不变；
-                    // 当前分栏保持完整的选中高亮。
+                    // Tabs in non-current panes have a ghosted background to show "unfocused", but text colors are unchanged;
+                    // the current pane keeps the full selection highlight.
                     let label = match faded_tab_colors {
                         Some((normal_text, selected_text)) => {
                             let color = if index == pane.active {
@@ -47,9 +47,9 @@ impl FileExplorerApp {
                         close_tab = Some(index);
                         activate = true;
                     }
-                    // 右键标签：把该标签所在的文件夹加入收藏栏。
-                    // 已在收藏栏中时给出禁用态提示，避免重复添加。
-                    // 驱动器列表是虚拟视图，没有可收藏的目录。
+                    // Right-click a tab: add its folder to favorites.
+                    // When already in favorites, show a disabled hint to avoid duplicate entries.
+                    // The drives list is a virtual view and has no directory to favorite.
                     let is_drives = tab.source == TabSource::Drives;
                     let already = is_drives || favorite_paths.iter().any(|item| item == &tab.path);
                     response.context_menu(|ui| {

@@ -1,15 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! Rufdir —— Windows 双栏文件管理器。
+//! Rufdir -- Windows dual-pane file manager.
 //!
-//! 代码按功能分模块，`main.rs` 只负责声明模块、重导出内部项与启动程序：
+//! Code is split into modules by feature; `main.rs` only declares modules, re-exports internal items and starts the program:
 //!
-//! - `platform`：Windows API / 外壳 / 文件操作 / 右键菜单 / 图标
-//! - `app`：`FileExplorerApp` 主体、侧栏、分栏、弹窗、快捷键
-//! - `tab` / `pane` / `model`：标签页、分栏与数据模型
-//! - `fonts` / `theme` / `i18n` / `filter`：字体、配色、语言与快速过滤
-//! - `config` / `fileops` / `icons` / `ui` / `util` / `svg_icon`：配置、
-//!   文件操作与通用工具
+//! - `platform`: Windows API / Shell / file operations / context menus / icons
+//! - `app`: `FileExplorerApp` core, sidebar, panes, dialogs, shortcuts
+//! - `tab` / `pane` / `model`: tabs, panes and data models
+//! - `fonts` / `theme` / `i18n` / `filter`: fonts, themes, language and quick filter
+//! - `config` / `fileops` / `icons` / `ui` / `util` / `svg_icon`: config,
+//!   file operations and common utilities
 
 mod prelude;
 
@@ -50,16 +50,16 @@ pub(crate) use util::*;
 use crate::prelude::*;
 
 fn main() -> eframe::Result<()> {
-    // 系统配置要在建 Tab（构造时就会列目录）之前读出并设到全局开关上，
-    // 否则启动时恢复的分栏会按默认值过滤隐藏 / 系统目录；字体与字号也要
-    // 在首帧安装字体前确定，所以四项都在 load_system_config 里一次读完。
+    // System settings must be read and applied to the global switch before creating tabs (construction lists directories),
+    // otherwise restored panes would filter hidden / system entries with defaults; font and size must also
+    // be determined before fonts are installed on the first frame, so all four are read at once in load_system_config.
     let system = load_system_config();
     let font_candidates = font_candidates_for(&system.font);
     let font_size = f32::from(system.font_size);
     set_show_hidden_system(system.show_hidden_system);
-    // 界面语言同样要在建 UI 之前设好。
+    // UI language must likewise be set before building the UI.
     set_language(system.language);
-    // 上次退出时记下的窗口几何：有就按原位置/大小开窗，没有就用默认尺寸。
+    // Window geometry saved at last exit: open at the old position/size if available, otherwise use the default size.
     let saved_window = load_window_geometry();
     let inner_size = saved_window
         .map(|state| [state.inner_size.x, state.inner_size.y])
@@ -68,7 +68,7 @@ fn main() -> eframe::Result<()> {
         .with_inner_size(inner_size)
         .with_min_inner_size([900.0, 600.0])
         .with_app_id("Rufdir");
-    // 窗口标题栏 / 任务栏图标；exe 文件图标另由 Windows 资源（build.rs）提供。
+    // Window title bar / taskbar icon; the exe file icon is provided separately by a Windows resource (build.rs).
     if let Some(icon) = app_icon() {
         viewport = viewport.with_icon(icon);
     }
@@ -83,9 +83,9 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
-    // 标题栏统一显示「软件名 + 版本号」，字体名与字号不再挤占标题栏。
+    // The title bar always shows "app name + version"; font name and size no longer crowd it.
     let title = format!("Rufdir {}", env!("CARGO_PKG_VERSION"));
-    // 配色只解析一次：命令行 > 配置里上次用的 > 默认铁锈色。
+    // Theme is resolved once: command line > last used from config > default Rust.
     let theme = resolve_theme();
     eframe::run_native(
         &title,
@@ -93,7 +93,7 @@ fn main() -> eframe::Result<()> {
         Box::new(move |context| {
             install_chinese_font(&context.egui_ctx, &font_candidates);
             install_font_size(&context.egui_ctx, font_size);
-            // 先按初始配色设置一次，避免首帧闪一下浅色再切深色。
+            // Apply the initial theme once to avoid a light flash before switching to dark on the first frame.
             context.egui_ctx.set_visuals(theme.visuals());
             Ok(Box::new(FileExplorerApp::new(saved_window, theme, system)))
         }),

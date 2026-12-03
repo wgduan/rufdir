@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Build and package Rufdir into a versioned release zip.
+
+Version layout: major.minor.serial.revision
+
+- major:    set explicitly with --major when you decide on a big upgrade
+- minor:    --bump-minor on each GitHub push (or --minor N to set it directly)
+- serial:   incremented by 1 on every local packaging run (or --serial N)
+- revision: set explicitly with --revision / --bump-revision when fixing a bug
+            in an already released version
+
+The version state is stored in package.version at the repository root.
+
+On success the zip is copied to website/downloads and both home pages are
+updated to link to that exact version.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VERSION_FILE = ROOT / "package.version"
+RELEASE_DIR = ROOT / "target" / "release"
+PUBLISH_DIR = ROOT / "publish"
+EXTRACT_DIR = PUBLISH_DIR / "rufdir"
+EXE = RELEASE_DIR / "rufdir.exe"
+CONFIG_TEMPLATE = RELEASE_DIR / "config.ini"
+WEBSITE_DIR = ROOT / "website"
+DOWNLOADS_DIR = WEBSITE_DIR / "downloads"
+PAGES = (WEBSITE_DIR / "index.html", WEBSITE_DIR / "index.zh-CN.html")
+DOWNLOAD_LINK_RE = re.compile(r'href="downloads/Rufdir\.\d+\.\d+\.\d+\.\d+\.zip"')
+EXPECTED_LINK_COUNT = 3
+
+CLEAN_CONFIG_SIZE = 1575
+EXPECTED_ENTRY_COUNT = 15
+ICON_NAMES = [
+    "about.svg",
+    "add-panel.svg",
+    "bw.svg",
+    "drive.svg",
+    "favorites.svg",
+    "folder.svg",
+    "left-right.svg",
+    "refresh.svg",
+    "remove-panel.svg",
+    "setting.svg",
+    "sidebar.svg",
+    "star.svg",
+    "up-down.svg",
+]
+
+
+def fail(message: str) -> "NoReturn":
+    print(f"error: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def read_version() -> list[int]:
+    if not VERSION_FILE.is_file():
+        fail(f"missing version state file: {VERSION_FILE}")
+    text = VERSION_FILE.read_text(encoding="utf-8").strip()
+    parts = text.split(".")
+    if len(parts) != 4 or any(not part.isdigit() for part in parts):
+        fail(f"invalid version state: {text!r} (expected major.minor.serial.revision)")
+    return [int(part) for part in parts]
+
+
+def compute_version(args: argparse.Namespace) -> list[int]:
+    major, minor, serial, revision = read_version()
+    if args.major is not None:
+        major = args.major
+    if args.minor is not None:
+        minor = args.minor
+    if args.bump_minor:
+        minor += 1
+    if args.revision is not None:
+        revision = args.revision
+    if args.bump_revision:
+        revision += 1
+    serial = args.serial if args.serial is not None else serial + 1
+
+    for name, value in (
+        ("major", major),
+        ("minor", minor),
+        ("serial", serial),
+        ("revision", revision),
+    ):
+        if value < 0:
+            fail(f"{name} must be non-negative")
+    return [major, minor, serial, revision]
+
+
+def build_release() -> None:
+    cargo = shutil.which("cargo")
+    if not cargo:
+        fail("cargo not found in PATH")
+    print("building release ...")
+    subprocess.run([cargo, "build", "--release"], cwd=ROOT, check=True)
+
+
+def package_items() -> list[tuple[Path, str]]:
+    items = [
+        (EXE, "rufdir/rufdir.exe"),
+        (CONFIG_TEMPLATE, "rufdir/config.ini"),
+    ]
+    for icon in ICON_NAMES:
+        items.append(
+            (ROOT / "resources" / "icons" / icon, f"rufdir/resources/icons/{icon}")
+        )
+
+    for source, _ in items:
+        if not source.is_file():
+            fail(f"missing source file: {source}")
+
+    config_bytes = CONFIG_TEMPLATE.read_bytes()
+    if len(config_bytes) != CLEAN_CONFIG_SIZE:
+        fail(
+            f"config template must be {CLEAN_CONFIG_SIZE} bytes, got {len(config_bytes)}; "
+            "restore the clean template before packaging"
+        )
+    if b"\r" in config_bytes:
+        fail("config template contains CR; restore the clean LF template before packaging")
+    return items
+
+
+def create_zip(zip_path: Path, items: list[tuple[Path, str]]) -> None:
+    PUBLISH_DIR.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(
+        zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
+    ) as archive:
+        for source, name in items:
+            archive.write(source, name)
+
+
+def verify_zip(zip_path: Path, items: list[tuple[Path, str]]) -> None:
+    expected = [name for _, name in items]
+    with zipfile.ZipFile(zip_path) as archive:
+        names = archive.namelist()
+        if len(names) != EXPECTED_ENTRY_COUNT or set(names) != set(expected):
+            fail(
+                f"unexpected zip entries: {len(names)} entries, "
+                f"expected {EXPECTED_ENTRY_COUNT}"
+            )
+        bad = archive.testzip()
+        if bad is not None:
+            fail(f"CRC check failed for {bad}")
+        for source, name in items:
+            if archive.read(name) != source.read_bytes():
+                fail(f"zip content does not match source: {name}")
+
+
+def extract_and_verify(zip_path: Path, items: list[tuple[Path, str]]) -> None:
+    if EXTRACT_DIR.exists():
+        shutil.rmtree(EXTRACT_DIR)
+    with zipfile.ZipFile(zip_path) as archive:
+        archive.extractall(PUBLISH_DIR)
+    for source, name in items:
+        extracted = PUBLISH_DIR / name
+        if not extracted.is_file() or extracted.read_bytes() != source.read_bytes():
+            fail(f"extracted file does not match source: {name}")
+
+
+def save_version(version: list[int]) -> None:
+    text = ".".join(str(part) for part in version) + "\n"
+    with VERSION_FILE.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def publish_download(zip_path: Path, version: list[int]) -> None:
+    """Copy the release zip to the website and point both pages at this version."""
+    label = ".".join(str(part) for part in version)
+    DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    for old in DOWNLOADS_DIR.glob("Rufdir.*.zip"):
+        old.unlink()
+    target = DOWNLOADS_DIR / zip_path.name
+    shutil.copy2(zip_path, target)
+    if target.read_bytes() != zip_path.read_bytes():
+        fail(f"download copy does not match {zip_path}")
+
+    href = f'href="downloads/Rufdir.{label}.zip"'
+    for page in PAGES:
+        text = page.read_text(encoding="utf-8")
+        updated, count = DOWNLOAD_LINK_RE.subn(href, text)
+        if count != EXPECTED_LINK_COUNT:
+            fail(f"{page}: expected {EXPECTED_LINK_COUNT} download links, found {count}")
+        with page.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(updated)
+    print(f"website download: {target} ({EXPECTED_LINK_COUNT} links per page)")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--major", type=int, help="set the major version")
+    parser.add_argument("--minor", type=int, help="set the minor version")
+    parser.add_argument(
+        "--bump-minor", action="store_true", help="increment minor (GitHub push)"
+    )
+    parser.add_argument("--serial", type=int, help="set the serial instead of +1")
+    parser.add_argument("--revision", type=int, help="set the revision version")
+    parser.add_argument(
+        "--bump-revision", action="store_true", help="increment revision (bug fix)"
+    )
+    parser.add_argument("--no-build", action="store_true", help="skip cargo build")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="print the planned file without changes"
+    )
+    args = parser.parse_args()
+
+    version = compute_version(args)
+    label = ".".join(str(part) for part in version)
+    zip_path = PUBLISH_DIR / f"Rufdir.{label}.zip"
+
+    if args.dry_run:
+        print(f"dry run: {zip_path}")
+        return
+
+    if not args.no_build:
+        build_release()
+    items = package_items()
+    create_zip(zip_path, items)
+    verify_zip(zip_path, items)
+    extract_and_verify(zip_path, items)
+    save_version(version)
+    publish_download(zip_path, version)
+
+    print(f"package: {zip_path}")
+    print(f"version: {label}")
+    print(f"entries: {EXPECTED_ENTRY_COUNT} (CRC ok)")
+    print(f"size: {zip_path.stat().st_size} bytes")
+    print(f"test extract: {EXTRACT_DIR} (byte-identical)")
+
+
+if __name__ == "__main__":
+    main()

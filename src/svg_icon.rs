@@ -1,7 +1,7 @@
-//! 极简 SVG 栅格化：只实现本项目图标用到的子集——`<path d="...">` 里的
-//! M/L/H/V/C/S/Q/T/Z（绝对与相对两种写法、科学计数法、可省略的命令字母），
-//! 按 nonzero 填充规则光栅化，输出 size×size 的 alpha 掩码。
-//! 外部图标的圆弧（`A` / `a`）由 `flatten_arc` 折算成贝塞尔折线。
+//! Minimal SVG rasterization: only the subset used by this project's icons -- `<path d="...">` with
+//! M/L/H/V/C/S/Q/T/Z (absolute and relative forms, scientific notation, omittable command letters),
+//! rasterized with the nonzero fill rule, producing a size x size alpha mask.
+/// Arcs (`A` / `a`) from external icons are flattened into Bezier polylines by `flatten_arc`.
 
 type Point = (f32, f32);
 
@@ -20,8 +20,8 @@ pub fn rasterize(svg: &str, size: u32) -> Vec<u8> {
         return alpha;
     }
 
-    // 按图形实际外框（而不是 viewBox）等比缩放并居中：各图标自带的留白不一样，
-    // 按外框归一会让它们在按钮里看起来一样大。
+    // Scale and center by the shape's actual bounds (not the viewBox): icons carry different built-in padding,
+    // and normalizing by bounds makes them look the same size in buttons.
     let mut bounds = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for path in &fills {
         for subpath in path {
@@ -49,7 +49,7 @@ pub fn rasterize(svg: &str, size: u32) -> Vec<u8> {
             }
         }
     }
-    // 每像素 8×8 超采样，小字号下也能得到自然的灰度过渡。
+    // 8x8 supersampling per pixel keeps smooth gray transitions at small font sizes.
     const SS: u32 = 8;
     let step = 1.0 / SS as f32;
     let total = (SS * SS) as f32;
@@ -74,7 +74,7 @@ pub fn rasterize(svg: &str, size: u32) -> Vec<u8> {
     alpha
 }
 
-/// 取出所有 `d="..."` 属性值。要求属性名前是空白，避免把 `p-id="..."` 误认。
+/// Extract all `d="..."` attribute values. Require whitespace before the attribute name so `p-id="..."` is not mistaken for it.
 fn path_data(svg: &str) -> Vec<String> {
     let bytes = svg.as_bytes();
     let mut result = Vec::new();
@@ -100,7 +100,7 @@ fn path_data(svg: &str) -> Vec<String> {
     result
 }
 
-/// 相对坐标换算：`relative` 为真时在 `base` 上累加。
+/// Relative coordinate conversion: when `relative` is true, accumulate onto `base`.
 fn abs(relative: bool, base: Point, delta: Point) -> Point {
     if relative {
         (base.0 + delta.0, base.1 + delta.1)
@@ -109,14 +109,14 @@ fn abs(relative: bool, base: Point, delta: Point) -> Point {
     }
 }
 
-/// 子路径为空时补上起点（`Z` 之后继续绘制时会出现）。
+/// Add the start point when a subpath is empty (can happen after `Z` followed by more drawing).
 fn ensure_start(current: &mut Vec<Point>, point: Point) {
     if current.is_empty() {
         current.push(point);
     }
 }
 
-/// 把一条 path 的 d 串展开成若干子路径，坐标已经换算到像素空间。
+/// Expand a path's d string into subpaths with coordinates already converted to pixel space.
 fn walk(data: &str, scale: f32, ox: f32, oy: f32, out: &mut Vec<Vec<Point>>) {
     let mut cursor = Cursor {
         bytes: data.as_bytes(),
@@ -152,7 +152,7 @@ fn walk(data: &str, scale: f32, ox: f32, oy: f32, out: &mut Vec<Vec<Point>>) {
                     current.clear();
                 }
                 current.push(to_px(pos));
-                // M 后面继续跟坐标时按 L 处理。
+                // Coordinates following M are treated as L.
                 command = if relative { b'l' } else { b'L' };
                 control = None;
             }
@@ -210,7 +210,7 @@ fn walk(data: &str, scale: f32, ox: f32, oy: f32, out: &mut Vec<Vec<Point>>) {
                     else {
                         break;
                     };
-                    // S：上一个控制点以当前点为轴镜像。
+                    // S: mirror the previous control point around the current point.
                     let first = match control {
                         Some(previous) => {
                             (2.0 * pos.0 - previous.0, 2.0 * pos.1 - previous.1)
@@ -248,7 +248,7 @@ fn walk(data: &str, scale: f32, ox: f32, oy: f32, out: &mut Vec<Vec<Point>>) {
                     };
                     (handle, abs(relative, pos, (x, y)))
                 };
-                // 二次曲线升阶成三次，统一走同一套展开。
+                // Promote quadratic curves to cubic so all curves use the same expansion.
                 let first = (
                     pos.0 + 2.0 / 3.0 * (handle.0 - pos.0),
                     pos.1 + 2.0 / 3.0 * (handle.1 - pos.1),
@@ -337,8 +337,8 @@ fn distance(a: Point, b: Point) -> f32 {
     ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt()
 }
 
-/// 椭圆弧（`A` / `a`）转成折线：按 SVG 规范的端点参数化求出圆心与起始角，
-/// 再切成不超过 90° 的若干段、每段用三次贝塞尔逼近。外部图标的弧线全靠这里。
+/// Convert an elliptical arc (`A` / `a`) to a polyline: solve for the center and start angle with endpoint
+/// parameterization from the SVG spec, then split into segments of at most 90 degrees and approximate each with a cubic Bezier. External icon arcs rely entirely on this.
 fn flatten_arc(
     from: Point,
     rx: f32,
@@ -359,7 +359,7 @@ fn flatten_arc(
     let (dx, dy) = ((from.0 - to.0) * 0.5, (from.1 - to.1) * 0.5);
     let x1 = cos_phi * dx + sin_phi * dy;
     let y1 = -sin_phi * dx + cos_phi * dy;
-    // 半径不足以连接两端点时按规范同比放大到刚好够。
+    // If the radius is too small to connect the endpoints, scale it up per the spec until it just fits.
     let lambda = x1 * x1 / (rx * rx) + y1 * y1 / (ry * ry);
     if lambda > 1.0 {
         let factor = lambda.sqrt();
@@ -397,7 +397,7 @@ fn flatten_arc(
             center.1 + rx * sin_phi * angle.cos() + ry * cos_phi * angle.sin(),
         )
     };
-    // 参数方程的导数，用来算贝塞尔控制点。
+    // Derivative of the parametric equation, used to compute Bezier control points.
     let derivative_at = |angle: f32| -> Point {
         (
             -rx * cos_phi * angle.sin() - ry * sin_phi * angle.cos(),
@@ -417,12 +417,12 @@ fn flatten_arc(
     }
 }
 
-/// 从 `u` 转到 `v` 的有向夹角（弧度，逆时针为正）。
+/// Directed angle from `u` to `v` in radians (counter-clockwise positive).
 fn angle_between(ux: f32, uy: f32, vx: f32, vy: f32) -> f32 {
     (ux * vy - uy * vx).atan2(ux * vx + uy * vy)
 }
 
-/// nonzero 填充规则下的环绕数；子路径按隐式闭合处理。
+/// Winding number under the nonzero fill rule; subpaths are treated as implicitly closed.
 fn winding(subpaths: &[Vec<Point>], x: f32, y: f32) -> i32 {
     let mut winding = 0;
     for subpath in subpaths {
@@ -466,7 +466,7 @@ impl<'a> Cursor<'a> {
         self.bytes.get(self.index).copied()
     }
 
-    /// 解析一个数字：支持正负号、小数点、指数，数字之间的分隔符可以省略。
+    /// Parse a number: allow signs, decimal points and exponents; separators between numbers may be omitted.
     fn number(&mut self) -> Option<f32> {
         self.skip_separators();
         let start = self.index;

@@ -263,9 +263,9 @@ mod imp {
         format!("HRESULT 0x{:08X}", hr as u32)
     }
 
-    /// 显示一组文件/文件夹的 Windows 原生右键菜单。
-    /// 单个路径时等价于单项菜单；多个路径时用 IShellItemArray 组装，
-    /// 让剪切 / 复制 / 删除等命令一次性作用于整个选中集合（与资源管理器一致）。
+    /// Show the native Windows context menu for a set of files/folders.
+    /// A single path is equivalent to a single-item menu; for multiple paths an IShellItemArray is built so
+    /// commands such as Cut / Copy / Delete act on the whole selection at once (like Explorer).
     pub fn show_multi(
         ctx: &egui::Context,
         paths: &[PathBuf],
@@ -299,7 +299,7 @@ mod imp {
         result
     }
 
-    /// 多项菜单：把每个路径转成绝对 PIDL，组成 IShellItemArray 后再取 IContextMenu。
+    /// Multi-item menu: convert each path to an absolute PIDL, build an IShellItemArray and then get IContextMenu.
     fn show_array(
         ctx: &egui::Context,
         paths: &[PathBuf],
@@ -333,7 +333,7 @@ mod imp {
                 &mut array,
             )
         };
-        // 数组已复制 PIDL，可以立即释放。
+        // The array has copied the PIDLs, so they can be released immediately.
         free_pidls(&pidls);
         if hr < 0 || array.is_null() {
             return Err(hresult_message(hr));
@@ -397,8 +397,8 @@ mod imp {
         }
 
         let shell_vtbl = unsafe { &**(shell_item as *const *const IShellItemVtbl) };
-        // 用 IShellItem::BindToHandler(BHID_SFUIObject) 获取 IContextMenu。
-        // 这是单项目右键菜单的标准方式，得到的 IContextMenu 能正确执行 InvokeCommand。
+        // Get IContextMenu via IShellItem::BindToHandler(BHID_SFUIObject).
+        // This is the standard way for single-item context menus; the resulting IContextMenu executes InvokeCommand correctly.
         let mut cm: *mut c_void = null_mut();
         let hr = unsafe {
             (shell_vtbl.bind_to_handler)(
@@ -419,7 +419,7 @@ mod imp {
         result
     }
 
-    /// 弹出菜单并执行用户选择的命令。cm 的所有权交给本函数，由本函数负责释放。
+    /// Show the popup menu and execute the chosen command. Ownership of cm is transferred here and released here.
     fn run_popup_menu(
         ctx: &egui::Context,
         cm: *mut c_void,
@@ -496,8 +496,8 @@ mod imp {
         let mut invoke_error: Option<String> = None;
         if command > 0 {
             let cmd = (command as u32) - first_cmd;
-            // 取出菜单项对应的 Unicode verb（如 open / delete / rename / properties）。
-            // 该 Shell 实现不接受整数或 ANSI verb，必须用 CMINVOKECOMMANDINFOEX + Unicode verb。
+            // Get the Unicode verb for the chosen menu item (e.g. open / delete / rename / properties).
+            // This Shell implementation does not accept integer or ANSI verbs; CMINVOKECOMMANDINFOEX with a Unicode verb is required.
             let mut verb_buf_w = [0u16; 128];
             let mut reserved: u32 = 0;
             let gcs_w_hr = unsafe {

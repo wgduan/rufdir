@@ -1,4 +1,4 @@
-//! 快捷键与图标轮询。
+//! Shortcuts and icon polling.
 
 use crate::prelude::*;
 use crate::*;
@@ -14,8 +14,8 @@ impl FileExplorerApp {
                     egui::TextureOptions::default(),
                 ),
             );
-            // 驱动器与普通文件夹分开缓存，避免先显示驱动器列表后，
-            // Shell 返回的盘符图标覆盖所有文件夹共用的 __folder__。
+            // Cache drives and ordinary folders separately, so drive icons returned by the Shell do not
+            // overwrite the shared __folder__ icon after the drives list has been shown.
             self.icons.insert(
                 "__drive__".to_string(),
                 self.icons["__folder__"].clone(),
@@ -53,14 +53,14 @@ impl FileExplorerApp {
         }
     }
 
-    /// 全局键盘操作（与 Windows 资源管理器一致）：
-    /// Delete 移入回收站，Shift+Delete 彻底删除，
-    /// Ctrl+C 复制选中项到剪贴板，Ctrl+V 把剪贴板中的文件粘贴到当前文件夹。
+    /// Global keyboard actions (same as Windows Explorer):
+    /// Delete moves to the Recycle Bin, Shift+Delete deletes permanently,
+    /// Ctrl+C copies the selection to the clipboard, Ctrl+V pastes clipboard files into the current folder.
     ///
-    /// egui 在 Windows 上会把 Shift+Delete 识别成"剪切"（Event::Cut）并吞掉
-    /// Delete 按键事件，Ctrl+C / Ctrl+V 也会被转成内部事件；同时修饰键状态
-    /// 在 Key 事件里并不可靠。因此这里不依赖 egui 事件，直接轮询 Windows
-    /// 物理键盘状态，用下降/上升沿识别按键。
+    /// On Windows, egui treats Shift+Delete as "Cut" (Event::Cut) and swallows the
+    /// Delete key event; Ctrl+C / Ctrl+V are also turned into internal events, and modifier state
+    /// in Key events is unreliable. So we do not rely on egui events here; we poll the Windows
+    /// physical keyboard state directly and detect keys with falling/rising edges.
     pub(crate) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         const VK_SHIFT: i32 = 0x10;
         const VK_CONTROL: i32 = 0x11;
@@ -72,16 +72,16 @@ impl FileExplorerApp {
         const VK_ESCAPE: i32 = 0x1B;
         const VK_MENU: i32 = 0x12; // Alt
 
-        // 轮询需要持续重绘（eframe 默认只在有事件时重绘）。
-        // 30ms 足够覆盖真人按键的按住时长，又不会让空闲时 CPU 占用过高。
-        // 窗口失焦时不需要检测文件快捷键，停止轮询让程序完全空闲；
-        // 重新获得焦点时 winit 会自动触发一次重绘。
+        // Polling needs continuous repaints (eframe repaints only on events by default).
+        // 30ms is long enough to cover real key press durations without keeping the CPU busy when idle.
+        // No need to detect file shortcuts when the window is unfocused; stop polling to let the program go fully idle;
+        // winit automatically triggers a repaint when focus returns.
         if ctx.input(|input| input.focused) {
             ctx.request_repaint_after(Duration::from_millis(30));
         }
 
-        // 与 Windows 一致：点击地址栏以外的地方时，让地址栏失去焦点，
-        // 否则 egui 会一直保留文本框焦点，文件快捷键将被永久屏蔽。
+        // Same as Windows: clicking outside the address bar removes its focus,
+        // otherwise egui keeps the text field focused and file shortcuts are blocked forever.
         let (primary_clicked, pointer_pos) = ctx.input(|input| {
             (
                 input.pointer.primary_clicked(),
@@ -89,7 +89,7 @@ impl FileExplorerApp {
             )
         });
         if primary_clicked {
-            // 地址栏和快速过滤输入框都允许保留 egui 焦点，点其它地方才让位。
+            // Both the address bar and the quick-filter input may keep egui focus; clicking elsewhere yields.
             let inside_edit = pointer_pos.map_or(false, |pos| {
                 self.path_edit_rect
                     .map_or(false, |rect| rect.contains(pos))
@@ -106,8 +106,8 @@ impl FileExplorerApp {
             }
         }
 
-        // GetAsyncKeyState 是全局状态，窗口没有键盘焦点时不能响应，
-        // 否则切到别的程序按快捷键会误删本程序里的文件。
+        // GetAsyncKeyState is global state and must be ignored when the window has no keyboard focus,
+        // otherwise pressing shortcuts in another app could delete files in this one by mistake.
         let window_focused = ctx.input(|input| input.focused);
         let down = |vk: i32| window_focused && windows_api::key_down(vk);
         let (egui_shift, cut_event) = ctx.input(|input| {
@@ -119,9 +119,9 @@ impl FileExplorerApp {
                     .any(|event| matches!(event, egui::Event::Cut)),
             )
         });
-        // Windows 上 egui 把 Shift+Delete 识别成"剪切"并生成 Event::Cut，
-        // 因此它也是 Shift+Delete 的可靠信号；三个来源取或。Ctrl+X 同样会
-        // 产生 Event::Cut，需要排除，避免被误判成 Shift+Delete。
+        // On Windows, egui treats Shift+Delete as "Cut" and generates Event::Cut,
+        // so it is also a reliable signal for Shift+Delete; the three sources are OR'ed. Ctrl+X also
+        // generates Event::Cut and must be excluded to avoid being mistaken for Shift+Delete.
         let ctrl_down = down(VK_CONTROL);
         let shift_held = down(VK_SHIFT) || egui_shift || (cut_event && !ctrl_down);
         let delete_down = down(VK_DELETE);
@@ -144,10 +144,10 @@ impl FileExplorerApp {
         self.prev_ctrl_a_down = ctrl_a_down;
         self.prev_esc_down = esc_down;
 
-        // 快速过滤：只检测字母 / 数字键的「刚按下」上升沿（VK_0..9、VK_A..Z），
-        // 与现有快捷键一致用 GetAsyncKeyState 轮询；Ctrl / Alt 组合不触发。
+        // Quick filter: only detect the "just pressed" rising edge of letter / digit keys (VK_0..9, VK_A..Z),
+        // polled with GetAsyncKeyState like the other shortcuts; Ctrl / Alt combinations do not trigger.
         let alt_down = down(VK_MENU);
-        // 过滤输入框聚焦时，文件快捷键让位给文本编辑（Ctrl+A / Ctrl/C 等）。
+        // While the filter input is focused, file shortcuts yield to text editing (Ctrl+A / Ctrl/C etc.).
         let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
         let mut typed: Option<char> = None;
         for index in 0..36usize {
@@ -172,20 +172,20 @@ impl FileExplorerApp {
             self.prev_alnum[index] = pressed;
         }
 
-        // Esc 优先关闭过滤框，并消费掉这一帧的 Esc，避免同时取消剪切 / 关弹窗。
+        // Esc first closes the filter box and consumes this frame's Esc, so it does not also cancel cut / close a dialog.
         if esc_pressed && self.filter_open {
             self.filter_open = false;
             self.filter_query.clear();
             return;
         }
 
-        // 地址栏开始编辑时退出过滤，避免两处输入互相抢字符。
+        // When the address bar starts editing, exit filtering so the two inputs do not steal each other's characters.
         if self.path_edit_focused && self.filter_open {
             self.filter_open = false;
             self.filter_query.clear();
         }
 
-        // 弹窗 / 确认框 / 拖拽期间不接受新的过滤输入。
+        // No new filter input while a dialog / confirmation / drag is active.
         let filter_blocked = self.path_edit_focused
             || self.pending_permanent_delete.is_some()
             || self.pending_transfer.is_some()
@@ -200,16 +200,16 @@ impl FileExplorerApp {
                     self.filter_query.push(character);
                     self.filter_focus_pending = true;
                 } else if !filter_edit_focused {
-                    // 输入框失焦（例如点过文件列表）时继续追加字符并重新聚焦。
+                    // When the input loses focus (e.g. after clicking the file list), keep appending characters and refocus it.
                     self.filter_query.push(character);
                     self.filter_focus_pending = true;
                 }
-                // 输入框已聚焦时交给 TextEdit 自己处理，避免字符重复。
+                // When the input is already focused, let TextEdit handle it to avoid duplicate characters.
             }
         }
 
-        // 地址栏编辑期间、确认框弹出期间、或系统配置 / 关于窗口打开期间，
-        // 快捷键不触发文件操作。
+        // While the address bar is editing, a confirmation dialog is open, or system settings / About is open,
+        // shortcuts do not trigger file operations.
         if self.path_edit_focused
             || self.pending_permanent_delete.is_some()
             || self.pending_transfer.is_some()
@@ -220,8 +220,8 @@ impl FileExplorerApp {
             return;
         }
 
-        // 拖拽期间：Esc 中断这次拖拽（松手后不再弹确认框），
-        // 其它文件快捷键一律不响应，避免拖着文件时误删、误粘贴。
+        // During a drag: Esc aborts the drag (no confirmation after release),
+        // and all other file shortcuts are ignored to avoid accidental deletes or pastes while dragging files.
         if self.drag_payload.is_some() {
             if esc_pressed {
                 self.drag_payload = None;
@@ -231,7 +231,7 @@ impl FileExplorerApp {
         }
 
         if select_all_pressed {
-            // Ctrl+A 只全选当前可见项，否则过滤时会把被隐藏的文件一起选上。
+            // Ctrl+A selects only currently visible items, otherwise filtering would also select hidden files.
             let filtering = self.filter_open;
             let query = if filtering {
                 self.filter_query.to_lowercase()
@@ -253,10 +253,10 @@ impl FileExplorerApp {
             self.set_info(crate::tf!("{} items selected", "已选中 {} 个项目", selected_count));
         }
 
-        // 当前分栏的全部选中项（多选）：(路径, 名称)，按下标顺序排列。
+        // All selected items in the current pane (multi-select): (path, name), ordered by index.
         let selected: Vec<(PathBuf, String)> = {
-            // 过滤中被隐藏的选中项不参与复制 / 剪切 / 删除 / 打开，
-            // 避免「只看得见 3 个却一次操作 30 个」。
+            // Selected items hidden by the filter do not take part in copy / cut / delete / open,
+            // avoiding "only 3 visible but 30 operated on" surprises.
             let filtering = self.filter_open;
             let query = if filtering {
                 self.filter_query.to_lowercase()
@@ -278,7 +278,7 @@ impl FileExplorerApp {
             selected.iter().map(|(path, _)| path.clone()).collect();
         let selected_summary = selection_summary(&selected);
 
-        // 与 Windows 一致：Esc 取消剪切标记并释放剪贴板。
+        // Same as Windows: Esc cancels the cut mark and releases the clipboard.
         if esc_pressed && !self.cut_paths.is_empty() {
             self.cut_paths.clear();
             windows_fileops::clear_clipboard();
@@ -300,7 +300,7 @@ impl FileExplorerApp {
             }
         }
         if copy_pressed {
-            // 新的复制操作会覆盖剪切标记。
+            // A new copy operation overwrites the cut mark.
             self.cut_paths.clear();
             if selected_paths.is_empty() {
                 self.set_alert(crate::tr("Select files or folders to copy first", "请先选中要复制的文件或文件夹").to_string());
@@ -315,8 +315,8 @@ impl FileExplorerApp {
             self.set_alert(crate::tr("Cannot paste into the drive list; open a drive first", "驱动器列表不能粘贴，请先进入某个驱动器").to_string());
         } else if paste_pressed {
             let files = windows_fileops::clipboard_files();
-            // 剪贴板声明为 MOVE 时执行剪切移动（源会被移走），
-            // 这样资源管理器里 Ctrl+X 的文件在本程序粘贴同样是移动。
+            // When the clipboard declares MOVE, perform a cut move (the source is removed),
+            // so files cut with Ctrl+X in Explorer are also moved when pasted here.
             let is_move = windows_fileops::clipboard_is_move();
             if files.is_empty() {
                 self.set_alert(crate::tr("No files to paste in the clipboard", "剪贴板中没有可粘贴的文件").to_string());
@@ -330,7 +330,7 @@ impl FileExplorerApp {
                     message.push_str(&crate::tf!(", {} failed", "，失败 {} 个", failures.len()));
                 }
                 if is_move && failures.is_empty() {
-                    // 与 Windows 一致：一次剪切只能粘贴一次，完成后清空剪贴板。
+                    // Same as Windows: one cut can be pasted only once; the clipboard is cleared afterwards.
                     windows_fileops::clear_clipboard();
                 }
                 if failures.is_empty() {
@@ -339,7 +339,7 @@ impl FileExplorerApp {
                     self.set_alert(message);
                 }
                 self.cut_paths.clear();
-                // 刷新内容发生变化的分栏：目标目录必刷，剪切时源目录也要刷。
+                // Refresh panes whose content changed: always the target directory, and the source too when cutting.
                 let mut affected: Vec<PathBuf> = if is_move {
                     files
                         .iter()
@@ -358,14 +358,14 @@ impl FileExplorerApp {
             }
         }
         if delete_pressed && self.panes[self.active_pane].active_tab().source == TabSource::Drives {
-            // 驱动器列表里的"条目"是盘符，不能走删除逻辑。
+            // "Items" in the drives list are drive letters and must not go through delete logic.
             self.set_alert(crate::tr("Drives cannot be deleted", "驱动器不能被删除").to_string());
         } else if delete_pressed {
             if selected_paths.is_empty() {
                 self.set_alert(crate::tr("Select files or folders to delete first", "请先选中要删除的文件或文件夹").to_string());
             } else if shift_held {
-                // 与 Windows 一致：彻底删除前需要确认。用程序内确认框，
-                // 不依赖系统 Shell 对话框，保证一定有可见反馈。
+                // Same as Windows: permanent deletion needs confirmation. Use our own confirmation dialog,
+                // not a system Shell dialog, so there is always visible feedback.
                 let describe = if selected.len() == 1 {
                     format!("“{}”", selected[0].1)
                 } else {

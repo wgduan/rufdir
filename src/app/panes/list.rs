@@ -1,4 +1,4 @@
-//! 文件列表：排序表头、图标请求、底部状态栏、行绘制与交互落地。
+//! File list: sort header, icon requests, bottom status bar, row drawing and interaction handling.
 
 use super::FileListOutcome;
 use crate::prelude::*;
@@ -7,21 +7,68 @@ use crate::*;
 impl FileExplorerApp {
     pub(crate) fn draw_sort_header(&mut self, pane_index: usize, ui: &mut egui::Ui) {
         let mut sort_column = None;
+        let header_height = ui.text_style_height(&egui::TextStyle::Button) + 6.0;
+        let (name_width, size_width, labels) = {
+            let pane = &mut self.panes[pane_index];
+            pane.active_mut().ensure_row_cache(ui);
+            let tab = pane.active_tab();
+            let cache = tab.row_cache.as_ref().expect("row cache");
+            (
+                cache.name_width,
+                cache.size_width,
+                [
+                    tab.sort_label(SortColumn::Name, crate::tr("Name", "名称")),
+                    tab.sort_label(SortColumn::Size, crate::tr("Size", "大小")),
+                    tab.sort_label(SortColumn::Modified, crate::tr("Modified", "修改时间")),
+                ],
+            )
+        };
+
+        // Draw header labels at the same offsets as the file-row cells: the name column starts
+        // after the row's 4 px inset and 20 px icon slot, size/time at the cached column offsets.
+        // Using interact + painter instead of Button removes the button background and border.
+        let left = ui.available_rect_before_wrap().left();
+        let top = ui.cursor().min.y;
+        let offsets = [24.0, name_width, name_width + size_width];
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        for (index, (column, label)) in [SortColumn::Name, SortColumn::Size, SortColumn::Modified]
+            .into_iter()
+            .zip(labels)
+            .enumerate()
         {
-            let tab = self.panes[pane_index].active_tab();
-            ui.horizontal(|ui| {
-                if ui.button(tab.sort_label(SortColumn::Name, crate::tr("Name", "名称"))).clicked() {
-                    sort_column = Some(SortColumn::Name);
-                }
-                if ui.button(tab.sort_label(SortColumn::Size, crate::tr("Size", "大小"))).clicked() {
-                    sort_column = Some(SortColumn::Size);
-                }
-                if ui.button(tab.sort_label(SortColumn::Modified, crate::tr("Modified", "修改时间"))).clicked() {
-                    sort_column = Some(SortColumn::Modified);
-                }
-                // 项目数量与选中信息统一由分栏底部状态栏展示，这里不再重复。
-            });
+            let x = left + offsets[index];
+            let width = if index + 1 < offsets.len() {
+                offsets[index + 1] - offsets[index]
+            } else {
+                (ui.available_width() - offsets[index]).max(60.0)
+            };
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(x, top),
+                egui::vec2(width.max(20.0), header_height),
+            );
+            let response = ui.interact(
+                rect,
+                egui::Id::new(("sort_header", pane_index, index)),
+                egui::Sense::click(),
+            );
+            let color = if response.hovered() {
+                ui.visuals().widgets.hovered.text_color()
+            } else {
+                ui.visuals().widgets.inactive.text_color()
+            };
+            ui.painter().text(
+                egui::pos2(x, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                label,
+                font.clone(),
+                color,
+            );
+            if response.clicked() {
+                sort_column = Some(column);
+            }
         }
+        ui.add_space(header_height);
+
         if let Some(column) = sort_column {
             self.panes[pane_index].active_mut().toggle_sort(column);
         }
@@ -40,8 +87,8 @@ impl FileExplorerApp {
                 }
             }
         }
-        // 真实图标交给后台线程提取；UI 线程只提交请求，不等待 Shell 调用。
-        // 默认图标已经在 poll_icons 中加载，所以目录切换时不会卡顿。
+        // Real icons are extracted on a background thread; the UI thread only submits requests and never waits on Shell calls.
+        // Default icons are already loaded in poll_icons, so directory switches do not stutter.
         for (key, path) in icon_specs {
             if self.loaded_real_icons.contains(&key) || self.pending_icons.contains(&key) {
                 continue;
@@ -59,8 +106,8 @@ impl FileExplorerApp {
         ui: &mut egui::Ui,
         is_active: bool,
     ) {
-        // 分栏底部状态栏：先占住底部空间，再画文件列表。列表是
-        // `auto_shrink([false,false])` 会吃掉整块剩余高度，否则状态栏会被顶出可视区。
+        // Pane bottom status bar: reserve the bottom space first, then draw the file list. The list is
+        // `auto_shrink([false,false])` and would eat all remaining height, pushing the status bar out of view.
         {
             let tab = self.panes[pane_index].active_tab();
             let item_count = tab.entries.len();
@@ -83,11 +130,11 @@ impl FileExplorerApp {
             } else if selected_dirs == 0 {
                 crate::tf!("{selected_count} items selected · total {} · {item_count} items in all", "已选中 {selected_count} 个项目 · 合计 {} · 共 {item_count} 个项目", format_bytes(selected_bytes))
             } else {
-                // 文件夹的大小不在这里统计（要递归遍历，代价太大），单独说明数量。
+                // Folder sizes are not computed here (a recursive walk would be too expensive); show the item count instead.
                 crate::tf!("{selected_count} items selected ({selected_dirs} folders) · files total {} · {item_count} items in all", "已选中 {selected_count} 个项目（含 {selected_dirs} 个文件夹）· 文件合计 {} · 共 {item_count} 个项目", format_bytes(selected_bytes))
             };
 
-            // 快速过滤输入框只出现在「当前选中的文件列表栏」底部状态栏。
+            // The quick-filter input appears only in the bottom status bar of the currently active file-list pane.
             let show_filter = is_active && self.filter_open;
             let query = if show_filter {
                 self.filter_query.to_lowercase()
@@ -173,22 +220,22 @@ impl FileExplorerApp {
         let mut secondary_index = None;
         let mut clear_selection = false;
         let mut activate = false;
-        // 拖拽：本帧开始的拖拽（源路径 + 悬浮标签）、是否本帧松手，
-        // 以及本栏可用的落点（整栏背景 + 文件夹行/面包屑级别）。
+        // Drag: the drag started this frame (source paths + floating label), whether released this frame,
+        // and the drop targets available in this pane (whole-pane background + folder-row/breadcrumb level).
         let mut drag_start: Option<(Vec<PathBuf>, String)> = None;
         let mut drag_released = false;
         let mut drop_zone: Option<(egui::Rect, PathBuf)> = None;
         let mut drop_targets: Vec<(egui::Rect, PathBuf)> = crumb_drops;
-        // 点击时的修饰键：egui 事件里的修饰键在 Windows 上并不可靠，
-        // 与快捷键保持一致，直接读取物理键盘状态。
+        // Modifier keys on click: egui's modifier state in events is unreliable on Windows,
+        // so read the physical keyboard state directly, consistent with the shortcuts.
         let (ctrl_click, shift_click) = ui.input(|input| {
             (
                 input.focused && windows_api::key_down(0x11),
                 input.focused && windows_api::key_down(0x10),
             )
         });
-        // 排版缓存只在目录内容 / 缩放变化时重建，不再每帧重新量文字。
-        // 先建缓存：底部状态栏要用缓存里的检索键统计过滤后的可见条数。
+        // The layout cache is rebuilt only when directory content or scaling changes; text is no longer measured every frame.
+        // Build the cache first: the bottom status bar uses its search keys to count visible rows after filtering.
         {
             let tab = self.panes[pane_index].active_mut();
             tab.ensure_row_cache(ui);
@@ -202,7 +249,7 @@ impl FileExplorerApp {
             let size_width = cache.size_width;
             let time_width = cache.time_width;
 
-            // 内容宽度可以大于当前分栏宽度，由横向滚动条承载，分栏本身宽度不变。
+            // Content width may exceed the pane width, carried by the horizontal scrollbar; the pane itself keeps its width.
             let viewport_width = ui.available_width();
             let content_width = (viewport_width).max(
                 name_width
@@ -212,8 +259,8 @@ impl FileExplorerApp {
                     + 8.0,
             );
 
-            // 本栏文件列表区（不含表头与底部状态栏）：拖拽落点判断用，
-            // 也是拖拽时高亮的范围。驱动器列表是虚拟视图，不能作为落点。
+            // This pane's file-list area (excluding header and bottom status bar): used for drop-target hit testing,
+            // and also the region highlighted during a drag. The drives list is a virtual view and cannot be a drop target.
             if tab.source == TabSource::Directory {
                 drop_zone = Some((ui.available_rect_before_wrap(), tab.path.clone()));
             }
@@ -223,16 +270,16 @@ impl FileExplorerApp {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.set_width(content_width);
-                    // 用 interact 做空白区域的命中检测（不参与布局，
-                    // 不会把文件表格挤到下方）。先注册，后加入的文件行
-                    // 优先级更高，点击文件名仍然命中文件本身。
+                    // Use interact for hit-testing the empty area (it does not participate in layout,
+                    // so it will not push the file table down). Registering it first means later file rows
+                    // have higher priority, so clicking a file name still hits the file itself.
                     let background = ui.interact(
                         ui.available_rect_before_wrap(),
                         egui::Id::new(("files_background", pane_index)),
                         egui::Sense::click(),
                     );
                     if background.clicked() {
-                        // 点击列表空白处取消全部选中（与 Windows 一致）。
+                        // Clicking empty list space clears the selection (same as Windows).
                         clear_selection = true;
                     }
                     if background.secondary_clicked() {
@@ -241,10 +288,10 @@ impl FileExplorerApp {
                             context_target = Some((tab.path.clone(), pos, false));
                         }
                     }
-                    // 每一行都按整行宽度自绘：选中/悬停时整行铺底色，
-                    // 而不是只高亮文件名那一小截（与资源管理器一致）。
+                    // Each row paints itself across the full row width: selection/hover fills the whole row,
+                    // rather than highlighting only the file-name part (same as Explorer).
                     let row_height = ui.text_style_height(&egui::TextStyle::Button) + 6.0;
-                    // 过滤只作用于当前激活栏；被隐藏的行不占位、不参与绘制与交互。
+                    // Filtering applies only to the active pane; hidden rows take no space and take no part in drawing or interaction.
                     let filter_query = if is_active && self.filter_open {
                         self.filter_query.to_lowercase()
                     } else {
@@ -280,7 +327,7 @@ impl FileExplorerApp {
                         let text_color = if selected {
                             visuals.selection.stroke.color
                         } else if cut_paths.contains(&entry.path) {
-                            // 剪切中的条目文字淡化。
+                            // Ghost text for items being cut.
                             mix_color(
                                 visuals.widgets.inactive.text_color(),
                                 visuals.panel_fill,
@@ -309,7 +356,7 @@ impl FileExplorerApp {
                             );
                             left += 20.0;
                         }
-                        // 复用缓存的 Galley，仅覆盖文字颜色（选中/剪切淡化）。
+                        // Reuse the cached Galley and only override the text color (selected / cut-ghosted).
                         let draw_cell = |galley: &Arc<egui::Galley>, x: f32| {
                             let pos = egui::Align2::LEFT_CENTER
                                 .anchor_size(
@@ -346,9 +393,9 @@ impl FileExplorerApp {
                                 open_file = Some(entry.path.clone());
                             }
                         }
-                        // 文件夹行本身就是更精确的落点：拖到哪里就放进那个子目录。
-                        // 横向滚动时行矩形会超出分栏可视区，先按列表区裁剪，
-                        // 否则长名字的行会"伸进"旁边那一栏、抢掉它的落点。
+                        // A folder row is itself a more precise drop target: dropping there puts items into that subdirectory.
+                        // While scrolling horizontally, row rects extend beyond the pane's visible area; clip them to the list area first,
+                        // otherwise a long-name row would "reach into" the neighbouring pane and steal its drop target.
                         if entry.is_dir && tab.source == TabSource::Directory {
                             let visible = match &drop_zone {
                                 Some((list_rect, _)) => rect.intersect(*list_rect),
@@ -358,8 +405,8 @@ impl FileExplorerApp {
                                 drop_targets.push((visible, entry.path.clone()));
                             }
                         }
-                        // 拖拽：按在已选中的行上时带走整个选中集合，
-                        // 按在未选中的行上只拖这一项（与资源管理器一致）。
+                        // Drag: pressing on an already selected row drags the whole selection,
+                        // pressing on an unselected row drags only that item (same as Explorer).
                         if tab.source == TabSource::Directory {
                             if response.drag_started() {
                                 activate = true;
@@ -432,7 +479,7 @@ impl FileExplorerApp {
         if activate {
             self.active_pane = pane_index;
         }
-        // 刷新本栏的落点（供其它分栏拖拽过来时命中）。
+        // Refresh this pane's drop targets (so drags from other panes can hit them).
         if self.pane_drop_zones.len() <= pane_index {
             self.pane_drop_zones.resize_with(pane_index + 1, PaneDropZones::default);
         }
@@ -440,7 +487,7 @@ impl FileExplorerApp {
             base: drop_zone,
             inner: drop_targets,
         };
-        // 分栏被删掉后留下的旧落点要一并丢弃，否则可能误命中已消失的区域。
+        // Discard stale drop targets left by deleted panes, otherwise a vanished region could be hit by mistake.
         self.pane_drop_zones.truncate(self.panes.len());
         if let Some((paths, label)) = drag_start {
             self.drag_payload = Some(DragPayload {
@@ -450,7 +497,7 @@ impl FileExplorerApp {
             });
         }
         if drag_released {
-            // 松手：拿着拖拽载荷去找落点（文件夹行/面包屑优先，其次整栏）。
+            // Release: take the drag payload and find a drop target (folder row / breadcrumb first, then whole pane).
             if let Some(payload) = self.drag_payload.take() {
                 let release = ui.input(|input| input.pointer.interact_pos());
                 let target = release.and_then(|pos| {
@@ -476,7 +523,7 @@ impl FileExplorerApp {
                             describe,
                         });
                     }
-                    // 落在本栏空白处或无效区域：当作取消，不弹提示。
+                    // Dropping on this pane's empty area or an invalid region: treat as cancel, no prompt.
                     None => {
                         self.set_info(crate::tr("Drag canceled", "已取消拖拽").to_string());
                     }
@@ -491,7 +538,7 @@ impl FileExplorerApp {
         if let Some(index) = primary_index {
             let tab = self.panes[pane_index].active_mut();
             if shift_click {
-                // Shift+点击：从锚点到当前项做范围选择。
+                // Shift+Click: range selection from the anchor to the current item.
                 let anchor = tab.selection_anchor.unwrap_or(index);
                 let (start, end) = if anchor <= index {
                     (anchor, index)
@@ -501,21 +548,21 @@ impl FileExplorerApp {
                 tab.selected.clear();
                 tab.selected.extend(start..=end);
             } else if ctrl_click {
-                // Ctrl+点击：切换该条目的选中状态。
+                // Ctrl+Click: toggle the selected state of that item.
                 if !tab.selected.remove(&index) {
                     tab.selected.insert(index);
                 }
                 tab.selection_anchor = Some(index);
             } else {
-                // 普通点击：只选中这一项。
+                // Ordinary click: select only this item.
                 tab.selected.clear();
                 tab.selected.insert(index);
                 tab.selection_anchor = Some(index);
             }
         }
         if let Some(index) = secondary_index {
-            // 右键点击未选中的条目时，先把它设为唯一选中项；
-            // 点在已选中的条目上则保留整个多选集合。
+            // Right-clicking an unselected item first makes it the only selected one;
+            // right-clicking an already selected item keeps the whole multi-selection.
             let tab = self.panes[pane_index].active_mut();
             if !tab.selected.contains(&index) {
                 tab.selected.clear();
@@ -542,9 +589,9 @@ impl FileExplorerApp {
             }
         }
         if let Some((path, pos, is_item)) = context_target {
-            // 右键作用于整个选中集合（与资源管理器一致）：
-            // 点在已选中的条目上 → 全部选中项一起进菜单；
-            // 点空白处或未选中条目（此时已被单选）→ 只有该路径。
+            // Right-click acts on the whole selection (same as Explorer):
+            // clicking a selected item → all selected items go into the menu;
+            // clicking empty space or an unselected item (which is then singly selected) → only that path.
             let targets: Vec<PathBuf> = {
                 let tab = self.panes[pane_index].active_tab();
                 let selected: Vec<PathBuf> = if is_item {

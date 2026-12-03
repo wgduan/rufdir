@@ -1,8 +1,8 @@
-//! 分栏绘制：地址栏、面包屑、文件列表与分栏布局。
+//! Pane drawing: address bar, breadcrumbs, file list and pane layout.
 //!
-//! `draw_pane` 只做一帧的编排，具体绘制按功能拆到 `tabs` / `address` / `list` /
-//! `layout` 四个子模块。交互结果用 `AddressOutcome` / `FileListOutcome` 在阶段之间
-//! 传递，保持与拆分前一致的一帧内语义。
+//! `draw_pane` only orchestrates one frame; actual drawing is split by feature into `tabs` / `address` / `list` /
+//! `layout` submodules. Interaction results are passed between stages via `AddressOutcome` / `FileListOutcome`,
+//! preserving the same within-frame semantics as before the split.
 
 mod address;
 mod layout;
@@ -12,12 +12,12 @@ mod tabs;
 use crate::prelude::*;
 use crate::*;
 
-/// 地址栏本帧产生的数据：面包屑各级的拖拽落点，供文件列表阶段复用。
+/// Data produced by the address bar this frame: drop targets for each breadcrumb level, reused by the file-list stage.
 pub(crate) struct AddressOutcome {
     pub(crate) crumb_drops: Vec<(egui::Rect, PathBuf)>,
 }
 
-/// 文件列表本帧产生的交互结果，统一交给 `apply_file_interactions` 落地。
+/// Interaction results produced by the file list this frame, all handled by `apply_file_interactions`.
 pub(crate) struct FileListOutcome {
     pub(crate) open_path: Option<PathBuf>,
     pub(crate) open_file: Option<PathBuf>,
@@ -36,13 +36,13 @@ pub(crate) struct FileListOutcome {
 
 impl FileExplorerApp {
     pub(crate) fn draw_pane(&mut self, pane_index: usize, ui: &mut egui::Ui) {
-        // 每个分栏使用固定分配到的矩形，超出的内容由各自内部的滚动条处理，
-        // 不允许长文件名把相邻分栏撑宽。
+        // Each pane uses its fixed allocated rectangle; overflow is handled by its own scrollbars,
+        // and long file names are never allowed to widen a neighbouring pane.
         let pane_rect = ui.max_rect();
         ui.set_clip_rect(pane_rect);
 
-        // 点击分栏内的任意位置（标签、按钮、文件、空白处）都把它设为当前分栏。
-        // 用分栏矩形做命中判断，比逐个控件挂 activate 标记更完整。
+        // Clicking anywhere inside a pane (tab, button, file, empty space) makes it the current pane.
+        // Hit-testing with the pane rectangle is more complete than attaching activate flags to every widget.
         let (primary_clicked, secondary_clicked, pointer_pos) = ui.input(|input| {
             (
                 input.pointer.primary_clicked(),
@@ -57,11 +57,11 @@ impl FileExplorerApp {
         }
         let is_active = pane_index == self.active_pane;
 
-        // 非当前分栏：选中背景与选中文件的文字淡化，标签文字保持正常颜色。
-        // egui 的 SelectableLabel 选中态背景/文字完全取自 visuals.selection，
-        // 因此按分栏覆盖即可同时作用于标签栏和文件列表。这里的 ui 是各栏
-        // 独立的子 Ui，样式修改不会串到其它分栏；每帧都会从默认样式重建，
-        // 分栏重新成为当前栏时会自动恢复完整的选中高亮。
+        // Non-current panes: selection background and selected-file text are ghosted; tab text keeps its normal color.
+        // egui's SelectableLabel takes its selected background/text entirely from visuals.selection,
+        // so overriding per pane affects both the tab strip and the file list. The ui here is each pane's
+        // independent child Ui, so style changes do not leak to other panes; it is rebuilt from defaults every frame,
+        // and full selection highlight returns automatically when the pane becomes current again.
         let faded_tab_colors = if is_active {
             None
         } else {
@@ -81,13 +81,13 @@ impl FileExplorerApp {
             let selection = &mut ui.visuals_mut().selection;
             selection.bg_fill = faded_bg;
             selection.stroke.color = faded_text;
-            // (未选中标签文字色, 选中标签文字色)：与获得焦点时一致，不淡化。
+            // (unselected tab text color, selected tab text color): same as when focused, not ghosted.
             Some((normal_text, selected_text))
         };
 
-        // 本程序标记剪切的条目在列表中淡化显示（Windows 的 ghosted 效果）。
+        // Items marked as cut by this app are shown ghosted in the list (Windows ghosted effect).
         let cut_paths = self.cut_paths.clone();
-        // 右键标签需要判断是否已在收藏栏，先取一份路径清单（条目很少，开销可忽略）。
+        // Right-clicking a tab needs to know whether it is already in favorites; take a copy of the path list first (few items, negligible cost).
         let favorite_paths: Vec<PathBuf> =
             self.favorites.iter().map(|(_, path)| path.clone()).collect();
         ui.vertical(|ui| {

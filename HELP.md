@@ -95,7 +95,7 @@ Click the Name / Size / Modified header to sort by that column; click again to r
 
 ### 4.8 Favorites
 
-Seven system folders are created on first launch. Add more from a tab's context menu and remove any entry from its own context menu. Warnings are shown when a favorite no longer exists, when a root directory cannot be added, or when a folder is already in favorites.
+Seven system folders are created on first launch. Add more from a tab's context menu and remove any entry from its own context menu. In the expanded sidebar, drag a favorite up or down to change its order; the new order is saved automatically. Warnings are shown when a favorite no longer exists, when a root directory cannot be added, or when a folder is already in favorites.
 
 ### 4.9 Quick Filter
 

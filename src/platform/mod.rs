@@ -1,6 +1,6 @@
-//! Windows 平台能力：驱动器 / 窗口 / 文件操作 / 右键菜单 / 图标。
+//! Windows platform capabilities: drives / windows / file operations / context menus / icons.
 //!
-//! 每个子模块内部用 `mod imp` 区分 Windows 实现与其它平台的桩。
+//! Each submodule uses `mod imp` internally to separate the Windows implementation from stubs for other platforms.
 
 pub(crate) mod windows_api;
 pub(crate) mod windows_shell;

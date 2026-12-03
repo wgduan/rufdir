@@ -6,14 +6,14 @@ edition = "2021"
 [dependencies]
 eframe = "=0.29.1"
 egui = "=0.29.1"
-# 与 epaint 用同一版本：安装字体前先校验 TTF/OTF/TTC 能被解析，
-# 避免系统字体损坏时 egui 内部解析失败直接 panic。
+# Same version as epaint: validate that TTF/OTF/TTC files can be parsed before installing a font,
+# so a corrupt system font cannot make egui panic during parsing.
 ab_glyph = "=0.2.32"
-# 只用来把内嵌的窗口图标 PNG 解成 RGBA，不启用其它图片格式。
+# Only used to decode the embedded window icon PNG into RGBA; no other image formats are enabled.
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 
-# 文字亚像素定位补丁：vendor/epaint 里取消了字形横向落点向整数像素的吸附，
-# 让字形走图集的 LINEAR 重采样，边缘过渡更平滑。详见
-# vendor/epaint/src/text/text_layout.rs 中的 RUFDIR PATCH 注释。
+# Subpixel text positioning patch: vendor/epaint removed the snapping of glyph horizontal positions to integer pixels,
+# letting glyphs use LINEAR atlas resampling for smoother edge transitions. See
+# the RUFDIR PATCH comments in vendor/epaint/src/text/text_layout.rs.
 [patch.crates-io]
 epaint = { path = "vendor/epaint" }

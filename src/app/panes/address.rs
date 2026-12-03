@@ -1,11 +1,11 @@
-//! 地址栏与面包屑：路径编辑、折叠层级菜单、拖拽落点。
+//! Address bar and breadcrumbs: path editing, collapsed-level menu, drop targets.
 
 use super::AddressOutcome;
 use crate::prelude::*;
 use crate::*;
 
 impl FileExplorerApp {
-    /// 面包屑 "…" 的层级下拉：列出被折叠的各级路径，点击即跳转。
+    /// Level dropdown for the breadcrumb "...": lists each collapsed path level; clicking jumps to it.
     pub(crate) fn draw_crumb_menu(&mut self, ctx: &egui::Context) {
         let Some(menu) = self.crumb_menu.take() else {
             return;
@@ -40,7 +40,7 @@ impl FileExplorerApp {
             self.active_pane = menu.pane;
             keep = false;
         } else if clicked && keep {
-            // 点在菜单外、也不在 "…" 上时关闭（点 "…" 本身不算外部）。
+            // Close when clicking outside the menu and not on "…" (clicking "…" itself does not count as outside).
             let inside = pointer_pos
                 .map_or(false, |pos| area_rect.contains(pos) || menu.anchor.contains(pos));
             if !inside {
@@ -63,38 +63,43 @@ impl FileExplorerApp {
         let mut edit_id = None;
         let mut edit_rect = None;
         let mut crumb_request: Option<(egui::Rect, Vec<(String, PathBuf)>)> = None;
-        // 面包屑的每一级也是拖拽落点：拖到某一级就放进那个目录。
+        // Every breadcrumb level is also a drop target: dropping on a level puts items into that directory.
         let mut crumb_drops: Vec<(egui::Rect, PathBuf)> = Vec::new();
         {
             let tab = self.panes[pane_index].active_mut();
             ui.horizontal(|ui| {
-                if ui.button("←").clicked() {
-                    if let Err(error) = tab.back() {
-                        message = Some(error.to_string());
+                // Navigation buttons have no frame at rest, but keep the hover/press highlight.
+                // scope() clones the style so the change does not leak into the address field or breadcrumbs.
+                ui.scope(|ui| {
+                    hide_idle_button_frame(ui);
+                    if ui.button("←").clicked() {
+                        if let Err(error) = tab.back() {
+                            message = Some(error.to_string());
+                        }
+                        activate = true;
                     }
-                    activate = true;
-                }
-                if ui.button("→").clicked() {
-                    if let Err(error) = tab.forward() {
-                        message = Some(error.to_string());
+                    if ui.button("→").clicked() {
+                        if let Err(error) = tab.forward() {
+                            message = Some(error.to_string());
+                        }
+                        activate = true;
                     }
-                    activate = true;
-                }
-                if ui.button("↑").clicked() {
-                    if let Err(error) = tab.go_up() {
-                        message = Some(error.to_string());
+                    if ui.button("↑").clicked() {
+                        if let Err(error) = tab.go_up() {
+                            message = Some(error.to_string());
+                        }
+                        activate = true;
                     }
-                    activate = true;
-                }
-                if ui.button("⟳").clicked() {
-                    if let Err(error) = tab.reload() {
-                        message = Some(error.to_string());
+                    if ui.button("⟳").clicked() {
+                        if let Err(error) = tab.reload() {
+                            message = Some(error.to_string());
+                        }
+                        activate = true;
                     }
-                    activate = true;
-                }
+                });
                 if tab.path_editing {
-                    // 输入框模式：右键面包屑进入，回车跳转，Esc 或点击别处取消。
-                    // 右侧留 8px，与面包屑模式保持一致的右缩进。
+                    // Input mode: right-click a breadcrumb to enter, Enter to navigate, Esc or clicking elsewhere to cancel.
+                    // Leave 8px on the right to match the breadcrumb mode's right inset.
                     let edit_width = (ui.available_width() - ADDRESS_BAR_RIGHT_GAP).max(120.0);
                     let response = ui.add(
                         TextEdit::singleline(&mut tab.path_input)
@@ -119,14 +124,14 @@ impl FileExplorerApp {
                         }
                         activate = true;
                     } else if escape || response.lost_focus() {
-                        // 取消编辑，恢复显示当前路径的原始文本。
+                        // Cancel editing and restore the original text of the current path.
                         tab.path_editing = false;
                         tab.path_input = tab.path.to_string_lossy().into_owned();
                     }
                 } else {
-                    // 面包屑模式：逐段点击跳转，任意位置右键切换为输入框。
-                    // 路径过长时优先保留末几级，前面的层级折叠成 "…"，点击 "…" 选择被折叠的层级。
-                    // 右侧留一点缩进，不让地址栏直接顶到分栏右边界。
+                    // Breadcrumb mode: click a segment to navigate, right-click anywhere to switch to input mode.
+                    // For long paths keep the last few levels; earlier ones collapse into "…"; click "…" to choose a collapsed level.
+                    // Leave a small right inset so the address bar does not touch the pane's right edge.
                     let bar_width =
                         (ui.available_width() - ADDRESS_BAR_RIGHT_GAP).max(60.0);
                     let (rect, bar_response) = ui.allocate_exact_size(
@@ -145,12 +150,12 @@ impl FileExplorerApp {
                     let hover_fill = visuals.widgets.hovered.weak_bg_fill;
                     let separator_color = visuals.weak_text_color();
                     let segments = if tab.source == TabSource::Drives {
-                        // 驱动器列表没有层级，地址栏只显示一个不可跳转的标题。
+                        // The drives list has no levels, so the address bar shows a single non-navigable title.
                         vec![(crate::tr("Drives", "驱动器").to_string(), PathBuf::new())]
                     } else {
                         breadcrumb_segments(&tab.path)
                     };
-                    // 先排版好每一段，用于判断在可用宽度内能放下末几级。
+                    // Lay out each segment first to decide how many trailing levels fit in the available width.
                     let mut galleys = Vec::with_capacity(segments.len());
                     let mut widths = Vec::with_capacity(segments.len());
                     for (label, _) in &segments {
@@ -168,7 +173,7 @@ impl FileExplorerApp {
                     let avail = (rect.width() - 12.0).max(24.0);
                     let total: f32 = widths.iter().sum::<f32>()
                         + separator_width * segments.len().saturating_sub(1) as f32;
-                    // first：仍然显示的第一段下标；ellipsis：前面有被折叠的层级。
+                    // first: index of the first segment still shown; ellipsis: some earlier levels are collapsed.
                     let mut first = 0usize;
                     let mut ellipsis = total > avail;
                     if ellipsis {
@@ -177,14 +182,14 @@ impl FileExplorerApp {
                         let mut index = segments.len();
                         while index > 0 {
                             index -= 1;
-                            // 至少保留最后一级，即使放不下也不能整条空着。
+                            // Keep at least the last level; never leave the whole bar empty even if it does not fit.
                             if first < segments.len() && used + widths[index] + separator_width > avail {
                                 break;
                             }
                             used += widths[index] + separator_width;
                             first = index;
                         }
-                        // 没有折叠任何层级时没必要显示 "…"。
+                        // No need to show "…" when no levels are collapsed.
                         ellipsis = first > 0;
                     }
                     let mut x = rect.left() + 6.0;
@@ -262,7 +267,7 @@ impl FileExplorerApp {
                         }
                         x += segment_width;
                     }
-                    // 面包屑空白处右键同样切换到输入框。
+                    // Right-clicking the empty part of the breadcrumb also switches to input mode.
                     if bar_response.secondary_clicked() {
                         tab.path_editing = true;
                         tab.path_edit_focus = true;

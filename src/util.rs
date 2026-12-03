@@ -1,4 +1,4 @@
-//! 零散工具：驱动器刷新、路径解析、默认图标、隐藏属性过滤与格式化。
+//! Miscellaneous utilities: drive refresh, path parsing, default icons, hidden-attribute filtering and formatting.
 
 use crate::prelude::*;
 use crate::*;
@@ -100,9 +100,9 @@ pub(crate) fn default_file_icon() -> egui::ColorImage {
     image
 }
 
-/// 系统配置里「显示隐藏 / 系统目录」的当前生效值。
-/// `Tab::reload` 在列目录时读取它；启动时由 `[System]` 初始化，
-/// 配置界面点「应用 / 保存」时更新，点「取消」时回滚。
+/// Currently effective value of "show hidden / system entries" from system settings.
+/// Read by `Tab::reload` when listing directories; initialized from `[System]` at startup,
+/// updated by Apply / Save in the settings window and rolled back by Cancel.
 pub(crate) static SHOW_HIDDEN_SYSTEM: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn show_hidden_system() -> bool {
@@ -113,7 +113,7 @@ pub(crate) fn set_show_hidden_system(value: bool) {
     SHOW_HIDDEN_SYSTEM.store(value, Ordering::Relaxed);
 }
 
-/// 是否应从文件列表中隐藏该目录。
+/// Whether this directory should be hidden from the file list.
 #[cfg(windows)]
 pub(crate) fn should_hide_directory(metadata: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
@@ -125,15 +125,15 @@ pub(crate) fn should_hide_directory(metadata: &fs::Metadata) -> bool {
 
 #[cfg(not(windows))]
 pub(crate) fn should_hide_directory(metadata: &fs::Metadata) -> bool {
-    // 非 Windows 没有对应的隐藏/系统属性，不做额外过滤。
+    // On non-Windows platforms there is no hidden/system attribute, so no extra filtering is done.
     let _ = metadata;
     false
 }
 
 pub(crate) fn icon_key(entry: &FileEntry) -> String {
     if entry.is_dir {
-        // Windows 盘符根（C:\）与 Unix 根（/）的 parent 为 None；
-        // 普通子目录都有 parent，因此不会误判为驱动器。
+        // Windows drive roots (C:\) and the Unix root (/) have parent None;
+        // ordinary subdirectories always have a parent, so drives are not misidentified.
         if entry.path.has_root() && entry.path.parent().is_none() {
             return "__drive__".to_string();
         }
@@ -159,7 +159,7 @@ pub(crate) fn system_time_secs(time: Option<SystemTime>) -> u64 {
         .unwrap_or(0)
 }
 
-/// 把路径拆成面包屑：(该段显示文本, 该段对应的完整路径)。
+/// Split a path into breadcrumbs: (text for this segment, full path up to this segment).
 pub(crate) fn breadcrumb_segments(path: &Path) -> Vec<(String, PathBuf)> {
     use std::path::Component;
     let mut segments: Vec<(String, PathBuf)> = Vec::new();
@@ -170,7 +170,7 @@ pub(crate) fn breadcrumb_segments(path: &Path) -> Vec<(String, PathBuf)> {
                 current.push(prefix.as_os_str());
             }
             Component::RootDir => {
-                // 把盘符与根合并成一段，显示为 "C:\"。
+                // Merge the drive letter and root into one segment displayed as "C:\".
                 current.push(std::path::MAIN_SEPARATOR.to_string());
                 segments.push((current.display().to_string(), current.clone()));
             }
@@ -191,7 +191,7 @@ pub(crate) fn breadcrumb_segments(path: &Path) -> Vec<(String, PathBuf)> {
     segments
 }
 
-/// 容量紧凑显示：124GB（整数、无空格、无小数），用于驱动器列表。
+/// Compact capacity display: 124GB (integer, no spaces, no decimals), used in the drives list.
 pub(crate) fn format_capacity(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;

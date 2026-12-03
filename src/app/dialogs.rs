@@ -1,10 +1,10 @@
-//! 弹窗：删除确认、拖拽反馈、复制 / 移动确认、关于与系统配置。
+//! Dialogs: delete confirmation, drag feedback, copy/move confirmation, About and system settings.
 
 use crate::prelude::*;
 use crate::*;
 
 impl FileExplorerApp {
-    /// 彻底删除的确认框（对应 Windows 的“确实要永久删除吗”提示）。
+    /// Confirmation dialog for permanent deletion (matching Windows' "Are you sure you want to permanently delete?" prompt).
     pub(crate) fn draw_delete_confirm(&mut self, ctx: &egui::Context) {
         let Some((paths, describe)) = self.pending_permanent_delete.clone() else {
             return;
@@ -52,10 +52,10 @@ impl FileExplorerApp {
         }
     }
 
-    /// 拖拽过程中：给光标下方的目标分栏描一圈高亮，并让一个小标签跟着光标走，
-    /// 明确"现在松手会放到这一栏"。
+    /// During a drag, highlight the pane under the cursor and show a small label following the cursor,
+    /// making it clear "releasing now will drop into this pane".
     pub(crate) fn draw_drag_feedback(&mut self, ctx: &egui::Context) {
-        // 松手事件没有落到行上（例如在窗口外松手）时兜底清掉，避免悬浮标签残留。
+        // If the drop event does not land on a row (e.g. outside the window), clear the floating label as a fallback.
         if self.drag_payload.is_some() && !ctx.input(|input| input.pointer.primary_down()) {
             self.drag_payload = None;
         }
@@ -63,7 +63,7 @@ impl FileExplorerApp {
         let visuals = ctx.style().visuals.clone();
         let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("drag_feedback"));
         let painter = ctx.layer_painter(layer);
-        // 只有真的在拖拽时才描落点的边；松手后这个提示必须消失。
+        // Only outline drop targets while actually dragging; the hint must disappear after release.
         let target = match (&self.drag_payload, pointer) {
             (Some(payload), Some(pos)) => resolve_drop_target(
                 &self.pane_drop_zones,
@@ -79,7 +79,7 @@ impl FileExplorerApp {
                 2.0,
                 egui::Stroke::new(2.0_f32, visuals.selection.bg_fill),
             );
-            // 行/面包屑这类精确落点再铺一层淡色，和"整栏"区分开。
+            // Precise targets such as rows/breadcrumbs get an extra faint overlay to distinguish them from "whole pane".
             if target.inner {
                 painter.rect_filled(target.rect.shrink(1.0), 2.0, visuals.selection.bg_fill.gamma_multiply(0.22));
             }
@@ -88,7 +88,7 @@ impl FileExplorerApp {
             return;
         };
         let Some(pos) = pointer else { return };
-        // 精确落点时把目标目录名补在标签后面，松手前就能看清会放进哪里。
+        // Append the target directory name to the label for precise targets, so the destination is clear before releasing.
         let label = match &target {
             Some(target) if target.inner => format!(
                 "{} → {}",
@@ -109,8 +109,8 @@ impl FileExplorerApp {
         painter.galley(rect.min + Vec2::new(6.0, 4.0), galley, color);
     }
 
-    /// 拖拽落下后的确认框：复制 / 移动 / 取消，默认按钮是「复制」，
-    /// 所以直接回车就是复制，Esc 取消。
+    /// Confirmation dialog after a drop: Copy / Move / Cancel, with Copy as the default button,
+    /// so Enter copies and Esc cancels.
     pub(crate) fn draw_transfer_confirm(&mut self, ctx: &egui::Context) {
         let Some(pending) = self.pending_transfer.clone() else {
             return;
@@ -121,7 +121,7 @@ impl FileExplorerApp {
                 input.key_pressed(egui::Key::Escape),
             )
         });
-        // Some(false) = 复制，Some(true) = 移动，None = 还没决定。
+        // Some(false) = copy, Some(true) = move, None = not decided yet.
         let mut action: Option<bool> = if enter { Some(false) } else { None };
         let mut cancelled = escape;
         egui::Window::new(crate::tr("Drag and drop", "拖拽操作"))
@@ -138,7 +138,7 @@ impl FileExplorerApp {
                 );
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    // 默认按钮：用选中色填充，回车即触发。
+                    // Default button: filled with the selection color, triggered by Enter.
                     let fill = ui.visuals().selection.bg_fill;
                     let text_color = ui.visuals().selection.stroke.color;
                     if ui
@@ -158,12 +158,6 @@ impl FileExplorerApp {
                         cancelled = true;
                     }
                 });
-                ui.add_space(6.0);
-                ui.label(
-                    egui::RichText::new(crate::tr("Enter = Copy · Esc = Cancel", "回车 = 复制 · Esc = 取消"))
-                        .small()
-                        .color(ui.visuals().weak_text_color()),
-                );
             });
         if let Some(is_move) = action {
             let (done, failures) = transfer_paths(&pending.sources, &pending.dest_dir, is_move);
@@ -178,7 +172,7 @@ impl FileExplorerApp {
             } else {
                 self.set_alert(message);
             }
-            // 目标目录必刷；移动时源目录也要刷。
+            // Always refresh the target directory; when moving, refresh the source directory too.
             let mut affected: Vec<PathBuf> = vec![pending.dest_dir.clone()];
             if is_move {
                 affected.extend(
@@ -201,18 +195,22 @@ impl FileExplorerApp {
         }
     }
 
-    /// 关于窗口：显示版本、构建信息、技术栈与许可。
-    /// 关闭走标题栏 X / Esc / 关闭按钮；两个居中窗口互斥，不会互相盖住。
+    /// About window: shows version, build info, tech stack and license.
+    /// Close via the title bar X / Esc / the Close button; the two centered windows are mutually exclusive.
     pub(crate) fn draw_about(&mut self, ctx: &egui::Context) {
         if !self.about_open {
             return;
         }
         let escape = ctx.input(|input| input.key_pressed(egui::Key::Escape));
         let mut close = escape;
-        // 用局部副本交给 Window::open，避免 `&mut self.about_open` 与闭包里
-        // `&mut self.ui_icons` 同时借用 self；收尾时再同步回字段。
+        // Use a local copy for Window::open to avoid borrowing self mutably for both `&mut self.about_open`
+        // and `&mut self.ui_icons` inside the closure; sync back to the fields at the end.
         let mut open = true;
-        let _ = egui::Window::new(default_size_window_title("About Rufdir", "关于 Rufdir"))
+        let _ = egui::Window::new(configured_window_title(
+            "About Rufdir",
+            "关于 Rufdir",
+            self.config_current.font_size,
+        ))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
@@ -268,22 +266,13 @@ impl FileExplorerApp {
                             ui.end_row();
                         }
                     });
-                // 底部按钮栏：bottom_up 让关闭按钮贴住窗口下沿。
+                // Bottom button bar: bottom_up keeps the Close button flush with the window bottom.
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
                     ui.horizontal(|ui| {
                         if ui.button(crate::tr("Close", "关闭")).clicked() {
                             close = true;
                         }
                     });
-                    ui.add_space(6.0);
-                    ui.label(
-                        egui::RichText::new(crate::tr(
-                            "Esc = Close · Built with eframe / egui",
-                            "Esc = 关闭 · 基于 eframe / egui 构建",
-                        ))
-                        .small()
-                        .color(ui.visuals().weak_text_color()),
-                    );
                 });
             });
         if close || !open {
@@ -291,8 +280,8 @@ impl FileExplorerApp {
         }
     }
 
-    /// 系统配置窗口：草稿值 →「应用」立即生效但不写盘 /「保存」生效并写盘
-    /// /「取消」回滚到已保存的配置。窗口右下角三个按钮。
+    /// System settings window: draft values -> Apply takes effect immediately without writing to disk / Save applies and writes
+    /// / Cancel rolls back to the saved settings. Three buttons at the bottom right.
     pub(crate) fn draw_system_config(&mut self, ctx: &egui::Context) {
         if !self.config_open {
             return;
@@ -301,39 +290,35 @@ impl FileExplorerApp {
         let mut apply = false;
         let mut save = false;
         let mut cancel = escape;
-        // 窗口尺寸只跟「已生效字号」走，与草稿字号完全脱钩：拖动滑块、来回调
-        // 字号时窗口纹丝不动；只有「应用 / 保存 / 取消」真正改变界面字号时，
-        // 窗口才按同一比例调整，避免大字号下内容被裁掉。
+        // Window size follows only the "effective font size", completely decoupled from the draft: dragging the slider and
+        // changing the size back and forth leaves the window unchanged; only Apply / Save / Cancel actually change the UI
+        // font size, and then the window scales by the same ratio, avoiding clipped content at large sizes.
         let scale = (f32::from(self.config_current.font_size) / f32::from(FONT_SIZE_DEFAULT))
             .clamp(0.9, 2.0);
-        egui::Window::new(default_size_window_title("System Settings", "系统配置"))
+        egui::Window::new(configured_window_title(
+            "System Settings",
+            "系统配置",
+            self.config_current.font_size,
+        ))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            // 明确固定尺寸：窗口高度未定时，跨轴居中的布局会把窗口撑到
-            // 接近整个屏幕高，按钮也会落到正中而不是右下角。
-            // 不显示标题栏的 X：关闭一律走「取消」按钮或 Esc，语义单一。
+            // Explicit fixed size: when the window height is unconstrained, cross-axis centering would stretch the window to
+            // nearly full screen height and put the buttons in the middle instead of the bottom right.
+            // Do not show the title bar X: closing always goes through Cancel or Esc, keeping one semantic path.
             .fixed_size([460.0 * scale, 400.0 * scale])
             .show(ctx, |ui| {
-                // 按钮栏固定在窗口底部，不参与内容滚动：任何字号、任何内容
-                // 高度下「应用 / 保存 / 取消」都可见可点。
-                // 面板会记住上次的高度；把生效字号并入 Id，字号变化后重新
-                // 按新字形计算，避免从 32px 回到 16px 时底部留一大块空白。
+                // Pin the button bar to the bottom, outside the content scroll: Apply / Save / Cancel stay visible and clickable
+                // at any font size and content height.
+                // The panel remembers its last height; include the effective font size in its Id so it recalculates
+                // for the new glyphs, avoiding a large blank area at the bottom when going from 32px back to 16px.
                 let footer_id = egui::Id::new("system_config_footer")
                     .with(self.config_current.font_size);
                 egui::TopBottomPanel::bottom(footer_id)
                     .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(0.0, 6.0)))
                     .show_inside(ui, |ui| {
-                        ui.label(
-                            egui::RichText::new(crate::tr(
-                                "Apply = take effect now without saving · Save = apply and save · Esc = Cancel",
-                                "应用 = 立即生效但不写入配置文件 · 保存 = 生效并写入 · Esc = 取消",
-                            ))
-                            .small()
-                            .color(ui.visuals().weak_text_color()),
-                        );
-                        // right_to_left 布局下先添加的按钮靠右，视觉顺序仍是
-                        //「应用 / 保存 / 取消」。
+                        // Under right_to_left layout, earlier buttons are placed on the right, so the visual order is still
+                        // "Apply / Save / Cancel".
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.button(crate::tr("Cancel", "取消")).clicked() {
                                 cancel = true;
@@ -346,22 +331,22 @@ impl FileExplorerApp {
                             }
                         });
                     });
-                // 上半部分可滚动：在窗口里「应用」了更大的字号、内容超过固定
-                // 尺寸时也不会裁掉控件或盖住按钮。常规字号下内容放得下，
-                // 不会出现滚动条。
+                // The upper part scrolls: after applying a larger font size in the window, content that exceeds the fixed
+                // size will not clip widgets or cover the buttons. At normal sizes the content fits and
+                // no scrollbar appears.
                 egui::CentralPanel::default()
                     .frame(egui::Frame::none())
                     .show_inside(ui, |ui| {
                         egui::ScrollArea::vertical()
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                // 控件顺序：语言 → 字体 / 字号 → 显示隐藏 / 系统文件。
+                                // Control order: Language -> Font / Font size -> Show hidden / system files.
                                 ui.horizontal(|ui| {
                                     ui.label(
                                         egui::RichText::new(crate::tr("Language", "语言"))
                                             .strong(),
                                     );
-                                    // 选项来自 Language::ALL：以后加语言只需扩充那个数组，这里不用改。
+                                    // Options come from Language::ALL: adding a language only requires extending that array; no change here.
                                     egui::ComboBox::from_id_salt("system_language")
                                         .selected_text(self.config_draft.language.label())
                                         .width(140.0)
@@ -395,8 +380,8 @@ impl FileExplorerApp {
                                 let selected_font = font_display_name(&self.config_draft.font);
                                 ui.horizontal(|ui| {
                                     ui.label(crate::tr("Font", "字体"));
-                                    // 选项来自系统字体目录的完整扫描结果，通常上百项，
-                                    // 因此弹出列表自带滚动区域；显示字体文件里的完整名称。
+                                    // Options come from a full scan of the system font directory, usually hundreds of entries,
+                                    // so the popup list has its own scroll area; full names from the font files are shown.
                                     egui::ComboBox::from_id_salt("system_font")
                                         .selected_text(selected_font)
                                         .width(260.0)

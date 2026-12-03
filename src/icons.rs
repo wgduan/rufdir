@@ -1,11 +1,11 @@
-//! 图标：SVG 贴图缓存、内置图标 SVG 读取与静态图标绘制。
+//! Icons: SVG texture cache, built-in icon SVG loading and static icon drawing.
 
 use crate::prelude::*;
 use crate::*;
 
-/// 工具栏图标按钮的贴图：从 `resources/icons/<name>.svg` 读取并栅格化成 alpha 贴图。
-/// 按屏幕上的实际像素尺寸生成、1:1 贴上，所以小字号下也清晰；贴图只含透明通道，
-/// 颜色在绘制时染色，深色 / 浅色配色共用同一张。
+/// Texture for a toolbar icon button: read from `resources/icons/<name>.svg` and rasterize into an alpha texture.
+/// Generated at the actual on-screen pixel size and drawn 1:1, so it stays crisp at small font sizes; the texture only
+/// carries transparency, and color is applied when drawing, so dark / light themes share one texture.
 pub(crate) fn ui_icon_texture(
     ctx: &egui::Context,
     cache: &mut HashMap<String, (u32, egui::TextureHandle)>,
@@ -34,8 +34,8 @@ pub(crate) fn ui_icon_texture(
     texture
 }
 
-/// 优先读磁盘上的 `resources/icons/<name>.svg`（改图后不必重新编译），
-/// 找不到时退回编译期嵌入的副本。
+/// Prefer `resources/icons/<name>.svg` on disk (icon edits need no rebuild),
+/// falling back to the compile-time embedded copy if not found.
 pub(crate) fn load_icon_svg(name: &str) -> String {
     let file = format!("{name}.svg");
     let mut dirs: Vec<PathBuf> = Vec::new();
@@ -71,8 +71,8 @@ pub(crate) fn load_icon_svg(name: &str) -> String {
     }
 }
 
-/// 只画图标的「装饰图标」：没有底色、边框，也不参与点击，用于标题文字前面。
-/// 颜色跟标题字一样取 `strong_text_color`，看起来和后面的粗体字是一体的。
+/// "Decorative icon" that only draws the icon: no background or border, not interactive, placed before a title.
+/// Uses the same `strong_text_color` as the title text, so it looks like part of the bold label.
 pub(crate) fn svg_icon_still(
     ui: &mut egui::Ui,
     cache: &mut HashMap<String, (u32, egui::TextureHandle)>,
@@ -96,9 +96,9 @@ pub(crate) fn svg_icon_still(
     );
 }
 
-/// 方形图标按钮。默认只有图标本身——没有底色也没有边框，鼠标悬停时才浮出
-/// 按钮底色与边框；`selected` 为真时保留选中底色，让"当前排列方式"这类互斥
-/// 状态仍然看得见。
+/// Square icon button. By default only the icon itself: no background or border; the button background and border
+/// appear on hover; when `selected` is true the selection background is kept so mutually exclusive states such as
+/// "current layout" remain visible.
 pub(crate) fn svg_icon_button(
     ui: &mut egui::Ui,
     cache: &mut HashMap<String, (u32, egui::TextureHandle)>,
@@ -116,7 +116,7 @@ pub(crate) fn svg_icon_button(
     } else {
         interaction.fg_stroke.color
     };
-    // 悬停（含按下）才画底色与边框，静止时完全透明。
+    // Draw background and border only on hover (including press); fully transparent at rest.
     let (fill, stroke) = if selected {
         let selection = ui.visuals().selection;
         (selection.bg_fill, selection.stroke)
@@ -141,8 +141,8 @@ pub(crate) fn svg_icon_button(
     response
 }
 
-/// 窗口 / 任务栏图标：直接内嵌精简后的 `rufdir.png`（256×256、带透明通道）。
-/// 运行时不依赖 resources 目录，便携发布包里也不用额外带图标文件。
+/// Window / taskbar icon: the trimmed `rufdir.png` (256x256 with alpha) is embedded directly.
+/// No runtime dependency on the resources directory, and the portable release needs no extra icon file.
 pub(crate) fn app_icon() -> Option<egui::IconData> {
     let bytes = include_bytes!("../resources/icons/rufdir.png");
     let image = image::load_from_memory(bytes).ok()?.into_rgba8();

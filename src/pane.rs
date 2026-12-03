@@ -1,4 +1,4 @@
-//! 分栏：一组标签页与其活动标签。
+//! Pane: a set of tabs and its active tab.
 
 use crate::prelude::*;
 use crate::*;
@@ -31,7 +31,7 @@ impl FilePane {
         }
     }
 
-    /// 用一组已建好的标签构造分栏（按配置文件恢复时用）。
+    /// Construct a pane from an already built set of tabs (used when restoring from config).
     pub(crate) fn from_tabs(mut tabs: Vec<Tab>, active: usize) -> Self {
         if tabs.is_empty() {
             tabs.push(Tab::drives());
@@ -40,7 +40,7 @@ impl FilePane {
         Self { tabs, active }
     }
 
-    /// 新建标签并继承当前标签的位置；当前是驱动器列表时新标签也是驱动器列表。
+    /// Create a new tab inheriting the current tab's location; if the current one is the drives list, the new tab is too.
     pub(crate) fn new_tab_like_active(&mut self) {
         if self.active_tab().source == TabSource::Drives {
             self.tabs.push(Tab::drives());

@@ -1,40 +1,40 @@
-//! 通用界面部件：无边框按钮、图标按钮尺寸、标签宽度与配色混合。
+//! Common UI widgets: borderless buttons, icon button size, tab width and color mixing.
 
 use crate::prelude::*;
 use crate::*;
 
-/// 让此后添加到 `ui` 的按钮「静止时无底色、无边框」，只有悬停/按下时才浮出。
+/// Make buttons added to `ui` from now on have "no background and no border at rest", appearing only on hover/press.
 ///
-/// egui 的 `Button` 会按 `style.interact(&response)` 取视觉：未交互时用
-/// `widgets.inactive`，悬停时用 `widgets.hovered`，按下用 `widgets.active`。
-/// 所以只要把 `inactive` 的底色与描边抹成透明，就得到"悬停才出现"的效果，
-/// 而不必放弃 `Button` 自带的对齐、图标、点击区域与文字颜色。
+/// egui's `Button` takes visuals from `style.interact(&response)`: `widgets.inactive` when not interacting,
+/// `widgets.hovered` on hover and `widgets.active` when pressed.
+/// So making `inactive` background and stroke transparent gives the "appear only on hover" effect
+/// without giving up the Button's built-in alignment, icons, click area and text color.
 pub(crate) fn hide_idle_button_frame(ui: &mut egui::Ui) {
     let widgets = &mut ui.style_mut().visuals.widgets;
     widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
     widgets.inactive.bg_stroke = egui::Stroke::NONE;
 }
 
-/// 把一个按钮的响应往右平移自身的宽度，让随后弹出的菜单落在按钮右侧而不是正下方。
+/// Shift a button's response right by its own width so the following popup menu lands to the right of the button, not directly below it.
 ///
-/// `popup_below_widget` 用 `rect.left_bottom()` 决定落点，所以只改 `rect` 就够；
-/// `interact_rect` 保持原样，"点按钮关菜单 / 点别处关菜单"的判断不受影响。
+/// `popup_below_widget` uses `rect.left_bottom()` to decide the position, so changing only `rect` is enough;
+/// `interact_rect` stays unchanged, leaving "click button to close / click elsewhere to close" logic intact.
 pub(crate) fn anchor_to_the_right(response: &egui::Response, gap: f32) -> egui::Response {
     let mut anchor = response.clone();
     anchor.rect = anchor.rect.translate(egui::vec2(anchor.rect.width() + gap, 0.0));
     anchor
 }
 
-/// 方形图标按钮的边长：按钮文字行高加上下内边距，与 [`svg_icon_button`]
-/// 实际绘制出来的方块一致。侧栏收起时按这个尺寸算宽度。
+/// Side length of a square icon button: the button's text line height plus vertical padding, matching the square
+/// actually drawn by [`svg_icon_button`]. Used for the sidebar width when collapsed.
 pub(crate) fn icon_button_side(ui: &egui::Ui) -> f32 {
     ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y
 }
 
-/// 侧栏小标题：图标 + 粗体文字。
+/// Small sidebar heading: icon + bold text.
 ///
-/// 图标与文字之间用比按钮间距更紧的 4px，读起来是一个整体；画完就把间距还原，
-/// 后面紧跟的按钮（比如「驱动器」右侧的刷新）仍按原来的间距排。
+/// Use a tighter 4px gap between icon and text than between buttons, so they read as one unit; restore the spacing
+/// afterwards so following buttons (e.g. Refresh next to "Drives") keep their original spacing.
 pub(crate) fn sidebar_heading(
     ui: &mut egui::Ui,
     cache: &mut HashMap<String, (u32, egui::TextureHandle)>,
@@ -49,31 +49,31 @@ pub(crate) fn sidebar_heading(
     response
 }
 
-/// 文件列表栏标签按钮的宽度上限：标题过长时用「…」截断，不再撑宽整行。
+/// Maximum width of a file-list pane's tab button: truncate with "…" for long titles instead of stretching the row.
 pub(crate) const TAB_MAX_WIDTH: f32 = 220.0;
 
-/// 文件列表栏标签按钮的宽度下限：标题很短时也留出足够的点击区域。
+/// Minimum width of a file-list pane's tab button: keep a usable click area even for very short titles.
 pub(crate) const TAB_MIN_WIDTH: f32 = 96.0;
 
-/// 标签行右侧给「双击新建标签」留的空白宽度。
+/// Blank width reserved on the right of the tab row for "double-click to create a tab".
 pub(crate) const TAB_BAR_TAIL_GAP: f32 = 48.0;
 
-/// 按分栏宽度与标签数量算出单个标签的宽度上限。
+/// Compute the per-tab width cap from the pane width and number of tabs.
 ///
-/// 上限先取 [`TAB_MAX_WIDTH`]，再按 "可用宽度均分给每个标签" 收紧，
-/// 这样标签多的时候整行仍能放下、不会顶出分栏右边界；同时不低于
-/// [`TAB_MIN_WIDTH`]，保证标签不会被压到点不中。
+/// Start with [`TAB_MAX_WIDTH`], then tighten it to "available width divided by tab count",
+/// so many tabs still fit without pushing past the pane's right edge; never go below
+/// [`TAB_MIN_WIDTH`] so tabs remain clickable.
 pub(crate) fn tab_width_limit(bar_width: f32, tab_count: usize) -> f32 {
     let share = (bar_width - TAB_BAR_TAIL_GAP) / tab_count.max(1) as f32;
     share.clamp(TAB_MIN_WIDTH, TAB_MAX_WIDTH)
 }
 
-/// 文件列表栏的标签按钮。
+/// Tab button of a file-list pane.
 ///
-/// 视觉效果与 `ui.selectable_label` 一致（选中/悬停/按下时才画底色与边框），
-/// 但宽度被限制在 [`TAB_MIN_WIDTH`] 与 `max_width` 之间：
-/// 太短的标题不会缩成不好点的窄条，太长的标题用省略号截断而不是越拖越宽，
-/// 被截断时悬停显示完整标题。
+/// Visuals match `ui.selectable_label` (background and border drawn only when selected/hovered/pressed),
+/// but the width is clamped between [`TAB_MIN_WIDTH`] and `max_width`:
+/// short titles do not shrink into hard-to-click slivers, long titles are truncated with an ellipsis instead of
+/// growing forever, and hovering shows the full title when truncated.
 pub(crate) fn tab_label(
     ui: &mut egui::Ui,
     text: egui::RichText,
@@ -85,8 +85,8 @@ pub(crate) fn tab_label(
     let total_extra = Vec2::new(padding.x * 2.0, padding.y * 2.0);
     let max_width = max_width.max(TAB_MIN_WIDTH);
     let max_text_width = (max_width - total_extra.x).max(8.0);
-    // 先用不限宽的方式量一下自然宽度，超过上限才重新排一份带省略号的。
-    // 不能反过来用"截断结果是否正好占满"判断：省略号会让结果比上限窄一截。
+    // Measure the natural width without a limit first; only re-lay out with an ellipsis when it exceeds the cap.
+    // Do not decide by "whether the truncated result exactly fills the cap": the ellipsis makes it narrower than the cap.
     let natural = egui::WidgetText::from(text.clone()).into_galley(
         ui,
         Some(egui::TextWrapMode::Extend),
@@ -117,7 +117,7 @@ pub(crate) fn tab_label(
                 visuals.bg_stroke,
             );
         }
-        // 文字左对齐、垂直居中，与 selectable_label 的观感保持一致。
+        // Left-aligned and vertically centered text, matching selectable_label's look.
         let text_pos = egui::pos2(
             rect.left() + padding.x,
             rect.center().y - galley.size().y * 0.5,
@@ -131,10 +131,10 @@ pub(crate) fn tab_label(
     }
 }
 
-/// 为粘贴目标生成不重名的路径，命名规则与 Windows 资源管理器一致：
-/// 已存在时优先使用"名称 - 副本"，再冲突则用"名称 - 副本 (2)"、"(3)"……
-/// 按比例混合两个颜色（t=0 取 from，t=1 取 to），
-/// 用于生成"失去焦点"状态的淡化选中色，且自动适配明暗主题。
+/// Generate a non-colliding path for a paste target, following Explorer naming:
+/// prefer "name - copy", then "name - copy (2)", "(3)"... if still colliding.
+/// Mix two colors by ratio (t=0 gives from, t=1 gives to),
+/// used to derive the ghosted selection color for "unfocused" state, adapting to light/dark themes automatically.
 pub(crate) fn mix_color(from: egui::Color32, to: egui::Color32, t: f32) -> egui::Color32 {
     let blend = |a: u8, b: u8| -> u8 {
         ((a as f32 * (1.0 - t) + b as f32 * t).round().clamp(0.0, 255.0)) as u8
@@ -146,5 +146,5 @@ pub(crate) fn mix_color(from: egui::Color32, to: egui::Color32, t: f32) -> egui:
     )
 }
 
-/// 地址栏（面包屑 / 输入框）右侧留白，避免长路径直接顶到分栏右边界。
+/// Right padding of the address bar (breadcrumb / input) so long paths do not touch the pane's right edge.
 pub(crate) const ADDRESS_BAR_RIGHT_GAP: f32 = 8.0;

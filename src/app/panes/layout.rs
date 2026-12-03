@@ -1,4 +1,4 @@
-//! 分栏布局：左右 / 上下排列，固定每栏分配到的矩形。
+//! Pane layout: side-by-side / stacked arrangement, with fixed rectangles assigned to each pane.
 
 use crate::prelude::*;
 use crate::*;
@@ -6,9 +6,9 @@ use crate::*;
 impl FileExplorerApp {
     pub(crate) fn draw_panes_horizontal(&mut self, ui: &mut egui::Ui, width: f32, height: f32) {
         let count = self.panes.len();
-        // 左右排列时，相邻控件之间还会自动插入 item_spacing，分隔条自身也占 8pt。
-        // 计算栏宽必须把这两项开销一起扣掉，否则各栏宽度之和加间隔会超过可用宽度，
-        // 最右一栏被裁掉一截，看上去比左边窄。
+        // In side-by-side layout, item_spacing is inserted between adjacent widgets and the separator itself takes 8pt.
+        // Pane width calculation must subtract both costs, otherwise the sum of pane widths plus gaps exceeds the
+        // available width and the rightmost pane gets clipped, looking narrower than the left one.
         const GAP: f32 = 8.0;
         let spacing = ui.spacing().item_spacing.x;
         let overhead = (GAP + spacing * 2.0) * count.saturating_sub(1) as f32;
@@ -31,10 +31,10 @@ impl FileExplorerApp {
                         ui.visuals().widgets.noninteractive.bg_stroke,
                     );
                 }
-                // 用固定矩形分配，保证每栏宽度严格等于 pane_width。
-                // allocate_ui_with_layout 是按子 Ui 的实际最小矩形回填空间的，
-                // 一旦栏内内容（长标签标题、横向滚动内容）超出预分配宽度，
-                // 该栏就会被撑宽，左栏一宽右栏就被挤窄。
+                // Allocate fixed rectangles so each pane's width is exactly pane_width.
+                // allocate_ui_with_layout backfills space according to the child Ui's actual minimum rect;
+                // once pane content (long tab titles, horizontally scrolled content) exceeds the allocated width,
+                // that pane is widened, squeezing the right pane narrower.
                 let (rect, _) = ui.allocate_exact_size(
                     Vec2::new(pane_width, height),
                     egui::Sense::hover(),
@@ -51,7 +51,7 @@ impl FileExplorerApp {
 
     pub(crate) fn draw_panes_vertical(&mut self, ui: &mut egui::Ui, width: f32, height: f32) {
         let count = self.panes.len();
-        // 与左右排列同理：上下排列的 item_spacing 也要计入开销，保证各栏等高。
+        // Same as side-by-side: item_spacing in stacked layout also counts as overhead so all panes stay equal height.
         const GAP: f32 = 8.0;
         let spacing = ui.spacing().item_spacing.y;
         let overhead = (GAP + spacing * 2.0) * count.saturating_sub(1) as f32;

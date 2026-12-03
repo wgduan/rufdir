@@ -1,32 +1,32 @@
-//! 系统字体：枚举字体目录、解析 sfnt `name` 表、字体回退链与字号。
+//! System fonts: enumerate the font directory, parse sfnt `name` tables, font fallback chain and font size.
 
 use crate::prelude::*;
 
-/// 界面字体：下拉框列出 Windows 系统字体目录（`%SystemRoot%\Fonts`）里
-/// 所有 TrueType / OpenType 字体，显示从字体文件 name 表读出的完整名称
-/// （`Microsoft YaHei`、`Segoe UI`…），而不是 `msyh` 这样的文件名简称。
-/// 配置里 `[System] Font=<字体文件名去掉扩展名>`：文件名稳定且唯一，作为 ID；
-/// 手写配置与命令行也接受完整字体名。默认字体按系统 UI 语言决定：
-/// 中文系统用微软雅黑 `msyh`，其它系统用 Segoe UI `segoeui`。
-/// 字体文件不随发布包分发；缺失或无法解析时顺次回退到后面的候选字体。
+/// UI font: the drop-down lists all TrueType / OpenType fonts in the Windows system font directory (`%SystemRoot%\Fonts`),
+/// showing the full name read from the font file's name table
+/// (`Microsoft YaHei`, `Segoe UI`...), not a file-name shorthand like `msyh`.
+/// Config uses `[System] Font=<font file name without extension>`: the file name is stable and unique, used as an ID;
+/// hand-written config and the command line also accept full font names. The default font depends on the system UI language:
+/// Microsoft YaHei `msyh` on Chinese systems, Segoe UI `segoeui` elsewhere.
+/// Font files are not shipped with the release; when missing or unparsable, fall back to the next candidate in order.
 #[derive(Clone, Debug)]
 pub(crate) struct SystemFont {
-    /// 字体文件名去掉扩展名：配置文件里的稳定 ID。
+    /// Font file name without extension: the stable ID used in config.
     pub(crate) id: String,
-    /// 下拉框显示的完整字体名（英文 Family，必要时附带 Subfamily）。
+    /// Full font name shown in the drop-down (English Family, with Subfamily when needed).
     pub(crate) label: String,
     pub(crate) path: PathBuf,
 }
 
-/// 系统字体目录只扫描一次；下拉框、配置读写与字体安装共用这份快照。
+/// The system font directory is scanned once; the drop-down, config I/O and font installation share the snapshot.
 pub(crate) static SYSTEM_FONTS: OnceLock<Vec<SystemFont>> = OnceLock::new();
 
 pub(crate) fn system_fonts() -> &'static [SystemFont] {
     SYSTEM_FONTS.get_or_init(enumerate_system_fonts).as_slice()
 }
 
-/// 把 name 表里的原始字节解成文字。Windows / Unicode 平台是 UTF-16BE，
-/// 老式 Mac 名称是 MacRoman，这里按 Latin-1 近似处理（英文名称不受影响）。
+/// Decode raw bytes from the name table into text. Windows / Unicode platforms use UTF-16BE,
+/// old Mac names are MacRoman, approximated here as Latin-1 (English names are unaffected).
 pub(crate) fn decode_font_name(platform: u16, raw: &[u8]) -> Option<String> {
     let text = match platform {
         0 | 3 => {
@@ -49,11 +49,11 @@ pub(crate) fn decode_font_name(platform: u16, raw: &[u8]) -> Option<String> {
     Some(text)
 }
 
-/// 解析 sfnt 的 `name` 表，返回 (Family, Subfamily)。
-/// 同一名称常有多语言记录：优先 en-US，再依次是 Unicode 平台、其它英文、
-/// 其它 Windows 语言、Mac 平台；Family 取 16（Typographic）→ 1 → 4（Full），
-/// Subfamily 取 17（Typographic）→ 2。这样中文系统也显示 `Microsoft YaHei`
-/// 这类英文完整名，不会变成 `msyh` 或本地化译名。
+/// Parse an sfnt `name` table and return (Family, Subfamily).
+/// The same name often has multi-language records: prefer en-US, then Unicode platform, other English,
+/// other Windows languages, then Mac platform; Family takes 16 (Typographic) -> 1 -> 4 (Full),
+/// Subfamily takes 17 (Typographic) -> 2. This keeps English full names like `Microsoft YaHei`
+/// even on Chinese systems, instead of `msyh` or a localized translation.
 pub(crate) fn parse_font_name_table(table: &[u8]) -> Option<(String, String)> {
     if table.len() < 6 {
         return None;
@@ -126,14 +126,14 @@ pub(crate) fn parse_font_name_table(table: &[u8]) -> Option<(String, String)> {
     ))
 }
 
-/// 只读 sfnt 目录与 name 表，不把整个字体文件读进内存（系统字体动辄几十 MB）。
-/// TTC / OTC 取第一个字面；解析不了就返回 None，由调用方回退到文件名。
+/// Read only the sfnt directory and name table; never load the whole font file into memory (system fonts are often tens of MB).
+/// For TTC / OTC take the first face; if parsing fails return None and the caller falls back to the file name.
 pub(crate) fn read_font_names(path: &Path) -> Option<(String, String)> {
     let mut file = fs::File::open(path).ok()?;
     let mut header = [0u8; 12];
     file.read_exact(&mut header).ok()?;
-    // `ttcf` 头：tag(4) + version(4) + numFonts(4) + offsetTable[numFonts]，
-    // 所以紧跟在读过的 12 字节之后的 u32 就是首个字体的 sfnt 目录偏移。
+    // `ttcf` header: tag(4) + version(4) + numFonts(4) + offsetTable[numFonts],
+    // so the u32 immediately after the 12 bytes already read is the sfnt directory offset of the first font.
     let directory = if &header[0..4] == b"ttcf" {
         let mut offset = [0u8; 4];
         file.read_exact(&mut offset).ok()?;
@@ -169,8 +169,8 @@ pub(crate) fn read_font_names(path: &Path) -> Option<(String, String)> {
     parse_font_name_table(&table)
 }
 
-/// Family + Subfamily → 显示名。`Regular` 之类不重复附加，有字重 / 倾斜时
-/// 附加，避免 `arial.ttf` 与 `arialbd.ttf` 都显示成 `Arial`。
+/// Family + Subfamily -> display name. Do not append names like `Regular`; do append weight / slant,
+/// so `arial.ttf` and `arialbd.ttf` do not both display as `Arial`.
 pub(crate) fn font_label(family: &str, subfamily: &str) -> String {
     let style = subfamily.trim().to_ascii_lowercase();
     let plain = style.is_empty() || matches!(style.as_str(), "regular" | "book" | "normal" | "roman");
@@ -181,8 +181,8 @@ pub(crate) fn font_label(family: &str, subfamily: &str) -> String {
     }
 }
 
-/// 配置 / 命令行里的字体 ID → 下拉框显示的完整字体名。
-/// 找不到时原样返回 ID（例如手工指定的字体已被卸载）。
+/// Font ID from config / command line -> full font name shown in the drop-down.
+/// If not found, return the ID unchanged (e.g. a manually specified font that was uninstalled).
 pub(crate) fn font_display_name(id: &str) -> String {
     system_fonts()
         .iter()
@@ -191,7 +191,7 @@ pub(crate) fn font_display_name(id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 
-/// 中文版 Windows：系统 UI 语言或用户 UI 语言的主语言是中文即算。
+/// Chinese Windows: the primary language of the system UI language or user UI language is Chinese.
 #[cfg(windows)]
 pub(crate) fn is_chinese_windows() -> bool {
     #[link(name = "kernel32")]
@@ -208,8 +208,8 @@ pub(crate) fn is_chinese_windows() -> bool {
     false
 }
 
-/// 出厂默认字体 ID：中文系统微软雅黑，其余 Segoe UI；两者都不存在时依次
-/// 试常见字体，最后退回扫描结果的第一项（列表为空时用 `segoeui` 占位）。
+/// Factory default font ID: Microsoft YaHei on Chinese systems, Segoe UI elsewhere; if neither exists, try
+/// common fonts in order and finally fall back to the first scanned entry (use `segoeui` as a placeholder if the list is empty).
 pub(crate) fn default_font_id() -> String {
     let preferred = if is_chinese_windows() { "msyh" } else { "segoeui" };
     for id in [
@@ -234,8 +234,8 @@ pub(crate) fn default_font_id() -> String {
         .unwrap_or_else(|| preferred.to_string())
 }
 
-/// 扫描系统字体目录，把 .ttf / .ttc / .otf / .otc 全部列进下拉框。
-/// .fon 等位图字体 egui 无法解析，不列入；显示名按字母排序，默认字体置顶。
+/// Scan the system font directory and list all .ttf / .ttc / .otf / .otc files in the drop-down.
+/// Bitmap fonts such as .fon cannot be parsed by egui and are excluded; names are sorted alphabetically with the default font first.
 pub(crate) fn enumerate_system_fonts() -> Vec<SystemFont> {
     #[cfg(windows)]
     {
@@ -261,7 +261,7 @@ pub(crate) fn enumerate_system_fonts() -> Vec<SystemFont> {
                 if id.is_empty() {
                     return None;
                 }
-                // name 表不可读（少数损坏 / 非标准字体）时退回文件名。
+                // Fall back to the file name when the name table is unreadable (a few corrupt / non-standard fonts).
                 let label = read_font_names(&path)
                     .map(|(family, subfamily)| font_label(&family, &subfamily))
                     .filter(|label| !label.is_empty())
@@ -276,7 +276,7 @@ pub(crate) fn enumerate_system_fonts() -> Vec<SystemFont> {
                 .then_with(|| a.id.to_ascii_lowercase().cmp(&b.id.to_ascii_lowercase()))
         });
         fonts.dedup_by(|a, b| a.id.eq_ignore_ascii_case(&b.id));
-        // 极少数不同文件可能有同名 Family；附加文件名后缀保证每项可选、可辨认。
+        // A few different files may share the same Family; append a file-name suffix so every entry is selectable and distinguishable.
         let mut seen: HashSet<String> = HashSet::new();
         for font in &mut fonts {
             if !seen.insert(font.label.to_ascii_lowercase()) {
@@ -298,8 +298,8 @@ pub(crate) fn enumerate_system_fonts() -> Vec<SystemFont> {
     }
 }
 
-/// 名称归一化：忽略大小写、空格与常见分隔符，让 `Font=Microsoft YaHei`
-/// 与 `--font="segoe ui"` 也能匹配到下拉框里的完整字体名。
+/// Name normalization: ignore case, spaces and common separators so `Font=Microsoft YaHei`
+/// and `--font="segoe ui"` also match the full name in the drop-down.
 pub(crate) fn normalize_font_name(value: &str) -> String {
     value
         .chars()
@@ -308,15 +308,15 @@ pub(crate) fn normalize_font_name(value: &str) -> String {
         .collect()
 }
 
-/// 把配置值 / 命令行值解析成字体 ID。兼容旧版短 ID、内置字体 ID 与编号，
-/// 也接受完整字体名或文件名片段；解析不了返回 None，由调用方使用默认字体。
+/// Resolve a config / command-line font value into a font ID. Accepts legacy short IDs, built-in IDs and numbers,
+/// as well as full font names or file-name fragments; return None if unresolved and the caller uses the default font.
 pub(crate) fn resolve_font_id(value: &str) -> Option<String> {
     let requested = value.trim();
     if requested.is_empty() {
         return None;
     }
     let lower = requested.to_ascii_lowercase();
-    // 旧版内置字体与旧编号：统一迁移到按系统决定的默认字体。
+    // Legacy built-in fonts and old numbers: migrate uniformly to the system-chosen default font.
     if lower == "noto-sans-sc-w325"
         || lower == "w325"
         || lower == "noto"
@@ -370,9 +370,9 @@ pub(crate) fn push_font_path(paths: &mut Vec<PathBuf>, wanted: &str) {
     }
 }
 
-/// 按优先级排好的字体文件：选中的排最前，后面是默认字体与常见兜底字体。
-/// `install_chinese_font` 会把前几个可用字体一起装进字体族，形成字形回退链
-/// （例如英文系统用 Segoe UI 显示中文界面时，由系统中的中文字体补字形）。
+/// Font files in priority order: the selected one first, followed by the default and common fallbacks.
+/// `install_chinese_font` puts the first few usable fonts into the font family to form a glyph fallback chain
+/// (e.g. on an English system showing a Chinese UI with Segoe UI, Chinese glyphs come from a Chinese font in the system).
 pub(crate) fn font_candidates_for(id: &str) -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = Vec::new();
     push_font_path(&mut paths, id);
@@ -388,9 +388,9 @@ pub(crate) fn font_candidates_for(id: &str) -> Vec<PathBuf> {
     paths
 }
 
-/// 命令行 / 环境变量里显式指定的字体（`--font=` / `RUFDIR_FONT`）。
-/// 接受字体文件名（`--font=simhei`）、完整字体名（`--font="Microsoft YaHei"`）
-/// 与旧版 ID；优先级高于配置文件；没指定或值不认识时返回 `None`。
+/// Font explicitly given on the command line / via environment variable (`--font=` / `RUFDIR_FONT`).
+/// Accepts a file name (`--font=simhei`), a full font name (`--font="Microsoft YaHei"`)
+/// and legacy IDs; takes precedence over config; returns `None` when absent or unrecognized.
 pub(crate) fn resolve_font_arg() -> Option<String> {
     let requested = std::env::args()
         .find_map(|a| a.strip_prefix("--font=").map(|s| s.to_string()))
@@ -398,7 +398,7 @@ pub(crate) fn resolve_font_arg() -> Option<String> {
     resolve_font_id(&requested)
 }
 
-/// 界面字号范围（整数 px），与配置窗口的滑块一致。
+/// UI font size range (integer px), matching the slider in the settings window.
 pub(crate) const FONT_SIZE_MIN: u8 = 8;
 
 pub(crate) const FONT_SIZE_MAX: u8 = 32;
@@ -412,7 +412,7 @@ pub(crate) fn normalize_font_size(value: f32) -> u8 {
         as u8
 }
 
-/// 命令行 / 环境变量里显式指定的字号（`--font-size=` / `RUFDIR_FONT_SIZE`）。
+/// Font size explicitly given on the command line / via environment variable (`--font-size=` / `RUFDIR_FONT_SIZE`).
 pub(crate) fn resolve_font_size_arg() -> Option<u8> {
     let requested = std::env::args()
         .find_map(|a| a.strip_prefix("--font-size=").map(|s| s.to_string()))
@@ -420,12 +420,12 @@ pub(crate) fn resolve_font_size_arg() -> Option<u8> {
     requested.parse::<f32>().ok().map(normalize_font_size)
 }
 
-/// 只调整字号，字体族/颜色/间距保持不变。启动与运行时切换都走这里。
-/// 其余 TextStyle 按 egui 默认比例缩放：Small 0.72×、Heading 1.44×。
+/// Only changes the size; the font family, colors and spacing stay the same. Used for both startup and runtime switches.
+/// Other TextStyles scale by egui's defaults: Small 0.72x, Heading 1.44x.
 ///
-/// egui 为 Dark / Light 各存一份 Style，`set_visuals` 会根据当前配色换用
-/// 其中一份。只改当前那份的话，启动时设置主题或运行中切换配色都会把字号
-/// 悄悄还原成默认值，所以这里两套 Style 一起改。
+/// egui keeps one Style each for Dark / Light, and `set_visuals` switches between them according to the current theme.
+/// Changing only the current one would silently reset the size to default when setting a theme at startup or
+/// switching themes at runtime, so both Styles are changed here.
 pub(crate) fn install_font_size(ctx: &egui::Context, size: f32) {
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
         ctx.style_mut_of(theme, |style| {
@@ -444,15 +444,19 @@ pub(crate) fn install_font_size(ctx: &egui::Context, size: f32) {
     }
 }
 
-/// 系统配置 / 关于窗口的标题栏固定使用出厂默认字号，不随用户设置的界面字号放大。
-/// egui 的 `Window` 标题默认走 `TextStyle::Heading`（被 `install_font_size`
-/// 设成当前字号 × 1.44），用 `RichText::size` 显式覆盖即可；窗口 Id 仍由标题
-/// 文本生成，不受影响。
-pub(crate) fn default_size_window_title(en: &'static str, zh: &'static str) -> egui::RichText {
-    egui::RichText::new(crate::tr(en, zh)).size(f32::from(FONT_SIZE_DEFAULT))
+/// The title bar of system settings / About windows uses the effective UI font size from settings.
+/// egui `Window` titles default to `TextStyle::Heading` (set by `install_font_size` to the current size x 1.44);
+/// an explicit `RichText::size` override avoids that extra scaling. The window Id is still derived
+/// from the title text and is unaffected.
+pub(crate) fn configured_window_title(
+    en: &'static str,
+    zh: &'static str,
+    font_size: u8,
+) -> egui::RichText {
+    egui::RichText::new(crate::tr(en, zh)).size(f32::from(font_size))
 }
 
-/// 已加载字体字节缓存：切换字体时反复 `set_fonts` 不再重复泄漏同一份数据。
+/// Cache of loaded font bytes, so switching fonts does not repeatedly `set_fonts` and leak the same data.
 pub(crate) static FONT_CACHE: OnceLock<Mutex<HashMap<PathBuf, &'static [u8]>>> = OnceLock::new();
 
 pub(crate) fn load_font_bytes(path: &Path) -> Option<&'static [u8]> {
@@ -463,15 +467,15 @@ pub(crate) fn load_font_bytes(path: &Path) -> Option<&'static [u8]> {
         }
     }
     let bytes = fs::read(path).ok()?;
-    // egui 在 set_fonts 之后解析字体，解析失败会直接 panic；这里先按 face 0
-    // 验一次，无法解析的系统字体（含某些 TTC）会被跳过，回退到下一个候选。
+    // egui parses fonts after set_fonts and panics on failure; validate once with face 0 here,
+    // so unparsable system fonts (including some TTCs) are skipped and the next candidate is tried.
     if ab_glyph::FontRef::try_from_slice_and_index(&bytes, 0).is_err() {
         return None;
     }
-    // 把字体字节一次性泄漏为 'static 切片。FontData 用 Cow::Owned 时，
-    // FontDefinitions 会被 egui 克隆、ab_glyph 解析时又克隆一次，中文字体
-    // 因此常驻多份；Cow::Borrowed 让所有副本共享同一份数据
-    // （进程生命周期内字体本来就需要一直存在）。
+    // Leak the font bytes once as a 'static slice. When FontData uses Cow::Owned,
+    // FontDefinitions is cloned by egui and again by ab_glyph during parsing, so Chinese fonts
+    // would live in memory many times; Cow::Borrowed lets all copies share one buffer
+    // (fonts need to stay alive for the whole process anyway).
     let leaked: &'static [u8] = Box::leak(bytes.into_boxed_slice());
     if let Ok(mut map) = cache.lock() {
         map.insert(path.to_path_buf(), leaked);
@@ -479,10 +483,10 @@ pub(crate) fn load_font_bytes(path: &Path) -> Option<&'static [u8]> {
     Some(leaked)
 }
 
-/// 安装界面字体：把候选里前几个可用字体一起放进字体族，按优先级形成字形
-/// 回退链。首选字体缺字时（例如 Segoe UI 没有中文字形，而界面是中文），
-/// egui 会自动用后面的系统字体补齐；全部不可用时保留 egui 默认字体。
-/// 启动与运行时切换都走这里（`ctx.set_fonts` 可重复调用）；返回是否成功。
+/// Install the UI font: put the first few usable candidates into the font family to form a glyph
+/// fallback chain by priority. If the preferred font lacks glyphs (e.g. Segoe UI has no Chinese glyphs while the UI is Chinese),
+/// egui automatically fills them from later system fonts; if none are usable, keep egui's default font.
+/// Used for both startup and runtime switches (`ctx.set_fonts` can be called repeatedly); returns whether it succeeded.
 pub(crate) fn install_chinese_font(ctx: &egui::Context, candidates: &[PathBuf]) -> bool {
     let mut fonts = FontDefinitions::default();
     let mut installed: Vec<String> = Vec::new();

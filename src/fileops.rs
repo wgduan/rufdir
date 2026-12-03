@@ -1,8 +1,8 @@
-//! 文件操作：复制 / 移动 / 重名避让与递归复制。
+//! File operations: copy / move / name collision avoidance and recursive copy.
 
 use crate::prelude::*;
 
-/// 选中项的简短描述：单项显示名称，多项显示数量。
+/// Short description of the selection: name for a single item, count for multiple items.
 pub(crate) fn selection_summary(selected: &[(PathBuf, String)]) -> String {
     match selected.len() {
         0 => crate::tr("None", "无").to_string(),
@@ -52,7 +52,7 @@ pub(crate) fn unique_dest(dest_dir: &Path, source: &Path) -> PathBuf {
     dest_dir.join(format!("{}_{}", stem, suffix))
 }
 
-/// 递归复制文件夹及其全部内容。
+/// Recursively copy a folder and all its contents.
 pub(crate) fn copy_recursive(source: &Path, dest: &Path) -> io::Result<()> {
     let metadata = fs::metadata(source)?;
     if metadata.is_dir() {
@@ -72,8 +72,8 @@ pub(crate) fn copy_recursive(source: &Path, dest: &Path) -> io::Result<()> {
     }
 }
 
-/// 移动文件/文件夹：同盘用 rename（瞬时完成且保留元数据），
-/// 跨盘 rename 会失败，则先复制再删除源。与 Windows 的移动语义一致。
+/// Move a file/folder: use rename on the same volume (instant and preserves metadata),
+/// if cross-volume rename fails, copy then delete the source. Matches Windows move semantics.
 pub(crate) fn move_path(source: &Path, dest: &Path) -> io::Result<()> {
     if fs::rename(source, dest).is_ok() {
         return Ok(());
@@ -87,16 +87,16 @@ pub(crate) fn move_path(source: &Path, dest: &Path) -> io::Result<()> {
     }
 }
 
-/// 路径在提示文字里的显示名：取最后一段，没有则退回完整路径（如 "C:\"）。
+/// Display name of a path in hint text: the last component, or the full path if none (e.g. "C:\").
 pub(crate) fn path_display_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
 
-/// 把一批路径复制或移动到目标目录，返回（成功数, 失败说明）。
-/// 粘贴（Ctrl+V）与拖拽落下共用这一套：重名自动改名为「… - 副本」，
-/// 不允许把文件夹放进它自己的子目录；移动时源已在目标目录里算作完成。
+/// Copy or move a batch of paths into a target directory; returns (success count, failure description).
+/// Paste (Ctrl+V) and drop share this path: name collisions become "… - copy",
+/// a folder cannot be placed inside its own subdirectory, and when moving, a source already inside the target counts as done.
 pub(crate) fn transfer_paths(sources: &[PathBuf], dest_dir: &Path, is_move: bool) -> (usize, Vec<String>) {
     let mut done = 0usize;
     let mut failures: Vec<String> = Vec::new();
@@ -109,8 +109,8 @@ pub(crate) fn transfer_paths(sources: &[PathBuf], dest_dir: &Path, is_move: bool
             failures.push(crate::tf!("{}: cannot be moved inside itself", "{}：不能放入其自身内部", name));
             continue;
         }
-        // 移动到自己所在的目录时，文件本来就在目标处，直接算成功，
-        // 否则会被改名成"副本"再删掉源文件。
+        // When moving into the directory that already contains the item, it is already at the target, so count it as success,
+        // otherwise it would be renamed to "copy" and then the source deleted.
         if is_move && source.parent() == Some(dest_dir) {
             done += 1;
             continue;

@@ -1,6 +1,6 @@
-//! 全项目共用的导入（避免每个模块重复写一长串 `use`）。
+//! Imports shared by the whole project (avoid repeating a long list of `use` in every module).
 //!
-//! 各模块开头通常只写两行：
+//! Module headers usually need only two lines:
 //!
 //! ```ignore
 //! use crate::prelude::*;

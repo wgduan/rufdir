@@ -1,10 +1,10 @@
-//! 系统配置的生效与回滚、字体与语言切换后的刷新。
+//! Applying and rolling back system settings, and refresh after font or language changes.
 
 use crate::prelude::*;
 use crate::*;
 
 impl FileExplorerApp {
-    /// 让草稿值生效；`persist = true` 时同时写回配置文件。
+    /// Apply the draft values; when `persist = true`, also write them back to the config file.
     pub(crate) fn apply_system_config(&mut self, ctx: &egui::Context, persist: bool) {
         let config = self.config_draft.clone();
         let previous = self.config_current.clone();
@@ -39,7 +39,7 @@ impl FileExplorerApp {
         }
     }
 
-    /// 取消：丢弃草稿，并撤销本次「应用」带来的临时改动，回到已保存的配置。
+    /// Cancel: discard the draft and undo temporary changes from this Apply, returning to the saved settings.
     pub(crate) fn cancel_system_config(&mut self, ctx: &egui::Context) {
         let config = self.config_saved.clone();
         let previous = self.config_current.clone();
@@ -71,14 +71,14 @@ impl FileExplorerApp {
         }
     }
 
-    /// 应用字体与字号：两者都能在运行时切换，不必重启。返回是否找到可用字体。
+    /// Apply font and font size: both can be changed at runtime without a restart. Returns whether a usable font was found.
     pub(crate) fn apply_font_settings(&mut self, ctx: &egui::Context, config: &SystemConfig) -> bool {
         let font_changed = config.font != self.config_current.font;
         let size_changed = config.font_size != self.config_current.font_size;
         let mut font_ok = true;
         if font_changed {
             font_ok = install_chinese_font(ctx, &font_candidates_for(&config.font));
-            // 字形宽度变了，行缓存里的排版结果必须按新字体重建。
+            // Glyph widths changed, so layout results in the row cache must be rebuilt with the new font.
             self.invalidate_row_caches();
             ctx.request_repaint();
         }
@@ -88,7 +88,7 @@ impl FileExplorerApp {
         font_ok
     }
 
-    /// 字体或语言切换后丢弃行缓存，让文字按新字形重新排版。
+    /// Discard the row cache after a font or language switch so text is re-laid out with the new glyphs.
     pub(crate) fn invalidate_row_caches(&mut self) {
         for pane in &mut self.panes {
             for tab in &mut pane.tabs {
@@ -97,7 +97,7 @@ impl FileExplorerApp {
         }
     }
 
-    /// 语言切换后刷新那些缓存了文案的视图（驱动器类型名、虚拟标签标题）。
+    /// After a language switch, refresh views that cached text (drive type names, virtual tab titles).
     pub(crate) fn refresh_localized_views(&mut self) {
         self.drives = refresh_drives();
         for (label, _) in &mut self.favorites {
@@ -108,13 +108,13 @@ impl FileExplorerApp {
                 if tab.source == TabSource::Drives {
                     tab.title = crate::tr("Drives", "驱动器").to_string();
                 }
-                // 行缓存里存着「Folder」这类文字，重建后才会用新语言。
+                // The row cache stores strings like "Folder"; it needs rebuilding to use the new language.
                 tab.row_cache = None;
             }
         }
     }
 
-    /// 配置变化后刷新所有分栏、所有标签页里缓存的目录内容。
+    /// After a config change, refresh cached directory content in every pane and every tab.
     pub(crate) fn reload_all_tabs(&mut self) {
         for pane in &mut self.panes {
             for tab in &mut pane.tabs {

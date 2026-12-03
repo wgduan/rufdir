@@ -1,4 +1,4 @@
-//! 单元测试：快速过滤、字体目录与 name 表解析。
+//! Unit tests: quick filter, system font directory and name-table parsing.
 
 use crate::prelude::*;
 
@@ -17,14 +17,14 @@ fn filter_matches_plain_substring_case_insensitive() {
 #[cfg(windows)]
 #[test]
 fn filter_matches_chinese_pinyin_initials() {
-    // 检索键 = 小写原名 + '\0' + 拼音首字母串
+    // Search key = lowercase original name + '\0' + pinyin initial string
     assert_eq!(filter_search_key("文档"), "文档\0wd");
     assert_eq!(filter_search_key("主目录"), "主目录\0zml");
     assert!(filter_matches(&filter_search_key("文档"), "wd"));
     assert!(filter_matches(&filter_search_key("桌面"), "zm"));
     assert!(filter_matches(&filter_search_key("报告.docx"), "bg"));
     assert!(filter_matches(&filter_search_key("新建 文件夹"), "xjwjj"));
-    // 输入中文时直接按原名子串匹配
+    // When the input is Chinese, match it directly against the original name substring
     assert!(filter_matches(&filter_search_key("文档"), "文"));
     assert!(!filter_matches(&filter_search_key("文档"), "xx"));
 }
@@ -84,8 +84,8 @@ fn font_ids_are_migrated_and_candidates_are_unique() {
     }
 }
 
-/// 构造一份最小 sfnt `name` 表：en-US 的 Family=Bold 记录 + 中文 Family，
-/// 验证英文完整名优先、Subfamily 能拼进显示名。
+/// Build a minimal sfnt `name` table: an en-US Family=Bold record plus a Chinese Family,
+/// to verify that the English full name wins and Subfamily is appended to the display name.
 #[test]
 fn parse_font_name_table_prefers_english_full_name() {
     let count = 3u16;
@@ -96,7 +96,7 @@ fn parse_font_name_table_prefers_english_full_name() {
     let records = [
         (3u16, 1u16, 0x0409u16, 1u16, 30u16, 0u16), // Microsoft YaHei
         (3, 1, 0x0409, 2, 8, 30),                   // Bold
-        (3, 1, 0x0804, 1, 8, 38),                   // 微软雅黑（本地化，应被忽略）
+        (3, 1, 0x0804, 1, 8, 38),                   // Microsoft YaHei (localized name, should be ignored)
     ];
     for (index, fields) in records.iter().enumerate() {
         let at = 6 + index * 12;
@@ -136,7 +136,7 @@ fn font_catalog_shows_full_names_and_accepts_them_as_ids() {
             font.label
         );
     }
-    // 置顶的默认字体之外，其余按完整名称排序。
+    // Apart from the pinned default font, sort the rest by full name.
     for pair in fonts.iter().skip(1).collect::<Vec<_>>().windows(2) {
         assert!(pair[0].label.to_ascii_lowercase() <= pair[1].label.to_ascii_lowercase());
     }
@@ -151,5 +151,36 @@ fn font_catalog_shows_full_names_and_accepts_them_as_ids() {
     {
         assert!(font.label.contains("Segoe UI"), "{}", font.label);
         assert_eq!(resolve_font_id("Segoe UI"), Some(font.id.clone()));
+    }
+}
+
+#[test]
+fn favorite_reorder_moves_items_and_ignores_noops() {
+    fn sample() -> Vec<(String, PathBuf)> {
+        ["A", "B", "C", "D"]
+            .iter()
+            .map(|label| (label.to_string(), PathBuf::from(label)))
+            .collect()
+    }
+    fn labels(items: &[(String, PathBuf)]) -> Vec<&str> {
+        items.iter().map(|(label, _)| label.as_str()).collect()
+    }
+
+    let mut favorites = sample();
+    assert!(FileExplorerApp::reorder_favorite(&mut favorites, 0, 3));
+    assert_eq!(labels(&favorites), ["B", "C", "A", "D"]);
+
+    let mut favorites = sample();
+    assert!(FileExplorerApp::reorder_favorite(&mut favorites, 3, 0));
+    assert_eq!(labels(&favorites), ["D", "A", "B", "C"]);
+
+    let mut favorites = sample();
+    assert!(FileExplorerApp::reorder_favorite(&mut favorites, 1, 4));
+    assert_eq!(labels(&favorites), ["A", "C", "D", "B"]);
+
+    for (from, insert_at) in [(1, 2), (0, 0), (4, 0), (0, 5)] {
+        let mut favorites = sample();
+        assert!(!FileExplorerApp::reorder_favorite(&mut favorites, from, insert_at));
+        assert_eq!(labels(&favorites), ["A", "B", "C", "D"]);
     }
 }

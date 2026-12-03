@@ -1,33 +1,49 @@
-//! 侧栏：展开态与收起态（rail）的驱动器 / 收藏栏。
+//! Sidebar: drives / favorites in expanded and collapsed (rail) states.
 
 use crate::prelude::*;
 use crate::*;
+
+/// Slot where a dragged favorite would be inserted: before the first row whose center is below the pointer.
+pub(crate) fn favorite_insert_at(rects: &[egui::Rect], pointer: egui::Pos2) -> usize {
+    for (index, rect) in rects.iter().enumerate() {
+        if pointer.y < rect.center().y {
+            return index;
+        }
+    }
+    rects.len()
+}
 
 impl FileExplorerApp {
     pub(crate) fn draw_sidebar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             sidebar_heading(ui, &mut self.ui_icons, "drive", crate::tr("Drives", "驱动器"));
-            if svg_icon_button(ui, &mut self.ui_icons, "refresh", false)
-                .on_hover_text(crate::tr("Refresh drives", "刷新驱动器"))
-                .clicked()
-            {
-                self.drives = refresh_drives();
-                self.last_drive_refresh = Instant::now();
-            }
+            // Same style as the address bar refresh button: borderless at rest, highlighted on hover.
+            // scope() keeps the style change from leaking into the drive list below.
+            ui.scope(|ui| {
+                hide_idle_button_frame(ui);
+                if ui
+                    .button("⟳")
+                    .on_hover_text(crate::tr("Refresh drives", "刷新驱动器"))
+                    .clicked()
+                {
+                    self.drives = refresh_drives();
+                    self.last_drive_refresh = Instant::now();
+                }
+            });
         });
         let drive_height = (ui.available_height() * 0.42).max(140.0);
 
         let mut drive_path = None;
-        // 克隆一份驱动器清单：遍历期间要写 shell_icons 缓存，不能同时借住 self.drives。
+        // Clone the drive list: we need to write the shell_icons cache while iterating, so we cannot also borrow self.drives.
         let drives = self.drives.clone();
         ScrollArea::vertical()
             .id_salt("drives_scroll")
             .max_height(drive_height)
             .show(ui, |ui| {
-                // 驱动器按钮静止时无底无框，悬停才浮出。
+                // Drive buttons have no background or border at rest; they appear on hover.
                 hide_idle_button_frame(ui);
                 for drive in &drives {
-                    // 简略描述：C: 124GB/500GB（剩余/总容量）。
+                    // Brief description: C: 124GB/500GB (free/total).
                     let label_name = drive.name.trim_end_matches('\\');
                     let text = if drive.total > 0 {
                         format!(
@@ -39,7 +55,7 @@ impl FileExplorerApp {
                     } else {
                         crate::tf!("{} capacity unknown", "{} 容量未知", label_name)
                     };
-                    // 按钮撑满侧栏宽度；文字前带该盘符的系统图标（取不到用内置磁盘图标）。
+                    // The button fills the sidebar width; the drive's system icon precedes the text (built-in disk icon if unavailable).
                     let row_width = ui.available_width();
                     let drive_root = PathBuf::from(&drive.name);
                     let image = match self.shell_icon(ui.ctx(), &drive_root) {
@@ -75,7 +91,7 @@ impl FileExplorerApp {
                     } else {
                         0.0
                     };
-                    // 容量指示器：无文字、细条状，紧贴按钮下方。
+                    // Capacity indicator: textless thin bar, placed just below the button.
                     let prev_spacing = ui.spacing().item_spacing.y;
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.add(
@@ -85,7 +101,7 @@ impl FileExplorerApp {
                             .animate(false),
                     );
                     ui.spacing_mut().item_spacing.y = prev_spacing;
-                    // 指示器之后留出间隙，区分相邻驱动器。
+                    // Leave a gap after the indicator to distinguish adjacent drives.
                     ui.add_space(10.0);
                 }
             });
@@ -102,21 +118,37 @@ impl FileExplorerApp {
 
         let mut favorite_path = None;
         let mut remove_favorite = None;
-        // 克隆一份，避免「遍历 favorites」与「写 shell_icons 缓存」互相借住。
+        // Clone a copy to avoid mutually borrowing while iterating favorites and writing the shell_icons cache.
         let favorites = self.favorites.clone();
+        // Reordering is driven by the raw pointer position so that the drop slot can be computed
+        // even when the pointer is over another row of the list.
+        let (pointer_pos, pointer_down, pointer_released) = ui.ctx().input(|input| {
+            (
+                input.pointer.latest_pos(),
+                input.pointer.primary_down(),
+                input.pointer.primary_released(),
+            )
+        });
+        let escape = ui.ctx().input(|input| input.key_pressed(egui::Key::Escape));
+        if self.favorite_drag_from.is_some()
+            && (escape || (!pointer_down && !pointer_released))
+        {
+            self.favorite_drag_from = None;
+        }
+        let mut favorite_rects: Vec<egui::Rect> = Vec::with_capacity(favorites.len());
         ScrollArea::vertical()
             .id_salt("favorites_scroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                // 收藏条目同样静止无底无框，悬停才浮出。
+                // Favorite items likewise have no background or border at rest and appear on hover.
                 hide_idle_button_frame(ui);
-                for (label, path) in &favorites {
-                    // 条目按钮撑满侧栏宽度；删除入口只保留标题栏的「-」。
+                for (index, (label, path)) in favorites.iter().enumerate() {
+                    // Item buttons fill the sidebar width; the remove entry is kept only in the title bar as "-".
                     let row_width = ui.available_width();
                     let image = match self.shell_icon(ui.ctx(), path) {
-                        // 系统图标本身是彩色的，直接原样显示。
+                        // System icons are already colored, so display them as-is.
                         Some(texture) => egui::Image::new(&texture),
-                        // 取不到系统图标时退回内置文件夹图标，染成暖黄色。
+                        // When a system icon is unavailable, fall back to the built-in folder icon tinted warm yellow.
                         None => {
                             let fallback =
                                 ui_icon_texture(ui.ctx(), &mut self.ui_icons, "folder", 16);
@@ -129,18 +161,25 @@ impl FileExplorerApp {
                             image.fit_to_exact_size(egui::vec2(16.0, 16.0)),
                             label.as_str(),
                         )
-                        .min_size(egui::vec2(row_width, ui.spacing().interact_size.y)),
+                        .min_size(egui::vec2(row_width, ui.spacing().interact_size.y))
+                        .sense(egui::Sense::click_and_drag()),
                     );
+                    favorite_rects.push(response.rect);
+                    if response.drag_started() {
+                        self.favorite_drag_from = Some(index);
+                        // A favorite drag must not leave a file-transfer payload behind.
+                        self.drag_payload = None;
+                    }
                     if response.clicked() {
-                        // 目录已被移动/删除时给出明确提示，而不是让导航去报
-                        // 一个笼统的「系统找不到指定的路径」。
+                        // When a directory has been moved/deleted, give a clear hint instead of letting navigation report
+                        // a generic "The system cannot find the path specified".
                         if path.is_dir() {
                             favorite_path = Some(path.clone());
                         } else {
                             self.set_alert(crate::tf!("Favorite folder no longer exists: {}", "收藏的目录已不存在：{}", path.display()));
                         }
                     }
-                    // 右键菜单：移除该收藏条目。
+                    // Context menu: remove this favorite item.
                     response.context_menu(|ui| {
                         if ui.button(crate::tr("Remove", "移除")).clicked() {
                             remove_favorite = Some(path.clone());
@@ -148,7 +187,37 @@ impl FileExplorerApp {
                         }
                     });
                 }
+                // Draw a line at the insertion slot during a drag; hide it when the item would not move.
+                if let (Some(from), Some(pos)) = (self.favorite_drag_from, pointer_pos) {
+                    let insert = favorite_insert_at(&favorite_rects, pos);
+                    if insert != from && insert != from + 1 {
+                        let target = favorite_rects.get(insert).or_else(|| favorite_rects.last());
+                        if let Some(rect) = target {
+                            let y = if insert < favorite_rects.len() {
+                                rect.top() - 1.0
+                            } else {
+                                rect.bottom() + 1.0
+                            };
+                            ui.painter().hline(
+                                egui::Rangef::new(rect.left(), rect.right()),
+                                y,
+                                egui::Stroke::new(2.0_f32, ui.visuals().selection.stroke.color),
+                            );
+                        }
+                    }
+                }
             });
+        if pointer_released {
+            if let (Some(from), Some(pos)) = (self.favorite_drag_from.take(), pointer_pos) {
+                let insert = favorite_insert_at(&favorite_rects, pos);
+                if Self::reorder_favorite(&mut self.favorites, from, insert) {
+                    self.set_info(
+                        crate::tr("Favorite order updated", "收藏栏顺序已更新").to_string(),
+                    );
+                    self.persist_config();
+                }
+            }
+        }
         if let Some(path) = favorite_path {
             self.navigate_active(path);
         }
@@ -157,13 +226,13 @@ impl FileExplorerApp {
         }
     }
 
-    /// 收起状态的侧栏：只剩一个图标按钮宽的竖向工具条。
+    /// Collapsed sidebar: a vertical tool bar only one icon button wide.
     ///
-    /// 驱动器列表和收藏栏各自收成一个按钮，点开才弹出列表菜单；菜单项
-    /// 点了就把当前活动分栏切到那个目录。布局用 `vertical_centered` 让
-    /// 图标在窄条里居中，菜单用 `popup_below_widget` 挂在按钮正下方。
+    /// The drives list and favorites each collapse into one button that opens a list menu; choosing an item
+    /// switches the active pane to that directory. `vertical_centered` centers the icon in the narrow strip,
+    /// and `popup_below_widget` hangs the menu directly below the button.
     pub(crate) fn draw_sidebar_rail(&mut self, ui: &mut egui::Ui) {
-        // 克隆一份：遍历期间可能要写 shell_icons 之外的字段，不能同时借住 self.drives。
+        // Clone a copy: while iterating we may need to write fields other than shell_icons, so we cannot also borrow self.drives.
         let drives = self.drives.clone();
         let favorites = self.favorites.clone();
 
@@ -175,7 +244,7 @@ impl FileExplorerApp {
         ui.vertical_centered(|ui| {
             ui.add_space(2.0);
 
-            // ── 驱动器 ──────────────────────────────────────────────
+            // ── Drives ──────────────────────────────────────────────
             let drives_id = ui.make_persistent_id("rail_drives_popup");
             let drives_open = ui.memory(|memory| memory.is_popup_open(drives_id));
             let drives_button = svg_icon_button(
@@ -188,10 +257,10 @@ impl FileExplorerApp {
             if drives_button.clicked() {
                 ui.memory_mut(|memory| memory.toggle_popup(drives_id));
             }
-            // 竖条太窄，菜单必须弹在按钮右侧，否则会盖住下面的收藏按钮，
-            // 想切到另一个菜单还得先点空白处。只挪 rect（决定菜单落点），
-            // 不动 interact_rect，点击判定照旧。留出的间距还要盖住按钮右侧的
-            // 分隔线（item_spacing + 线宽），否则菜单左边缘会压在那条线上。
+            // The rail is too narrow, so the menu must open to the right of the button; otherwise it covers the
+            // favorites button below and you would have to click empty space first to switch menus. Only move rect
+            // (which decides where the menu appears), not interact_rect, so hit testing stays the same. The gap must
+            // also cover the separator to the button's right (item_spacing + line width), or the menu's left edge sits on it.
             let drives_anchor = anchor_to_the_right(&drives_button, ui.spacing().item_spacing.x * 2.0);
             egui::popup_below_widget(
                 ui,
@@ -225,7 +294,7 @@ impl FileExplorerApp {
 
             ui.add_space(6.0);
 
-            // ── 收藏栏 ──────────────────────────────────────────────
+            // ── Favorites ──────────────────────────────────────────────
             let favorites_id = ui.make_persistent_id("rail_favorites_popup");
             let favorites_open = ui.memory(|memory| memory.is_popup_open(favorites_id));
             let favorites_button =
@@ -252,7 +321,7 @@ impl FileExplorerApp {
                             .on_hover_text(path.display().to_string())
                             .clicked()
                         {
-                            // 目录不存在时不直接导航，交给调用方在状态栏说明。
+                            // When the directory does not exist, do not navigate; let the caller explain it in the status bar.
                             if path.is_dir() {
                                 favorite_target = Some(path.clone());
                             } else {
@@ -279,8 +348,8 @@ impl FileExplorerApp {
         }
     }
 
-    /// 目录/盘符图标：走 Windows 外壳取真实图标（16×16），按路径缓存；
-    /// 取不到就缓存 `None`，绘制时退回内置图标。
+    /// Directory/drive icon: get the real icon (16x16) through the Windows Shell, cached by path;
+    /// cache `None` when unavailable and fall back to the built-in icon when drawing.
     pub(crate) fn shell_icon(
         &mut self,
         ctx: &egui::Context,

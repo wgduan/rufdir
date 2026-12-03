@@ -1,14 +1,14 @@
-//! 界面语言与文案：`Language` 枚举、`tr()` / `tf!` 以及运行期语言开关。
+//! UI language and text: `Language` enum, `tr()` / `tf!` and the runtime language switch.
 
 use crate::prelude::*;
 
-/// 界面语言。`[System] Language=en|zh`，默认英文。
+/// UI language. `[System] Language=en|zh`, English by default.
 ///
-/// 以后要增加语言，配置界面的下拉框无需改动，只需：
-/// 1. 在枚举里加变体并加进 `ALL`；
-/// 2. 补齐 `config_value` / `from_config` / `label` / `code` 的分派；
-/// 3. 文案层 `tr()` / `tf!` 目前是「中文 / 其他英文」二元分派，改为按
-///    `current_language()` 查多语言表；`favorite_label_for()` 同理。
+/// Adding a language later needs no change to the settings drop-down; just:
+/// 1. add a variant to the enum and include it in `ALL`;
+/// 2. complete the dispatch in `config_value` / `from_config` / `label` / `code`;
+/// 3. the text layer `tr()` / `tf!` currently dispatches binary "Chinese / other-English"; change it to
+///    look up a multilingual table by `current_language()`; same for `favorite_label_for()`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Language {
     English,
@@ -16,7 +16,7 @@ pub(crate) enum Language {
 }
 
 impl Language {
-    /// 下拉框选项的唯一数据源；加语言时只改这里，界面自动多出一项。
+    /// Single source of truth for drop-down options; adding a language only changes here and the UI gains an item automatically.
     pub(crate) const ALL: [Self; 2] = [Self::English, Self::Chinese];
 
     pub(crate) fn config_value(self) -> &'static str {
@@ -34,7 +34,7 @@ impl Language {
         }
     }
 
-    /// 用各语言自己的名字显示，是语言选择器的惯例。
+    /// Show each language in its own name, as language pickers conventionally do.
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::English => "English",
@@ -42,7 +42,7 @@ impl Language {
         }
     }
 
-    /// 全局状态存编码而不是 bool：以后加语言不用再改存储层。
+    /// Global state stores a code rather than a bool, so adding languages later needs no storage change.
     pub(crate) fn code(self) -> u8 {
         match self {
             Self::English => 0,
@@ -59,14 +59,14 @@ impl Language {
     }
 }
 
-/// 当前界面语言，启动时由 `[System]` 初始化。0 = English，见 `Language::code`。
+/// Current UI language, initialized from `[System]` at startup. 0 = English; see `Language::code`.
 pub(crate) static UI_LANGUAGE: AtomicU8 = AtomicU8::new(0);
 
 pub(crate) fn current_language() -> Language {
     Language::from_code(UI_LANGUAGE.load(Ordering::Relaxed))
 }
 
-/// `tr()` / `tf!` 仍按二元文案分派：中文用中文，其余暂用英文。
+/// `tr()` / `tf!` still dispatch binary text: Chinese uses Chinese, everything else uses English for now.
 pub(crate) fn is_chinese() -> bool {
     current_language() == Language::Chinese
 }
@@ -75,7 +75,7 @@ pub(crate) fn set_language(language: Language) {
     UI_LANGUAGE.store(language.code(), Ordering::Relaxed);
 }
 
-/// 取一条界面文案。所有界面文字都通过这里按当前语言选择。
+/// Get one UI text. All UI strings go through here to select by the current language.
 pub(crate) fn tr(en: &'static str, zh: &'static str) -> &'static str {
     if is_chinese() {
         zh
@@ -84,7 +84,7 @@ pub(crate) fn tr(en: &'static str, zh: &'static str) -> &'static str {
     }
 }
 
-/// 默认收藏项的名字随界面语言切换；用户自己起的名字保持原样。
+/// Default favorite names follow the UI language; names given by the user stay unchanged.
 pub(crate) fn favorite_label_for(label: &str, language: Language) -> String {
     const PAIRS: [(&str, &str); 7] = [
         ("Home", "主目录"),
@@ -103,7 +103,7 @@ pub(crate) fn favorite_label_for(label: &str, language: Language) -> String {
     label.to_string()
 }
 
-/// 带参数的界面文案：两个格式串必须有一致的占位符。
+/// UI text with parameters: the two format strings must have matching placeholders.
 #[macro_export]
 macro_rules! tf {
     ($en:literal, $zh:literal $(, $arg:expr)* $(,)?) => {

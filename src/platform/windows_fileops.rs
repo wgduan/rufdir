@@ -1,5 +1,5 @@
-/// Windows 文件操作：回收站删除 / 彻底删除 / 剪贴板复制粘贴（CF_HDROP）。
-/// 剪贴板使用标准 HDROP 格式，可以与系统资源管理器互相复制粘贴。
+/// Windows file operations: Recycle Bin delete / permanent delete / clipboard copy-paste (CF_HDROP).
+/// The clipboard uses the standard HDROP format, interoperable with Explorer copy/paste.
 #[cfg(windows)]
 mod imp {
     use std::ffi::{c_void, OsString};
@@ -68,8 +68,8 @@ mod imp {
         wide
     }
 
-    /// 删除文件。to_recycle_bin = true 时移入回收站；false 时彻底删除。
-    /// 两种情况都不弹系统对话框，确认交互由程序自己的确认框负责。
+    /// Delete files. When to_recycle_bin = true move to the Recycle Bin; when false delete permanently.
+    /// Neither case shows a system dialog; confirmation is handled by our own dialogs.
     pub fn delete(paths: &[PathBuf], to_recycle_bin: bool) -> Result<(), String> {
         if paths.is_empty() {
             return Ok(());
@@ -99,9 +99,9 @@ mod imp {
         Ok(())
     }
 
-    /// 把一组文件写入剪贴板（CF_HDROP + Preferred DropEffect）。
-    /// cut=true 标记为移动（Ctrl+X），false 为复制（Ctrl+C）；资源管理器
-    /// 会读取该标记决定粘贴时执行移动还是复制。
+    /// Write a batch of files to the clipboard (CF_HDROP + Preferred DropEffect).
+    /// cut=true marks a move (Ctrl+X), false a copy (Ctrl+C); Explorer
+    /// reads this flag to decide whether pasting performs a move or a copy.
     pub fn copy_to_clipboard(paths: &[PathBuf], cut: bool) -> Result<(), String> {
         if paths.is_empty() {
             return Ok(());
@@ -142,11 +142,11 @@ mod imp {
                             data_bytes,
                         );
                         GlobalUnlock(handle);
-                        // 成功后剪贴板接管内存，无需也不能再释放。
+                        // On success the clipboard takes ownership of the memory; we must not free it.
                         if SetClipboardData(CF_HDROP, handle).is_null() {
                             Err(crate::tr("Could not write to the clipboard", "写入剪贴板失败").to_string())
                         } else {
-                            // 标记操作类型，让资源管理器粘贴时决定复制还是移动。
+                            // Mark the operation type so Explorer decides copy versus move on paste.
                             let format_name: Vec<u16> =
                                 "Preferred DropEffect\0".encode_utf16().collect();
                             let format = RegisterClipboardFormatW(format_name.as_ptr());
@@ -177,7 +177,7 @@ mod imp {
         result
     }
 
-    /// 读取剪贴板中的文件列表（与资源管理器互通）。
+    /// Read the file list from the clipboard (interoperable with Explorer).
     pub fn clipboard_files() -> Vec<PathBuf> {
         let mut files = Vec::new();
         unsafe {
@@ -203,8 +203,8 @@ mod imp {
         files
     }
 
-    /// 剪贴板是否声明为"剪切/移动"。其它程序写入的普通 CF_HDROP
-    /// 若没有 Preferred DropEffect 格式，按复制处理。
+    /// Whether the clipboard declares "cut / move". A plain CF_HDROP written by another app
+    /// without Preferred DropEffect is treated as a copy.
     pub fn clipboard_is_move() -> bool {
         unsafe {
             if OpenClipboard(std::ptr::null_mut()) == 0 {
@@ -229,7 +229,7 @@ mod imp {
         }
     }
 
-    /// 清空剪贴板。移动粘贴完成后调用：与 Windows 一致，一次剪切只能粘贴一次。
+    /// Clear the clipboard. Called after a move-paste: as on Windows, one cut can be pasted only once.
     pub fn clear_clipboard() {
         unsafe {
             if OpenClipboard(std::ptr::null_mut()) != 0 {

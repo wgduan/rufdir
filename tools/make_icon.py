@@ -1,23 +1,23 @@
-"""从图标原始素材生成程序图标所需的全部资源（幂等，可反复运行）。
+"""Generate every resource needed for the program icon from the original artwork (idempotent; safe to re-run).
 
-原始素材：resources/icons/rufdir4.png（更换图标时覆盖它，或把路径作为
-命令行参数传给本脚本）。若素材文件不存在，则退回把 rufdir.png 同时
-当作素材，兼容早期「直接覆盖 rufdir.png」的用法，且不会二次量化。
+Source artwork: resources/icons/rufdir4.png (overwrite it when changing the icon, or pass a path as
+a command-line argument). If the source file is missing, rufdir.png is used as both source and output
+for compatibility with the old "just overwrite rufdir.png" workflow, without double quantization.
 
-素材若自带 alpha 通道（RGBA / 调色板 tRNS），直接使用；若是没有 alpha
-的 RGB 图（例如导出时把透明背景合并成了近白色），则先用「四边近白色
-flood-fill」抠掉浅色背景，并只对紧贴背景的过渡像素做 alpha 羽化：
-既避免锯齿白边，也不误伤图标内部的浅色细节。
+If the artwork already has an alpha channel (RGBA / palette tRNS), use it as-is; for an RGB image
+without alpha (e.g. a transparent background flattened to near-white during export), first cut out
+the light background with four-edge near-white flood-fill, then feather only the transition pixels
+touching the background: this avoids jagged white fringes without damaging light details inside the icon.
 
-流程：
-  1. 素材统一缩放到 256x256、量化为 256 色 PNG8，覆盖写回 rufdir.png
-     （窗口 / 任务栏图标由 src/main.rs 内嵌，不依赖 resources 目录）。
-  2. 生成多尺寸 rufdir.ico（exe 文件图标用）。
-  3. 调用 Windows SDK 的 rc.exe 生成 resources/rufdir.res（build.rs 会链接）。
+Steps:
+  1. Scale the artwork to 256x256 and quantize to 256-color PNG8, overwriting rufdir.png
+     (the window / taskbar icon is embedded by src/main.rs and does not depend on the resources directory).
+  2. Generate multi-size rufdir.ico (used as the exe file icon).
+  3. Call the Windows SDK rc.exe to generate resources/rufdir.res (linked by build.rs).
 
-更换图标：把新图存为 resources/icons/rufdir4.png（或传路径参数），运行
+To change the icon: save the new image as resources/icons/rufdir4.png (or pass a path argument), run
     python tools/make_icon.py
-然后 cargo build --release。
+then cargo build --release.
 """
 
 import glob
@@ -40,26 +40,26 @@ SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256
 
 
 def has_alpha(img):
-    """素材是否已经带透明通道。"""
+    """Whether the artwork already has an alpha channel."""
     return img.mode in ("RGBA", "LA", "PA") or (
         img.mode == "P" and "transparency" in img.info
     )
 
 
 def near_background(c):
-    """浅灰白 / 近白背景：亮度高、饱和度低。"""
+    """Light gray-white / near-white background: high brightness, low saturation."""
     return min(c) >= 232 and max(c) - min(c) <= 16
 
 
 def cut_out_background(img):
-    """把没有 alpha 的素材缩到 256px 后抠掉浅色背景，边缘做软过渡。"""
+    """Scale artwork without alpha to 256px, cut out the light background and soften the edges."""
     img = img.convert("RGB")
     if img.size != (256, 256):
         img = img.resize((256, 256), Image.LANCZOS)
     w, h = img.size
     px = img.load()
 
-    # 用四边近白像素的亮度中位数作为背景基准，推导羽化区间。
+    # Use the median brightness of near-white pixels on the four edges as the background baseline to derive the feathering range.
     edge_lums = []
     for x in range(w):
         for y in (0, 1, h - 2, h - 1):
@@ -74,8 +74,8 @@ def cut_out_background(img):
     bg_lum = median(edge_lums) if edge_lums else 244.0
     dark = bg_lum - 39.0
 
-    # 从四边出发做连通域 flood-fill；图标内部的浅色细节被深色边框隔开，
-    # 不会被误判成背景。
+    # Flood-fill connected regions from the four edges; light details inside the icon are separated by dark borders,
+    # so they are not mistaken for background.
     seen = bytearray(w * h)
     queue = deque()
 
@@ -105,7 +105,7 @@ def cut_out_background(img):
                 out[x, y] = (0, 0, 0, 0)
                 continue
             r, g, b = px[x, y]
-            # 只对紧贴背景的一圈像素做羽化，主体内部浅色区域保持不透明。
+            # Feather only the ring of pixels touching the background; light areas inside the body stay fully opaque.
             edge = (
                 (x > 0 and seen[y * w + x - 1])
                 or (x < w - 1 and seen[y * w + x + 1])
@@ -133,7 +133,7 @@ def build_png(src):
         rgba = cut_out_background(img)
         how = "素材无 alpha，已抠除浅色背景并做边缘羽化"
     print(f"源图 {src.name} ({img.size[0]}x{img.size[1]} {img.mode}): {how}")
-    # 256 色 PNG8：视觉几乎无损，体积约为 RGBA PNG 的 1/5。
+    # 256-color PNG8: visually almost lossless, about 1/5 the size of an RGBA PNG.
     rgba.quantize(
         colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE
     ).save(ICON_PNG, optimize=True)

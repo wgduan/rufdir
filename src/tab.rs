@@ -1,4 +1,4 @@
-//! 标签页：路径与前进后退历史、目录加载与排序、行排版缓存。
+//! Tabs: paths and back/forward history, directory loading and sorting, row layout cache.
 
 use crate::prelude::*;
 use crate::*;
@@ -6,7 +6,7 @@ use crate::*;
 pub(crate) struct RowCache {
     pub(crate) revision: u64,
     pub(crate) pixels_per_point: f32,
-    /// 字号也纳入缓存键：字号变化时 Galley 必须重新排版。
+    /// Font size is part of the cache key: Galleys must be re-laid out when the size changes.
     pub(crate) font_size: f32,
     pub(crate) rows: Vec<RowView>,
     pub(crate) name_width: f32,
@@ -14,8 +14,8 @@ pub(crate) struct RowCache {
     pub(crate) time_width: f32,
 }
 
-/// 一个标签的内容来源。平时是磁盘上的目录；当启动时发现配置里保存的路径
-/// 已经不存在，标签会退回「驱动器列表」这个虚拟视图，而不是显示一个空错误。
+/// Source of a tab's content. Normally a directory on disk; if at startup the saved path from config
+/// no longer exists, the tab falls back to the virtual "drives list" view rather than showing an empty error.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TabSource {
     Directory,
@@ -24,26 +24,26 @@ pub(crate) enum TabSource {
 
 pub(crate) struct Tab {
     pub(crate) title: String,
-    /// 当前视图的来源；`Drives` 时 `path` 为空。
+    /// Source of the current view; `path` is empty for `Drives`.
     pub(crate) source: TabSource,
     pub(crate) path: PathBuf,
     pub(crate) path_input: String,
-    /// 路径栏是否处于输入框模式（false 时显示面包屑）。
+    /// Whether the path bar is in input mode (false shows breadcrumbs).
     pub(crate) path_editing: bool,
-    /// 切换到输入框模式的下一帧请求键盘焦点。
+    /// Request keyboard focus on the next frame after switching to input mode.
     pub(crate) path_edit_focus: bool,
     pub(crate) history: Vec<PathBuf>,
     pub(crate) history_index: usize,
     pub(crate) entries: Vec<FileEntry>,
-    /// entries 变化计数，用于让排版缓存失效。
+    /// Counter of entries changes, used to invalidate the layout cache.
     pub(crate) revision: u64,
-    /// 文件列表每行的排版结果，仅在目录内容/缩放变化时重建。
+    /// Layout result for each row of the file list, rebuilt only when directory content or scaling changes.
     pub(crate) row_cache: Option<RowCache>,
     pub(crate) sort: SortColumn,
     pub(crate) ascending: bool,
-    /// 选中的条目下标（支持多选）。
+    /// Indices of selected entries (multi-select supported).
     pub(crate) selected: BTreeSet<usize>,
-    /// Shift 范围选择的锚点（最近一次普通点击/按下的条目下标）。
+    /// Anchor for Shift-range selection (index of the last ordinary click/press).
     pub(crate) selection_anchor: Option<usize>,
 }
 
@@ -70,7 +70,7 @@ impl Tab {
         tab
     }
 
-    /// 「驱动器列表」标签：内容是驱动器清单，不绑定任何目录。
+    /// "Drives list" tab: content is the drive list, not bound to any directory.
     pub(crate) fn drives() -> Self {
         let mut tab = Self {
             title: crate::tr("Drives", "驱动器").to_string(),
@@ -97,7 +97,7 @@ impl Tab {
         self.source = TabSource::Directory;
         self.path = path.clone();
         self.path_input = path.to_string_lossy().into_owned();
-        // 跳转后回到面包屑显示。
+        // Return to breadcrumb display after navigating.
         self.path_editing = false;
         self.path_edit_focus = false;
         self.title = title_of(&path);
@@ -107,7 +107,7 @@ impl Tab {
     }
 
     pub(crate) fn reload(&mut self) -> io::Result<()> {
-        // 驱动器列表：从系统枚举驱动器，按普通条目呈现，双击即进入对应盘符。
+        // Drives list: enumerate drives from the system, present them as ordinary entries, double-click enters the drive.
         if self.source == TabSource::Drives {
             self.entries = refresh_drives()
                 .into_iter()
@@ -133,8 +133,8 @@ impl Tab {
                 Err(_) => continue,
             };
             let is_dir = metadata.is_dir();
-            // 是否展示隐藏 / 系统目录由 [System] 里的配置决定（默认不展示）；
-            // 普通文件不受影响。
+            // Whether hidden / system entries are shown is decided by [System] config (hidden by default);
+            // ordinary files are unaffected.
             if is_dir && !show_hidden_system() && should_hide_directory(&metadata) {
                 continue;
             }
@@ -186,7 +186,7 @@ impl Tab {
     }
 
     pub(crate) fn go_up(&mut self) -> io::Result<()> {
-        // 驱动器列表没有上一级。
+        // The drives list has no parent level.
         if self.source == TabSource::Drives {
             return Ok(());
         }
@@ -211,8 +211,8 @@ impl Tab {
 
     pub(crate) fn sort_entries(&mut self) {
         self.revision = self.revision.wrapping_add(1);
-        // 排序会改变下标：先按路径记下已选中项，排序后重新映射为新的下标，
-        // 避免多选集合指向错误的条目。
+        // Sorting changes indices: remember selected items by path first, then remap to new indices after sorting,
+        // so the multi-selection does not point at the wrong entries.
         let selected_paths: HashSet<PathBuf> = self
             .selected
             .iter()
@@ -249,7 +249,7 @@ impl Tab {
         }
     }
 
-    /// 排版缓存：目录内容或缩放比例没变时，直接复用上一帧的 Galley。
+    /// Layout cache: reuse the previous frame's Galleys when directory content and scale are unchanged.
     pub(crate) fn ensure_row_cache(&mut self, ui: &egui::Ui) {
         let pixels_per_point = ui.ctx().pixels_per_point();
         let font_size = egui::TextStyle::Button.resolve(ui.style()).size;
@@ -261,7 +261,7 @@ impl Tab {
                 return;
             }
         }
-        // 先把文本准备好，避免 ui.fonts 的闭包与 &mut self 冲突。
+        // Prepare the text first to avoid the ui.fonts closure conflicting with &mut self.
         let labels: Vec<(String, String, String)> = self
             .entries
             .iter()
@@ -275,8 +275,8 @@ impl Tab {
             })
             .collect();
         let font_id = egui::TextStyle::Button.resolve(ui.style());
-        let rows = ui.fonts(|fonts| {
-            labels
+        let (rows, header_widths) = ui.fonts(|fonts| {
+            let rows = labels
                 .iter()
                 .map(|(name, size, time)| RowView {
                     search_key: crate::filter_search_key(name),
@@ -296,23 +296,45 @@ impl Tab {
                         egui::Color32::WHITE,
                     ),
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            // Header labels share the data rows' column offsets, so reserve enough width for them too.
+            // Measure with the widest sort-arrow suffix; the row cache is rebuilt on language/font changes.
+            let header_widths = [
+                crate::tr("Name", "名称"),
+                crate::tr("Size", "大小"),
+                crate::tr("Modified", "修改时间"),
+            ]
+            .map(|label| {
+                fonts
+                    .layout_no_wrap(
+                        format!("{} ↓", label),
+                        font_id.clone(),
+                        egui::Color32::WHITE,
+                    )
+                    .rect
+                    .width()
+            });
+            (rows, header_widths)
         });
-        let name_width = rows
+        let name_width = (rows
             .iter()
             .map(|row| row.name.rect.width())
             .fold(0.0, f32::max)
-            + 32.0;
-        let size_width = rows
+            + 32.0)
+            // Name text starts 24 px into the column (4 px inset + 20 px icon slot).
+            .max(header_widths[0] + 24.0 + 8.0);
+        let size_width = (rows
             .iter()
             .map(|row| row.size.rect.width())
             .fold(0.0, f32::max)
-            + 16.0;
-        let time_width = rows
+            + 16.0)
+            .max(header_widths[1] + 16.0);
+        let time_width = (rows
             .iter()
             .map(|row| row.time.rect.width())
             .fold(0.0, f32::max)
-            + 16.0;
+            + 16.0)
+            .max(header_widths[2] + 16.0);
         self.row_cache = Some(RowCache {
             revision: self.revision,
             pixels_per_point,
