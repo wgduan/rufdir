@@ -444,10 +444,11 @@ pub(crate) fn install_font_size(ctx: &egui::Context, size: f32) {
     }
 }
 
-/// The title bar of system settings / About windows uses the effective UI font size from settings.
-/// egui `Window` titles default to `TextStyle::Heading` (set by `install_font_size` to the current size x 1.44);
-/// an explicit `RichText::size` override avoids that extra scaling. The window Id is still derived
-/// from the title text and is unaffected.
+/// Use this for the title bar of EVERY `egui::Window`: system settings, About, delete confirmation,
+/// drag-and-drop confirmation, and any future dialog. Titles must use the effective UI font size
+/// from settings. egui `Window` titles default to `TextStyle::Heading` (set by `install_font_size`
+/// to the current size x 1.44); an explicit `RichText::size` override avoids that extra scaling.
+/// The window Id is still derived from the title text and is unaffected.
 pub(crate) fn configured_window_title(
     en: &'static str,
     zh: &'static str,

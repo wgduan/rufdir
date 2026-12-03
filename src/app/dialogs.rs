@@ -17,7 +17,11 @@ impl FileExplorerApp {
         });
         let mut confirmed = keyboard.0;
         let mut cancelled = keyboard.1;
-        egui::Window::new(crate::tr("Confirm deletion", "确认删除"))
+        egui::Window::new(configured_window_title(
+            "Confirm deletion",
+            "确认删除",
+            self.config_current.font_size,
+        ))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
@@ -124,7 +128,11 @@ impl FileExplorerApp {
         // Some(false) = copy, Some(true) = move, None = not decided yet.
         let mut action: Option<bool> = if enter { Some(false) } else { None };
         let mut cancelled = escape;
-        egui::Window::new(crate::tr("Drag and drop", "拖拽操作"))
+        egui::Window::new(configured_window_title(
+            "Drag and drop",
+            "拖拽操作",
+            self.config_current.font_size,
+        ))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
