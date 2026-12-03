@@ -19,7 +19,7 @@ A dual-pane file manager for Windows, built with Rust and [eframe/egui](https://
 - **About dialog** — the info button to the right of the gear shows version, build date, tech stack and license; fully localized.
 - **Persistence** — favorites, pane layout and tabs, sidebar state, theme, window position/size, and system settings are written to `config.ini` next to the executable.
 - **Fonts** — no font is bundled. Every `.ttf` / `.ttc` / `.otf` / `.otc` file in `%SystemRoot%\Fonts` is listed in the drop-down by its **full font name** read from the file's `name` table (`Microsoft YaHei`, `Segoe UI`, `Arial Bold`, …), not by short file names such as `msyh`; entries are sorted alphabetically and the config keeps the file-name ID for stability. The default is Microsoft YaHei on Chinese Windows and Segoe UI otherwise. Missing or unparsable fonts fall back to the default and other installed fonts, and several usable fonts form a glyph fallback chain so Chinese text still renders on English systems. A build-time patch to `epaint` smooths subpixel glyph positioning, and font/size can also be overridden with `--font` / `--font-size` or `RUFDIR_FONT` / `RUFDIR_FONT_SIZE`.
-- **Window chrome** — the title bar shows the app name and version (e.g. `Rufdir 0.1.0`); the bottom status bar shows only warnings and errors (in orange), so ordinary operation results stay silent. Per-pane statistics are unaffected.
+- **Status bar** — the bottom status bar shows only warnings and errors (in orange), so ordinary operation results stay silent. Per-pane statistics are unaffected.
 
 ## Keyboard shortcuts
 

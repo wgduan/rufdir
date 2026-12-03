@@ -18,8 +18,6 @@ Highlights:
 - Favorites, sidebar, tabs, theme, window geometry and system settings are all saved automatically.
 - Portable: just unzip and run; no installation required.
 
-The title bar always shows the app name and version, for example `Rufdir 0.1.0`.
-
 > Rufdir is Windows-only: drive enumeration, hidden/system attributes, clipboard file operations and the Recycle Bin rely on Win32 APIs.
 
 ## 2. Installation and First Launch
