@@ -129,10 +129,6 @@ Gear → System Settings → the **Appearance** section:
 - **Font**: choose the desired font from the Font drop-down.
 - **Font size**: drag the Font size slider to adjust the interface text size.
 
-Both take effect immediately on Apply / Save — no restart needed. Cancel / `Esc` reverts to the last saved values, including changes that were only applied temporarily. Startup flags `--font=simhei` / `RUFDIR_FONT` and `--font-size=20` / `RUFDIR_FONT_SIZE` override the config file (highest priority, and are treated as this session's settings for saving). In `config.ini`, `Font` is the font file name without its extension (the drop-down shows the full name), but a full font name such as `Font=Microsoft YaHei` is accepted too; see chapter 6.
-
-> If a font file is missing or unparsable, Rufdir falls back to the default font and then to other common system fonts, and never crashes. Several usable fonts also form a glyph fallback chain — for example, when Segoe UI is used on an English system with the Chinese interface, Chinese characters are supplied by a Chinese font installed on that system. A legacy `Font=noto-sans-sc-w325` is migrated to the system default automatically.
-
 ### 5.4 Hidden / System Files
 
 Tick "Show hidden / system files" in the File list section at the bottom of the same dialog to include directories with Hidden or System attributes; it is off by default. Apply / Save / Cancel behave exactly as for the language setting.
