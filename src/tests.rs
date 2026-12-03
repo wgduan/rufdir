@@ -267,3 +267,43 @@ fn theme_resources_have_all_key_colors() {
         }
     }
 }
+
+#[test]
+fn copy_conflict_detection_and_overwrite() {
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let base = std::env::temp_dir().join(format!("rufdir_copy_conflict_{}_{}", std::process::id(), unique));
+    let source_dir = base.join("source");
+    let dest_dir = base.join("dest");
+    fs::create_dir_all(&source_dir).unwrap();
+    fs::create_dir_all(&dest_dir).unwrap();
+    let source = source_dir.join("same.txt");
+    let existing = dest_dir.join("same.txt");
+    fs::write(&source, b"new content").unwrap();
+    fs::write(&existing, b"old content").unwrap();
+
+    assert_eq!(
+        conflicting_names(&[source.clone()], &dest_dir, false),
+        vec!["same.txt".to_string()]
+    );
+    // A move into the item's own parent is not a collision.
+    assert!(conflicting_names(&[existing.clone()], &dest_dir, true).is_empty());
+
+    // Rename mode: keep the existing item and create the "… - copy" variant.
+    let renamed = unique_dest(&dest_dir, &source);
+    let (done, failures) = transfer_paths(&[source.clone()], &dest_dir, false, false);
+    assert_eq!(done, 1);
+    assert!(failures.is_empty());
+    assert_eq!(fs::read_to_string(&existing).unwrap(), "old content");
+    assert_eq!(fs::read_to_string(&renamed).unwrap(), "new content");
+
+    // Overwrite mode: replace the existing item at the exact target name.
+    let (done, failures) = transfer_paths(&[source.clone()], &dest_dir, false, true);
+    assert_eq!(done, 1);
+    assert!(failures.is_empty());
+    assert_eq!(fs::read_to_string(&existing).unwrap(), "new content");
+
+    let _ = fs::remove_dir_all(&base);
+}

@@ -125,8 +125,13 @@ impl FileExplorerApp {
                 input.key_pressed(egui::Key::Escape),
             )
         });
-        // Some(false) = copy, Some(true) = move, None = not decided yet.
-        let mut action: Option<bool> = if enter { Some(false) } else { None };
+        // Collisions only change the Copy choice: offer Overwrite / Rename instead of silently
+        // auto-renaming. Rename stays the default (Enter), so a stray Enter can never overwrite.
+        let conflicts = conflicting_names(&pending.sources, &pending.dest_dir, false);
+        let has_conflict = !conflicts.is_empty();
+        // (is_move, overwrite): Copy = (false, false), Move = (true, false),
+        // Overwrite = (false, true). None = not decided yet.
+        let mut action: Option<(bool, bool)> = if enter { Some((false, false)) } else { None };
         let mut cancelled = escape;
         egui::Window::new(configured_window_title(
             "Drag and drop",
@@ -144,31 +149,61 @@ impl FileExplorerApp {
                         .small()
                         .color(ui.visuals().weak_text_color()),
                 );
+                if has_conflict {
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(crate::tf!(
+                            "Name conflict: {}",
+                            conflicts.join(", ")
+                        ))
+                        .color(ui.visuals().warn_fg_color),
+                    );
+                }
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     // Default button: filled with the selection color, triggered by Enter.
                     let fill = ui.visuals().selection.bg_fill;
                     let text_color = ui.visuals().selection.stroke.color;
-                    if ui
-                        .add(
-                            egui::Button::new(egui::RichText::new(crate::tr("Copy")).color(text_color))
+                    if has_conflict {
+                        // Renaming keeps the old "… - copy" behaviour and is the safe default.
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(crate::tr("Rename")).color(text_color),
+                                )
                                 .fill(fill),
+                            )
+                            .on_hover_text(crate::tr("Enter"))
+                            .clicked()
+                        {
+                            action = Some((false, false));
+                        }
+                        if ui.button(crate::tr("Overwrite")).clicked() {
+                            action = Some((false, true));
+                        }
+                    } else if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(crate::tr("Copy")).color(text_color),
+                            )
+                            .fill(fill),
                         )
                         .on_hover_text(crate::tr("Enter"))
                         .clicked()
                     {
-                        action = Some(false);
+                        action = Some((false, false));
                     }
                     if ui.button(crate::tr("Move")).clicked() {
-                        action = Some(true);
+                        action = Some((true, false));
                     }
                     if ui.button(crate::tr("Cancel")).clicked() {
                         cancelled = true;
                     }
                 });
             });
-        if let Some(is_move) = action {
-            let (done, failures) = transfer_paths(&pending.sources, &pending.dest_dir, is_move);
+        if let Some((is_move, overwrite)) = action {
+            let (done, failures) =
+                transfer_paths(&pending.sources, &pending.dest_dir, is_move, overwrite);
             let verb = if is_move { crate::tr("Move") } else { crate::tr("Copy") };
             let mut message = crate::tf!("{} {} items to {}", verb, done, pending.dest_dir.display());
             if !failures.is_empty() {

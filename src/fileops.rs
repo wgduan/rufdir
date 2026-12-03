@@ -94,10 +94,35 @@ pub(crate) fn path_display_name(path: &Path) -> String {
         .unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
 
+/// Names of sources whose target name already exists in `dest_dir`.
+/// Used by the drop confirmation dialog to offer Overwrite / Rename instead of silently
+/// auto-renaming. Moving an item into its own parent is not a conflict: it is already there.
+pub(crate) fn conflicting_names(sources: &[PathBuf], dest_dir: &Path, is_move: bool) -> Vec<String> {
+    let mut names = Vec::new();
+    for source in sources {
+        if is_move && source.parent() == Some(dest_dir) {
+            continue;
+        }
+        let Some(name) = source.file_name() else {
+            continue;
+        };
+        if dest_dir.join(name).exists() {
+            names.push(name.to_string_lossy().into_owned());
+        }
+    }
+    names
+}
+
 /// Copy or move a batch of paths into a target directory; returns (success count, failure description).
-/// Paste (Ctrl+V) and drop share this path: name collisions become "… - copy",
-/// a folder cannot be placed inside its own subdirectory, and when moving, a source already inside the target counts as done.
-pub(crate) fn transfer_paths(sources: &[PathBuf], dest_dir: &Path, is_move: bool) -> (usize, Vec<String>) {
+/// Paste (Ctrl+V) and drop share this path: with `overwrite = false` collisions become "… - copy",
+/// with `overwrite = true` the existing item is replaced (files are overwritten, folders are merged).
+/// A folder cannot be placed inside its own subdirectory, and when moving, a source already inside the target counts as done.
+pub(crate) fn transfer_paths(
+    sources: &[PathBuf],
+    dest_dir: &Path,
+    is_move: bool,
+    overwrite: bool,
+) -> (usize, Vec<String>) {
     let mut done = 0usize;
     let mut failures: Vec<String> = Vec::new();
     for source in sources {
@@ -115,7 +140,13 @@ pub(crate) fn transfer_paths(sources: &[PathBuf], dest_dir: &Path, is_move: bool
             done += 1;
             continue;
         }
-        let dest = unique_dest(dest_dir, source);
+        // Overwrite applies to copy only: it targets the exact name and replaces the existing
+        // item. Rename (the default and the paste behaviour) keeps the "… - copy" naming.
+        let dest = if overwrite && !is_move {
+            dest_dir.join(&name)
+        } else {
+            unique_dest(dest_dir, source)
+        };
         let result = if is_move {
             move_path(source, &dest)
         } else if source.is_dir() {

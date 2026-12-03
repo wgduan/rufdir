@@ -363,7 +363,9 @@ impl FileExplorerApp {
                 self.cut_paths.clear();
             } else {
                 let dest_dir = self.panes[self.active_pane].active_tab().path.clone();
-                let (done, failures) = transfer_paths(&files, &dest_dir, is_move);
+                // Paste keeps the Explorer-style automatic "… - copy" renaming; the drop dialog
+                // is the only path that offers an explicit Overwrite choice.
+                let (done, failures) = transfer_paths(&files, &dest_dir, is_move, false);
                 let verb = if is_move { crate::tr("Move") } else { crate::tr("Paste") };
                 let mut message = crate::tf!("{} {} items", verb, done);
                 if !failures.is_empty() {

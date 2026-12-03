@@ -76,13 +76,13 @@ Click the Name / Size / Modified header to sort by that column; click again to r
 
 - `Ctrl+C` copy, `Ctrl+X` cut, `Ctrl+V` paste. The clipboard interoperates with Windows Explorer: files copied or cut there can be pasted here, and a cut/paste is treated as a move.
 - `Delete` moves the selection to the Recycle Bin; `Shift+Delete` deletes permanently after a confirmation dialog (`Y` to confirm, `N` or `Esc` to cancel).
-- Name collisions during paste or drag-and-drop are resolved automatically with a "… - copy" suffix.
+- Name collisions during paste are resolved automatically with a "… - copy" suffix. When copying by drag-and-drop into a folder that already contains the same name, the confirmation dialog lists the conflicts and offers **Overwrite** or **Rename**.
 - The drive list cannot be pasted into, and drives cannot be deleted; both actions produce a warning in the bottom status bar.
 
 ### 4.6 Drag and Drop
 
 - Drag files onto another pane, onto a folder row, or onto a breadcrumb segment to choose the destination; the target pane is highlighted while dragging.
-- On release, choose **Copy / Move / Cancel**. Copy is the default: `Enter` copies immediately, `Esc` cancels.
+- On release, choose **Copy / Move / Cancel**. Copy is the default: `Enter` copies immediately, `Esc` cancels. If the destination already has an item with the same name, the dialog shows the conflicting names and offers **Rename / Overwrite / Move / Cancel**, with Rename as the default.
 - Press `Esc` mid-drag to abort at any time; no floating label is left behind.
 - Drag files from Windows Explorer or the desktop into a file list, a folder row, or a breadcrumb segment; the same Copy / Move dialog opens.
 - Drag files out of a file list to Windows Explorer or the desktop. Dropping with Move removes the originals once the destination has them.
@@ -149,7 +149,7 @@ Tick "Show hidden / system files" in the File list section at the bottom of the 
 | `Y` / `N` | Confirm / cancel in the permanent-delete dialog |
 | Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
 | `Esc` | Close the quick filter first; otherwise cancel a drag, clear cut markers, or close/cancel dialogs |
-| `Enter` | Navigate from the address bar; equals "Copy" in the drag-and-drop dialog |
+| `Enter` | Navigate from the address bar; equals "Copy" in the drag-and-drop dialog, or "Rename" when names collide |
 | Double-click / middle-click / right-click | Enter or open / close a tab / context menu |
 
 File shortcuts are suspended while editing the address bar or filter box, and while a dialog is open.
