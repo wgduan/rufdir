@@ -169,7 +169,7 @@ File shortcuts are suspended while editing the address bar or filter box, and wh
 
 ## 8. About Dialog
 
-The rightmost toolbar button shows: version `0.1.0`, build date `2026-12-02`, platform `Windows (x64)`, built with `Rust · eframe / egui 0.29.1`, the current UI font and text size (default `Microsoft YaHei · 12 px` on Chinese Windows, `Segoe UI · 12 px` otherwise, shown by full name and following System Settings), license `MIT`, and `© 2026 David Duan`. Close it with `Esc`, the Close button, or the title-bar `×`; its title bar text stays at the default 12 px.
+Click the rightmost About button on the toolbar to see the app version, platform, and license information. Press `Esc` or click Close to exit.
 
 ## 9. Tips and Troubleshooting
 
