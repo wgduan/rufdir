@@ -29,8 +29,6 @@ Highlights:
 5. Both panes start on the drive list, the sidebar is expanded, and Windows places the window at its default size.
 6. On exit, favorites, panes and tabs, sidebar state, theme, window geometry and system settings are written back to `config.ini`.
 
-The release contains `rufdir.exe`, `config.ini` and 13 SVG icons in `resources/icons/` — 15 files in total. Keep the `resources/` folder next to the executable. UI fonts come from the Windows Fonts folder and are not shipped with the app.
-
 ## 3. Interface Overview
 
 | Area | Description |

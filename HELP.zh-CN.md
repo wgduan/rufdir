@@ -29,8 +29,6 @@ Rufdir 是一款面向 Windows 的双栏文件管理器，使用 Rust 与 eframe
 5. 首次启动时两栏都显示驱动器列表，侧栏默认展开；窗口由系统按默认尺寸定位。
 6. 退出时，程序会把收藏、分栏与标签、侧栏状态、主题、窗口几何和系统设置写回 `config.ini`。
 
-发布包内容：`rufdir.exe`、`config.ini` 以及 `resources/icons/` 下的 13 个 SVG 图标，共 15 个文件；运行时请保持 `resources/` 与 exe 的相对位置。界面字体直接取自 Windows 系统 Fonts 目录，不随发布包分发。
-
 ## 3. 界面一览
 
 | 区域 | 说明 |
