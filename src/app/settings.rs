@@ -99,7 +99,7 @@ impl FileExplorerApp {
 
     /// After a language switch, refresh views that cached text (drive type names, virtual tab titles).
     pub(crate) fn refresh_localized_views(&mut self) {
-        self.drives = refresh_drives();
+        self.request_drive_refresh();
         for (label, _) in &mut self.favorites {
             *label = favorite_label_for(label, self.config_current.language);
         }

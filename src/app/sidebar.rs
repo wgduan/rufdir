@@ -26,7 +26,7 @@ impl FileExplorerApp {
                     .on_hover_text(crate::tr("Refresh drives", "刷新驱动器"))
                     .clicked()
                 {
-                    self.drives = refresh_drives();
+                    self.request_drive_refresh();
                     self.last_drive_refresh = Instant::now();
                 }
             });
@@ -334,7 +334,7 @@ impl FileExplorerApp {
         });
 
         if refresh {
-            self.drives = refresh_drives();
+            self.request_drive_refresh();
             self.last_drive_refresh = Instant::now();
         }
         if let Some(path) = drive_target {

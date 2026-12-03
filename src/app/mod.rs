@@ -13,6 +13,12 @@ pub(crate) struct FileExplorerApp {
     pub(crate) panes: Vec<FilePane>,
     pub(crate) layout: PaneLayout,
     pub(crate) drives: Vec<DriveInfo>,
+    /// Drive refresh runs on a background thread: `GetDiskFreeSpaceExW` can block for seconds on a
+    /// slow / disconnected drive, and doing it on the UI thread freezes the window (including close).
+    /// The UI only sends requests and non-blockingly picks up the latest result.
+    pub(crate) drive_req_tx: Sender<()>,
+    pub(crate) drive_result_rx: Receiver<Vec<DriveInfo>>,
+    pub(crate) drive_refresh_pending: bool,
     pub(crate) favorites: Vec<(String, PathBuf)>,
     pub(crate) active_pane: usize,
     /// Message for the most recent operation. The bottom status bar shows only warnings / errors;
@@ -126,9 +132,10 @@ impl eframe::App for FileExplorerApp {
             self.applied_theme = Some(self.theme);
         }
         self.poll_icons(ctx);
+        self.poll_drive_refresh();
         self.handle_shortcuts(ctx);
         if self.last_drive_refresh.elapsed() > Duration::from_secs(30) {
-            self.drives = refresh_drives();
+            self.request_drive_refresh();
             self.last_drive_refresh = Instant::now();
         }
 
@@ -324,6 +331,15 @@ impl FileExplorerApp {
                 }
             }
         });
+        // Drive enumeration queries every volume for free/total space via GetDiskFreeSpaceExW,
+        // which can block for seconds on a slow or disconnected drive. Run it off the UI thread.
+        let (drive_req_tx, drive_req_rx) = mpsc::channel::<()>();
+        let (drive_result_tx, drive_result_rx) = mpsc::channel::<Vec<DriveInfo>>();
+        std::thread::spawn(move || {
+            for () in drive_req_rx {
+                let _ = drive_result_tx.send(refresh_drives());
+            }
+        });
         // Restore each pane's paths from config first; only when there is no `[Panes]` section (first run / old version)
         // fall back to the default "two panes + current directory" layout.
         let saved = load_saved_layout();
@@ -344,7 +360,11 @@ impl FileExplorerApp {
         let mut app = Self {
             panes,
             layout,
-            drives: refresh_drives(),
+            // Filled by the background refresh thread shortly after startup.
+            drives: Vec::new(),
+            drive_req_tx,
+            drive_result_rx,
+            drive_refresh_pending: false,
             favorites: match load_favorites() {
                 // If favorites are explicitly listed in config, use them; an empty section (or no config)
                 // means first run / factory template, so fill in the local system folders automatically.
@@ -408,6 +428,8 @@ impl FileExplorerApp {
         // Persist once at startup: makes later manual editing easy and lets old configs with only `[Favorites]`
         // gain a `[Panes]` section.
         app.persist_config();
+        // Kick off the first drive enumeration in the background (the thread was spawned above).
+        app.request_drive_refresh();
         app
     }
 
@@ -552,6 +574,24 @@ impl FileExplorerApp {
         let size = ctx.screen_rect().size();
         if (200.0..=20000.0).contains(&size.x) && (150.0..=20000.0).contains(&size.y) {
             self.window_inner_size = Some(size);
+        }
+    }
+
+    /// Ask the background thread to enumerate drives. Coalesce requests while one is in flight so a
+    /// slow drive cannot pile up work; never call `refresh_drives()` on the UI thread.
+    pub(crate) fn request_drive_refresh(&mut self) {
+        if !self.drive_refresh_pending && self.drive_req_tx.send(()).is_ok() {
+            self.drive_refresh_pending = true;
+        }
+    }
+
+    /// Pick up a finished drive enumeration without blocking. Called every frame.
+    pub(crate) fn poll_drive_refresh(&mut self) {
+        if self.drive_refresh_pending {
+            if let Ok(drives) = self.drive_result_rx.try_recv() {
+                self.drives = drives;
+                self.drive_refresh_pending = false;
+            }
         }
     }
 
