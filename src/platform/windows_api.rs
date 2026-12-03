@@ -24,6 +24,17 @@ mod imp {
             default_char: *const u8,
             used_default_char: *mut i32,
         ) -> i32;
+        fn LCMapStringEx(
+            locale_name: *const u16,
+            map_flags: u32,
+            src_str: *const u16,
+            src_len: i32,
+            dest_str: *mut c_void,
+            dest_len: i32,
+            version_info: *mut c_void,
+            reserved: *mut c_void,
+            sort_handle: isize,
+        ) -> i32;
     }
 
     #[repr(C)]
@@ -224,6 +235,53 @@ mod imp {
         }
         None
     }
+
+    /// Binary collation key for file/folder names. Windows' zh-CN collation sorts Han characters by pinyin,
+    /// including multi-syllable words and case-insensitive Latin text, so the file list matches Explorer's
+    /// natural order instead of raw Unicode code-point order. Computed once per sort, not per comparison.
+    pub fn name_sort_key(name: &str) -> Vec<u8> {
+        const LCMAP_SORTKEY: u32 = 0x00000400;
+        const LCMAP_LINGUISTIC_CASING: u32 = 0x10000000;
+        let fallback = || name.to_lowercase().into_bytes();
+        let locale: Vec<u16> = "zh-CN".encode_utf16().chain(Some(0)).collect();
+        let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        let flags = LCMAP_SORTKEY | LCMAP_LINGUISTIC_CASING;
+        let len = unsafe {
+            LCMapStringEx(
+                locale.as_ptr(),
+                flags,
+                wide.as_ptr(),
+                -1,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if len <= 0 {
+            return fallback();
+        }
+        let mut key = vec![0u8; len as usize];
+        let written = unsafe {
+            LCMapStringEx(
+                locale.as_ptr(),
+                flags,
+                wide.as_ptr(),
+                -1,
+                key.as_mut_ptr() as *mut c_void,
+                len,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if written <= 0 || written as usize > key.len() {
+            return fallback();
+        }
+        key.truncate(written as usize);
+        key
+    }
 }
 
 #[cfg(not(windows))]
@@ -246,6 +304,10 @@ mod imp {
 
     pub fn pinyin_initial(_ch: char) -> Option<u8> {
         None
+    }
+
+    pub fn name_sort_key(name: &str) -> Vec<u8> {
+        name.to_lowercase().into_bytes()
     }
 }
 

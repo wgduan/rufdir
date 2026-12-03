@@ -219,12 +219,23 @@ impl Tab {
             .filter_map(|&index| self.entries.get(index))
             .map(|entry| entry.path.clone())
             .collect();
+        // Compute collation keys once per sort: Windows zh-CN keys put Chinese names in pinyin order.
+        let name_keys: HashMap<String, Vec<u8>> = if self.sort == SortColumn::Name {
+            self.entries
+                .iter()
+                .map(|entry| (entry.name.clone(), windows_api::name_sort_key(&entry.name)))
+                .collect()
+        } else {
+            HashMap::new()
+        };
         self.entries.sort_by(|left, right| {
             if left.is_dir != right.is_dir {
                 return right.is_dir.cmp(&left.is_dir);
             }
             let ordering = match self.sort {
-                SortColumn::Name => left.name.to_lowercase().cmp(&right.name.to_lowercase()),
+                SortColumn::Name => name_keys[&left.name]
+                    .cmp(&name_keys[&right.name])
+                    .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase())),
                 SortColumn::Size => left.size.cmp(&right.size),
                 SortColumn::Modified => left.modified.cmp(&right.modified),
             };

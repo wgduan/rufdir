@@ -70,7 +70,7 @@ File shortcuts always apply to the active pane.
 
 ### 4.4 Sorting
 
-Click the Name / Size / Modified header to sort by that column; click again to reverse the order. The active column shows a direction marker.
+Click the Name / Size / Modified header to sort by that column; click again to reverse the order. The active column shows a direction marker. Chinese names are ordered by pinyin (same as Windows Explorer), and folders are always listed before files.
 
 ### 4.5 Copy, Cut, Paste and Delete
 

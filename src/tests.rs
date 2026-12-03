@@ -44,6 +44,34 @@ fn pinyin_boundaries_cover_common_folders() {
     assert_eq!(windows_api::pinyin_initial('A'), None);
 }
 
+#[cfg(windows)]
+#[test]
+fn name_sort_uses_chinese_pinyin_order() {
+    let names = ["中文", "文件", "阿杰", "北京", "大连", "广州", "上海", "深圳", "album", "Zebra"];
+    let mut tab = Tab::drives();
+    tab.entries = names
+        .iter()
+        .map(|name| FileEntry {
+            name: (*name).to_string(),
+            path: PathBuf::from(format!("C:\\{name}")),
+            is_dir: false,
+            size: 0,
+            modified: 0,
+        })
+        .collect();
+    tab.sort = SortColumn::Name;
+    tab.ascending = true;
+    tab.sort_entries();
+    // Windows zh-CN collation: ASCII first, then Chinese by pinyin (a < b < d < g < s < s < w < z).
+    assert_eq!(tab.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+        vec!["album", "Zebra", "阿杰", "北京", "大连", "广州", "上海", "深圳", "文件", "中文"]);
+
+    tab.ascending = false;
+    tab.sort_entries();
+    assert_eq!(tab.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+        vec!["中文", "文件", "深圳", "上海", "广州", "大连", "北京", "阿杰", "Zebra", "album"]);
+}
+
 #[test]
 fn default_font_size_is_twelve() {
     assert_eq!(FONT_SIZE_DEFAULT, 12);
