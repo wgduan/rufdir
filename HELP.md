@@ -126,8 +126,8 @@ Switching language refreshes tab titles, column headers, favorite default names,
 
 Gear → System Settings → the **Appearance** section:
 
-- **Font** drop-down: on startup Rufdir scans `%SystemRoot%\Fonts` and lists **every** `.ttf` / `.ttc` / `.otf` / `.otc` file it finds. Entries show the **full font name** read from each file's `name` table (`Microsoft YaHei`, `Segoe UI`, `Arial Bold`, …) instead of short file names such as `msyh` or `segoeui`; names are not localized, are sorted alphabetically, and the long list scrolls. Fonts with a weight or slant append the style (`Arial Bold`); the few fonts without a readable name fall back to their file name. Bitmap fonts (`.fon`) and other formats egui cannot parse are skipped. The default is **Microsoft YaHei on Chinese Windows and Segoe UI otherwise**, placed first in the list. Font files are not shipped with the release.
-- **Font size** slider: integer 8–32 px, default **12 px**. All UI text scales proportionally (small text 0.72×, headings 1.44×). **Moving the slider never resizes the settings window**; it only adapts to the applied size after Apply / Save. The button row stays pinned at the bottom and the content area scrolls if it ever overflows.
+- **Font**: choose the desired font from the Font drop-down.
+- **Font size**: drag the Font size slider to adjust the interface text size.
 
 Both take effect immediately on Apply / Save — no restart needed. Cancel / `Esc` reverts to the last saved values, including changes that were only applied temporarily. Startup flags `--font=simhei` / `RUFDIR_FONT` and `--font-size=20` / `RUFDIR_FONT_SIZE` override the config file (highest priority, and are treated as this session's settings for saving). In `config.ini`, `Font` is the font file name without its extension (the drop-down shows the full name), but a full font name such as `Font=Microsoft YaHei` is accepted too; see chapter 6.
 
