@@ -347,19 +347,28 @@ impl FileExplorerApp {
                 path.to_path_buf()
             }
         };
+        let old_parent = old.parent().unwrap_or_else(|| Path::new(""));
         for file_pane in &mut self.panes {
             for tab in &mut file_pane.tabs {
-                if tab.source == TabSource::Directory
-                    && (tab.path == old || tab.path.starts_with(old))
-                {
+                if tab.source != TabSource::Directory {
+                    continue;
+                }
+                // Refresh the folder that listed the renamed item (its parent), every tab that
+                // had the renamed folder itself open, and every tab inside that folder.
+                let shows_item = tab.path == old || tab.path.starts_with(old);
+                let shows_parent = tab.path == old_parent;
+                if !shows_item && !shows_parent {
+                    continue;
+                }
+                if shows_item {
                     tab.path = replace(&tab.path);
                     tab.path_input = tab.path.to_string_lossy().into_owned();
                     tab.title = title_of(&tab.path);
                     for entry in &mut tab.history {
                         *entry = replace(entry);
                     }
-                    let _ = tab.reload();
                 }
+                let _ = tab.reload();
             }
         }
         for (_, path) in &mut self.favorites {
