@@ -32,15 +32,20 @@ impl MfPlayer {
     pub(crate) fn open(
         path: &Path,
         owner: isize,
-        rect: egui::Rect,
+        _rect: egui::Rect,
         clip: egui::Rect,
         scale: f32,
     ) -> Result<Self, String> {
         let window = video_window(owner)?;
-        // Media Foundation initializes its video presenter while the engine is created.
-        // The HWND must already be visible and sized at that point, otherwise frames never
-        // appear (or only the initial 1x1 window flickers on the first preview).
-        place_window(window, rect, clip, scale, owner)?;
+        // Media Foundation initializes its video presenter while the engine is created. The HWND
+        // must already be visible and sized at that point, otherwise frames never appear (or only
+        // the initial 1x1 window flickers on the first preview).
+        //
+        // Use the whole preview placeholder as the playback surface. Media Foundation letterboxes
+        // the frame inside this HWND at its native aspect ratio, so the video's longer side fills
+        // the matching direction. Sizing the HWND to an aspect-derived sub-rect instead leaves the
+        // renderer's own letterbox area on one side and can shorten the filled dimension.
+        place_window(window, clip, clip, scale, owner)?;
         let player = Self::open_on_window(path, window);
         if player.is_err() {
             unsafe {
@@ -194,12 +199,12 @@ impl MfPlayer {
     /// above its owner, so egui cannot cover the video frames.
     pub(crate) fn place(
         &mut self,
-        rect: egui::Rect,
+        _rect: egui::Rect,
         clip: egui::Rect,
         scale: f32,
         owner: isize,
     ) -> Result<(), String> {
-        place_window(self.window, rect, clip, scale, owner)
+        place_window(self.window, clip, clip, scale, owner)
     }
 
     pub(crate) fn hide(&mut self) {
