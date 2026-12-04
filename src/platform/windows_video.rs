@@ -4,8 +4,6 @@ mod imp {
     use std::path::Path;
 
     use windows::core::{ComInterface, GUID, PCWSTR};
-    use windows::Win32::Foundation::{HWND, POINT};
-    use windows::Win32::Graphics::Gdi::ClientToScreen;
     use windows::Win32::Media::DirectShow::{
         AM_SEEKING_AbsolutePositioning, FilgraphManager, IBasicVideo, IGraphBuilder, IMediaControl,
         IMediaSeeking, IVideoWindow,
@@ -145,26 +143,34 @@ mod imp {
             ok
         }
 
-        /// Move the native video window onto the egui placeholder. egui coordinates are logical
-        /// points; Win32 expects physical pixels relative to the parent window's client area.
+        /// Move the native video window onto the egui placeholder.
+        ///
+        /// DirectShow positions the video window relative to the owner window's client area, and
+        /// egui points are relative to the same client area. Convert logical points to physical
+        /// pixels and pass them through unchanged; subtracting the window's screen origin here
+        /// would shift the video away from the preview pane.
         pub(crate) fn place(&mut self, rect: egui::Rect, scale: f32, owner: isize) -> bool {
             if owner == 0 || rect.width() <= 0.0 || rect.height() <= 0.0 {
                 return false;
             }
-            let mut origin = POINT { x: 0, y: 0 };
+            let scale = if scale.is_finite() && scale > 0.0 {
+                scale
+            } else {
+                1.0
+            };
+            let left = (rect.left() * scale).round() as i32;
+            let top = (rect.top() * scale).round() as i32;
+            let width = (rect.width() * scale).round().max(1.0) as i32;
+            let height = (rect.height() * scale).round().max(1.0) as i32;
             unsafe {
-                if ClientToScreen(HWND(owner), &mut origin).0 == 0 {
-                    return false;
-                }
-                let x = (rect.left() * scale).round() as i32 - origin.x;
-                let y = (rect.top() * scale).round() as i32 - origin.y;
-                let width = (rect.width() * scale).round() as i32;
-                let height = (rect.height() * scale).round() as i32;
-                self.window.SetLeft(x).is_ok()
-                    && self.window.SetTop(y).is_ok()
-                    && self.window.SetWidth(width).is_ok()
-                    && self.window.SetHeight(height).is_ok()
-                    && self.window.SetVisible(1).is_ok()
+                // Make the window visible first, then apply the final geometry: some renderers
+                // reset their window rectangle while transitioning to the visible state.
+                let visible = self.window.SetVisible(1).is_ok();
+                let positioned = self
+                    .window
+                    .SetWindowPosition(left, top, width, height)
+                    .is_ok();
+                visible && positioned
             }
         }
 

@@ -99,11 +99,11 @@ impl FileExplorerApp {
             .video_player
             .as_ref()
             .map_or(fallback_aspect, |player| player.aspect_ratio());
-        let available = ui.available_size();
-        let area = Vec2::new(
-            available.x.max(80.0),
-            (available.y - CONTROLS_HEIGHT).max(80.0),
-        );
+        // Place the native window on the exact rectangle egui reserved for the preview content.
+        // The bottom 28 points are kept for the control strip.
+        let mut available = ui.available_rect_before_wrap();
+        available.set_bottom((available.bottom() - CONTROLS_HEIGHT).max(available.top() + 1.0));
+        let area = available.size().max(Vec2::splat(1.0));
         let (area_rect, _) = ui.allocate_exact_size(area, egui::Sense::hover());
         let video_rect = fit_video_rect(area_rect, aspect);
         let mut placed = false;
