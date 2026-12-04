@@ -54,7 +54,7 @@ pub(crate) use util::*;
 use crate::prelude::*;
 
 fn main() -> eframe::Result<()> {
-    // DirectShow video playback needs a COM apartment on the UI thread.
+    // Media Foundation video playback needs a COM apartment on the UI thread.
     crate::platform::windows_video::init_com();
     // Seed config.ini from the shipped config.default.ini (or migrate an older APPDATA config).
     // Must run before every loader below: a healthy user config is left untouched, so upgrading

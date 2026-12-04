@@ -135,7 +135,7 @@ pub(crate) struct FileExplorerApp {
     pub(crate) page_rows: usize,
     /// Hide the stationary mouse's row hover highlight after keyboard navigation until the pointer moves again.
     pub(crate) file_hover_suppressed: bool,
-    /// Native video preview: top-level HWND, active DirectShow graph and its file path.
+    /// Native video preview: top-level HWND, active Media Foundation engine and its file path.
     pub(crate) host_hwnd: Option<isize>,
     pub(crate) video_player: Option<crate::platform::windows_video::VideoPlayer>,
     pub(crate) video_path: Option<PathBuf>,

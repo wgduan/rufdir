@@ -5,6 +5,7 @@ mod imp {
     use std::path::Path;
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Once;
+    use std::sync::OnceLock;
     use std::thread::sleep;
     use std::time::Duration;
 
@@ -21,9 +22,9 @@ mod imp {
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SetWindowPos, ShowWindow,
-        HMENU, WNDCLASSW, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, WS_CLIPSIBLINGS, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_POPUP,
+        CreateWindowExW, DefWindowProcW, IsWindow, RegisterClassW, SetWindowPos, ShowWindow,
+        HMENU, WNDCLASSW, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_SHOWWINDOW, WS_CLIPSIBLINGS,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
     };
     use windows::core::BSTR;
 
@@ -32,6 +33,7 @@ mod imp {
 
     static MF_INIT: Once = Once::new();
     static WINDOW_CLASS: Once = Once::new();
+    static VIDEO_WINDOW: OnceLock<isize> = OnceLock::new();
 
     // Format the numeric HRESULT only. Displaying `windows::core::Error` can call `FormatMessageW`
     // and hit a null-buffer bug in windows-core 0.52 for some DirectShow/Media Foundation errors.
@@ -185,6 +187,20 @@ mod imp {
         }
     }
 
+    /// Reuse one owned popup for every video: repeatedly destroying and recreating the HWND makes
+    /// Media Foundation lose its swap chain after the first preview, leaving audio without video.
+    fn video_window(owner: isize) -> Result<HWND, String> {
+        if let Some(handle) = VIDEO_WINDOW.get() {
+            let window = HWND(*handle);
+            if unsafe { IsWindow(window) }.as_bool() {
+                return Ok(window);
+            }
+        }
+        let window = create_video_window(owner)?;
+        let _ = VIDEO_WINDOW.set(window.0 as isize);
+        Ok(window)
+    }
+
     /// A Media Foundation playback window rendering into an owned popup HWND above the main window.
     pub(crate) struct VideoPlayer {
         _engine: IMFMediaEngine,
@@ -197,7 +213,22 @@ mod imp {
 
     impl VideoPlayer {
         pub(crate) fn open(path: &Path, owner: isize) -> Result<Self, String> {
-            let window = create_video_window(owner)?;
+            let window = video_window(owner)?;
+            // Media Foundation initializes its video presenter while the engine is created.
+            // The HWND must already be visible at that point, otherwise frames never appear.
+            unsafe {
+                let _ = ShowWindow(window, SW_SHOW);
+            }
+            let player = Self::open_on_window(path, window);
+            if player.is_err() {
+                unsafe {
+                    let _ = ShowWindow(window, SW_HIDE);
+                }
+            }
+            player
+        }
+
+        fn open_on_window(path: &Path, window: HWND) -> Result<Self, String> {
             let source = BSTR::from(path.to_string_lossy().as_ref());
             unsafe {
                 let mut attributes: Option<IMFAttributes> = None;
@@ -375,7 +406,7 @@ mod imp {
             unsafe {
                 let _ = self._engine.Pause();
                 let _ = self._engine.Shutdown();
-                let _ = DestroyWindow(self.window);
+                let _ = ShowWindow(self.window, SW_HIDE);
             }
         }
     }
@@ -405,6 +436,11 @@ mod imp {
                 panic!("place failed: {error}");
             }
             assert!(player.play(), "play failed");
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(player);
+            let mut player = VideoPlayer::open(Path::new(&path), owner).expect("reopen failed");
+            player.place(rect, 1.0, owner).expect("replace failed");
+            assert!(player.play(), "replay failed");
             std::thread::sleep(std::time::Duration::from_millis(300));
         }
     }
