@@ -10,8 +10,8 @@ use std::path::Path;
 use windows::core::{ComInterface, GUID, PCWSTR};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Media::DirectShow::{
-    IBaseFilter, IBasicVideo, IEnumPins, IFileSourceFilter, IGraphBuilder, IMediaControl,
-    IMediaSeeking, IPin, IVideoWindow, PINDIR_INPUT, PINDIR_OUTPUT, State_Running,
+    IBaseFilter, IBasicAudio, IBasicVideo, IEnumPins, IFileSourceFilter, IGraphBuilder,
+    IMediaControl, IMediaSeeking, IPin, IVideoWindow, PINDIR_INPUT, PINDIR_OUTPUT, State_Running,
 };
 use windows::Win32::Media::MediaFoundation::CLSID_FilterGraph;
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
@@ -140,6 +140,7 @@ pub(crate) struct DshowPlayer {
     control: IMediaControl,
     seek: IMediaSeeking,
     basic: IBasicVideo,
+    audio: Option<IBasicAudio>,
     video_window: IVideoWindow,
     window: HWND,
     duration: f64,
@@ -222,11 +223,14 @@ impl DshowPlayer {
         let basic: IBasicVideo = graph
             .cast()
             .map_err(|error| format!("query basic video: {}", hresult(&error)))?;
+        // A silent file still has a graph; IBasicAudio simply has no renderer to control then.
+        let audio: Option<IBasicAudio> = graph.cast().ok();
         let mut player = Self {
             _graph: graph,
             control,
             seek,
             basic,
+            audio,
             video_window,
             window,
             duration: 0.0,
@@ -320,6 +324,15 @@ impl DshowPlayer {
                 .SetPositions(Some(&mut position), AMSEEK_ABSOLUTE, None, 0)
                 .is_ok()
         }
+    }
+
+    /// DirectShow expresses volume as -10000 (silence) .. 0 (full). Convert the UI's 0..1
+    /// scalar and set only this graph's renderer, leaving the system mix untouched.
+    pub(crate) fn set_volume(&mut self, volume: f32) -> bool {
+        let value = (volume.clamp(0.0, 1.0) * 10_000.0).round() as i32 - 10_000;
+        self.audio.as_ref().map_or(false, |audio| unsafe {
+            audio.SetVolume(value).is_ok()
+        })
     }
 
     pub(crate) fn place(

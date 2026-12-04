@@ -5,6 +5,7 @@ use crate::*;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 const CONTROLS_HEIGHT: f32 = 28.0;
+const VOLUME_GROUP_WIDTH: f32 = 96.0;
 
 fn format_time(seconds: f64) -> String {
     let total = seconds.max(0.0) as u64;
@@ -41,6 +42,99 @@ fn fit_video_rect(area: egui::Rect, aspect: f32) -> egui::Rect {
         area.top() + (area.height() - size.y) * 0.5,
     );
     egui::Rect::from_min_size(min, size)
+}
+
+/// Small clickable play/pause glyph drawn directly so no extra icon resource is needed.
+fn draw_play_pause_icon(ui: &mut egui::Ui, playing: bool, enabled: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(22.0, 20.0), egui::Sense::click());
+    let visuals = ui.style().interact(&response);
+    let fill = if !enabled {
+        ui.visuals().widgets.inactive.bg_fill
+    } else if response.hovered() || response.has_focus() {
+        visuals.bg_fill
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    if fill != egui::Color32::TRANSPARENT {
+        ui.painter().rect_filled(rect, 4.0, fill);
+    }
+    let color = if enabled {
+        ui.visuals().widgets.active.text_color()
+    } else {
+        ui.visuals().widgets.inactive.text_color()
+    };
+    let center = rect.center();
+    if playing {
+        for offset in [-3.5, 3.5] {
+            ui.painter().rect_filled(
+                egui::Rect::from_center_size(
+                    egui::pos2(center.x + offset, center.y),
+                    Vec2::new(3.0, 12.0),
+                ),
+                1.0,
+                color,
+            );
+        }
+    } else {
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![
+                egui::pos2(center.x - 5.0, center.y - 6.0),
+                egui::pos2(center.x + 6.0, center.y),
+                egui::pos2(center.x - 5.0, center.y + 6.0),
+            ],
+            color,
+            egui::Stroke::NONE,
+        ));
+    }
+    response
+}
+
+/// Common speaker glyph; the number of sound waves follows the current volume level.
+fn draw_volume_icon(ui: &mut egui::Ui, rect: egui::Rect, volume: f32, enabled: bool) {
+    let color = if enabled {
+        ui.visuals().widgets.active.text_color()
+    } else {
+        ui.visuals().widgets.inactive.text_color()
+    };
+    let center = rect.center();
+    let painter = ui.painter();
+    painter.rect_filled(
+        egui::Rect::from_min_size(
+            egui::pos2(center.x - 8.0, center.y - 3.0),
+            Vec2::new(4.0, 6.0),
+        ),
+        1.0,
+        color,
+    );
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            egui::pos2(center.x - 4.0, center.y - 3.0),
+            egui::pos2(center.x + 1.0, center.y - 6.0),
+            egui::pos2(center.x + 1.0, center.y + 6.0),
+            egui::pos2(center.x - 4.0, center.y + 3.0),
+        ],
+        color,
+        egui::Stroke::NONE,
+    ));
+    let stroke = egui::Stroke::new(1.5_f32, color);
+    if volume > 0.0 {
+        painter.line_segment(
+            [
+                egui::pos2(center.x + 3.0, center.y - 2.5),
+                egui::pos2(center.x + 6.0, center.y - 5.5),
+            ],
+            stroke,
+        );
+    }
+    if volume > 0.5 {
+        painter.line_segment(
+            [
+                egui::pos2(center.x + 3.0, center.y + 2.5),
+                egui::pos2(center.x + 6.0, center.y + 5.5),
+            ],
+            stroke,
+        );
+    }
 }
 
 impl FileExplorerApp {
@@ -87,9 +181,14 @@ impl FileExplorerApp {
             .ok_or_else(|| "host window handle is missing".to_string())?;
         // Pass the final geometry to open(): Media Foundation binds to the HWND size at engine
         // creation, so a 1x1 initial window would only show one blinking pixel on first preview.
-        let player =
+        let mut player =
             crate::platform::windows_video::VideoPlayer::open(path, owner, rect, clip, scale)
                 .map_err(|error| format!("open video: {error}"))?;
+        // Every new preview starts at the current system volume. Slider changes below only
+        // affect this player instance and never touch the system mix.
+        let volume = crate::platform::windows_video::system_volume();
+        let _ = player.set_volume(volume);
+        self.video_volume = volume;
         self.video_player = Some(player);
         self.video_path = Some(path.to_path_buf());
         Ok(true)
@@ -119,6 +218,9 @@ impl FileExplorerApp {
         if let Err(error) = result {
             self.close_video();
             return Err(format!("lav fallback: {error}"));
+        }
+        if let Some(player) = self.video_player.as_mut() {
+            let _ = player.set_volume(self.video_volume);
         }
         Ok(())
     }
@@ -201,13 +303,10 @@ impl FileExplorerApp {
             .video_player
             .as_ref()
             .map_or(false, |player| player.is_playing());
-        let label = if playing {
-            crate::tr("Pause")
-        } else {
-            crate::tr("Play")
-        };
+        const GAP: f32 = 5.0;
         ui.horizontal(|ui| {
-            if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+            let toggle = draw_play_pause_icon(ui, playing, enabled);
+            if toggle.clicked() {
                 if let Some(player) = self.video_player.as_mut() {
                     if playing {
                         let _ = player.pause();
@@ -216,15 +315,16 @@ impl FileExplorerApp {
                     }
                 }
             }
+            ui.add_space(GAP);
+            let seek_width = (ui.available_width() - VOLUME_GROUP_WIDTH - GAP).max(40.0);
             let (position, duration) = self.video_player.as_ref().map_or((0.0, 0.0), |player| {
                 (player.position_secs(), player.duration_secs())
             });
-            let slider_width = ui.available_width().max(40.0);
             let mut seek = position;
             let slider = egui::Slider::new(&mut seek, 0.0..=duration.max(1.0)).show_value(false);
             let response = ui
                 .add_enabled_ui(enabled, |ui| {
-                    ui.add_sized(Vec2::new(slider_width, 18.0), slider)
+                    ui.add_sized(Vec2::new(seek_width, 18.0), slider)
                 })
                 .inner;
             if response.changed() {
@@ -233,7 +333,46 @@ impl FileExplorerApp {
                 }
             }
             response.on_hover_text(format!("{} / {}", format_time(seek), format_time(duration)));
+            ui.add_space(GAP);
+            self.draw_volume_group(ui, enabled);
         });
+    }
+
+    /// Right-aligned speaker icon plus a draggable 0..1 slider. The value only changes this
+    /// preview's backend volume; it never writes the system mixer.
+    fn draw_volume_group(&mut self, ui: &mut egui::Ui, enabled: bool) {
+        const SLIDER_WIDTH: f32 = 60.0;
+        let (group_rect, _) = ui.allocate_exact_size(
+            Vec2::new(VOLUME_GROUP_WIDTH, 20.0),
+            egui::Sense::hover(),
+        );
+        let mut changed = None;
+        let initial = self.video_volume;
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(group_rect), |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut volume = initial;
+                let slider = egui::Slider::new(&mut volume, 0.0..=1.0).show_value(false);
+                let response = ui
+                    .add_enabled_ui(enabled, |ui| {
+                        ui.add_sized(Vec2::new(SLIDER_WIDTH, 18.0), slider)
+                    })
+                    .inner;
+                if response.changed() {
+                    changed = Some(volume);
+                }
+                response.on_hover_text(format!("{}%", (volume * 100.0).round() as i32));
+                ui.add_space(4.0);
+                let (icon_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(18.0, 20.0), egui::Sense::hover());
+                draw_volume_icon(ui, icon_rect, volume, enabled);
+            });
+        });
+        if let Some(volume) = changed {
+            self.video_volume = volume.clamp(0.0, 1.0);
+            if let Some(player) = self.video_player.as_mut() {
+                let _ = player.set_volume(self.video_volume);
+            }
+        }
     }
 
     fn poll_video(&mut self) {

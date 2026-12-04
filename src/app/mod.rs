@@ -139,6 +139,8 @@ pub(crate) struct FileExplorerApp {
     pub(crate) host_hwnd: Option<isize>,
     pub(crate) video_player: Option<crate::platform::windows_video::VideoPlayer>,
     pub(crate) video_path: Option<PathBuf>,
+    /// Preview volume for the current video only, seeded from the system mix when it opens.
+    pub(crate) video_volume: f32,
     /// Window position (outer top-left) and inner size, updated from the viewport each frame and written to config on exit.
     /// Keep the normal size from before maximizing, so unmaximizing on the next launch restores it.
     pub(crate) window_pos: Option<egui::Pos2>,

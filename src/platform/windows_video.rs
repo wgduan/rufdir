@@ -76,6 +76,9 @@ mod imp {
     mod directshow;
     mod lav;
     mod notify;
+    mod volume;
+
+    pub(crate) use volume::system_volume;
 
     /// Call once on the UI thread before creating any media engine.
     pub(crate) fn init_com() {
@@ -233,6 +236,10 @@ mod imp {
 
     pub(crate) fn init_com() {}
 
+    pub(crate) fn system_volume() -> f32 {
+        1.0
+    }
+
     pub(crate) fn owns_foreground(_owner: isize) -> bool {
         false
     }
@@ -285,6 +292,9 @@ mod imp {
             false
         }
         pub(crate) fn seek_secs(&mut self, _seconds: f64) -> bool {
+            false
+        }
+        pub(crate) fn set_volume(&mut self, _volume: f32) -> bool {
             false
         }
         pub(crate) fn place(

@@ -193,6 +193,15 @@ impl MfPlayer {
         }
     }
 
+    /// Media Engine uses a 0.0..=1.0 scalar. This only changes this engine, never the system mix.
+    pub(crate) fn set_volume(&mut self, volume: f32) -> bool {
+        unsafe {
+            self._engine
+                .SetVolume(volume.clamp(0.0, 1.0) as f64)
+                .is_ok()
+        }
+    }
+
     /// Move the native playback window onto the egui placeholder. The player is an owned
     /// popup instead of a child window: an egui/OpenGL repaint can otherwise overwrite a
     /// child HWND, leaving audio and controls working with no visible picture. A popup stays

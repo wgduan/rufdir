@@ -130,6 +130,7 @@ impl FileExplorerApp {
             host_hwnd: None,
             video_player: None,
             video_path: None,
+            video_volume: crate::platform::windows_video::system_volume(),
             pending_permanent_delete: None,
             pending_transfer: None,
             pending_rename: None,

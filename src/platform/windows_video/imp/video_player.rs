@@ -117,6 +117,13 @@ impl VideoPlayer {
         }
     }
 
+    pub(crate) fn set_volume(&mut self, volume: f32) -> bool {
+        match self {
+            Self::MediaFoundation(player) => player.set_volume(volume),
+            Self::DirectShow(player) => player.set_volume(volume),
+        }
+    }
+
     pub(crate) fn place(
         &mut self,
         rect: egui::Rect,

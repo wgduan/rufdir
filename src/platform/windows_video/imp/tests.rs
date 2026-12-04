@@ -240,3 +240,10 @@ fn open_and_place_video_from_env() {
     assert!(first > 8, "first video rendered no frames");
     assert!(second > 8, "second video rendered no frames");
 }
+
+#[test]
+fn system_volume_is_in_range() {
+    super::init_com();
+    let volume = super::system_volume();
+    assert!((0.0..=1.0).contains(&volume));
+}
