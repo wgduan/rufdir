@@ -36,9 +36,16 @@ pub(crate) enum PreviewData {
 impl PreviewData {
     pub(crate) fn image_bytes(&self) -> Option<(&[u8], usize, usize)> {
         match self {
-            Self::Image { rgba, width, height } | Self::Video { rgba, width, height } => {
-                Some((rgba.as_slice(), *width, *height))
+            Self::Image {
+                rgba,
+                width,
+                height,
             }
+            | Self::Video {
+                rgba,
+                width,
+                height,
+            } => Some((rgba.as_slice(), *width, *height)),
             _ => None,
         }
     }
@@ -185,7 +192,11 @@ pub(crate) fn is_video_file(path: &Path) -> bool {
 fn load_text(path: &Path) -> Option<PreviewData> {
     let bytes = fs::read(path).ok()?;
     let truncated = bytes.len() > MAX_TEXT_BYTES;
-    let slice = if truncated { &bytes[..MAX_TEXT_BYTES] } else { &bytes };
+    let slice = if truncated {
+        &bytes[..MAX_TEXT_BYTES]
+    } else {
+        &bytes
+    };
     Some(PreviewData::Text {
         text: String::from_utf8_lossy(slice).into_owned(),
         truncated,
@@ -195,9 +206,17 @@ fn load_text(path: &Path) -> Option<PreviewData> {
 fn load_thumbnail(path: &Path, video: bool) -> Option<PreviewData> {
     let (rgba, width, height) = windows_thumbnail::thumbnail_rgba(path, MAX_IMAGE_EDGE)?;
     Some(if video {
-        PreviewData::Video { rgba, width, height }
+        PreviewData::Video {
+            rgba,
+            width,
+            height,
+        }
     } else {
-        PreviewData::Image { rgba, width, height }
+        PreviewData::Image {
+            rgba,
+            width,
+            height,
+        }
     })
 }
 
@@ -210,15 +229,20 @@ pub(crate) fn load(path: &Path) -> PreviewData {
         return load_thumbnail(path, false).unwrap_or(PreviewData::Unsupported);
     }
     if is_pdf_file(path) {
-        return preview_document::load_pdf(path).unwrap_or_else(|| {
-            load_thumbnail(path, false).unwrap_or(PreviewData::Unsupported)
-        });
+        return preview_document::load_pdf(path)
+            .unwrap_or_else(|| load_thumbnail(path, false).unwrap_or(PreviewData::Unsupported));
     }
     if is_office_file(path) {
         return preview_document::load_office(path).unwrap_or(PreviewData::Unsupported);
     }
     if is_video_file(path) {
-        return load_thumbnail(path, true).unwrap_or(PreviewData::Unsupported);
+        // Always keep recognized videos in the video branch so the playback controls and
+        // progress bar are rendered even when the Shell cannot produce a first-frame thumbnail.
+        return load_thumbnail(path, true).unwrap_or(PreviewData::Video {
+            rgba: Vec::new(),
+            width: 0,
+            height: 0,
+        });
     }
     // Unknown extension: still try the Shell thumbnail provider, which recognizes more formats
     // (RAW photos, PDFs, some documents) than the small lists above.

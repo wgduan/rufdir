@@ -60,32 +60,44 @@ impl FileExplorerApp {
     }
 
     /// Draw the video placeholder and playback controls. Returns false when DirectShow cannot
-    /// render the file, so the caller can show the cached thumbnail and a hint instead.
+    /// render the file, so the caller can show the cached thumbnail and a hint instead. The
+    /// controls are always drawn: disabled when no player is available, so they never disappear.
     pub(crate) fn draw_video_preview(&mut self, ui: &mut egui::Ui, path: &Path) -> bool {
         self.poll_video();
-        if !self.ensure_video(path) {
-            return false;
-        }
+        let opened = self.ensure_video(path);
         let available = ui.available_size();
-        let viewport = Vec2::new(available.x.max(80.0), (available.y - 52.0).max(80.0));
+        let viewport = Vec2::new(available.x.max(80.0), (available.y - 56.0).max(80.0));
         let (rect, _) = ui.allocate_exact_size(viewport, egui::Sense::hover());
-        let scale = ui.ctx().pixels_per_point();
-        let owner = self.host_hwnd.unwrap_or(0);
-        if let Some(player) = self.video_player.as_mut() {
-            player.place(rect, scale, owner);
+        let mut placed = false;
+        if opened {
+            let scale = ui.ctx().pixels_per_point();
+            let owner = self.host_hwnd.unwrap_or(0);
+            if let Some(player) = self.video_player.as_mut() {
+                placed = player.place(rect, scale, owner);
+            }
+            // A mispositioned native child window can cover the egui controls; drop it and fall back.
+            if !placed {
+                self.close_video();
+            }
         }
+        let enabled = opened && placed;
         ui.add_space(4.0);
+        self.draw_video_controls(ui, enabled);
+        enabled
+    }
+
+    fn draw_video_controls(&mut self, ui: &mut egui::Ui, enabled: bool) {
+        let playing = self
+            .video_player
+            .as_ref()
+            .map_or(false, |player| player.is_playing());
+        let label = if playing {
+            crate::tr("Pause")
+        } else {
+            crate::tr("Play")
+        };
         ui.horizontal(|ui| {
-            let playing = self
-                .video_player
-                .as_ref()
-                .map_or(false, |player| player.is_playing());
-            let label = if playing {
-                crate::tr("Pause")
-            } else {
-                crate::tr("Play")
-            };
-            if ui.button(label).clicked() {
+            if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
                 if let Some(player) = self.video_player.as_mut() {
                     if playing {
                         let _ = player.pause();
@@ -94,41 +106,53 @@ impl FileExplorerApp {
                     }
                 }
             }
-            if ui.button(crate::tr("Stop")).clicked() {
+            if ui
+                .add_enabled(enabled, egui::Button::new(crate::tr("Stop")))
+                .clicked()
+            {
                 if let Some(player) = self.video_player.as_mut() {
                     let _ = player.stop();
                 }
             }
-            if let Some(player) = self.video_player.as_ref() {
-                ui.label(format_time(player.position_secs()));
-                ui.label("/");
-                ui.label(format_time(player.duration_secs()));
-            }
+            let (position, duration) = self.video_player.as_ref().map_or((0.0, 0.0), |player| {
+                (player.position_secs(), player.duration_secs())
+            });
+            ui.label(format_time(position));
+            ui.label("/");
+            ui.label(format_time(duration));
         });
         let duration = self
             .video_player
             .as_ref()
             .map_or(0.0, |player| player.duration_secs());
-        if duration > 0.0 {
-            let mut position = self
-                .video_player
-                .as_ref()
-                .map_or(0.0, |player| player.position_secs());
-            let response = ui.add(
-                egui::Slider::new(&mut position, 0.0..=duration).show_value(false),
-            );
-            if response.changed() {
-                if let Some(player) = self.video_player.as_mut() {
-                    let _ = player.seek_secs(position);
-                }
+        let mut position = self
+            .video_player
+            .as_ref()
+            .map_or(0.0, |player| player.position_secs());
+        let slider = egui::Slider::new(&mut position, 0.0..=duration.max(1.0)).show_value(false);
+        if ui.add_enabled(enabled, slider).changed() {
+            if let Some(player) = self.video_player.as_mut() {
+                let _ = player.seek_secs(position);
             }
         }
-        true
     }
 
     fn poll_video(&mut self) {
         if let Some(player) = self.video_player.as_mut() {
             player.poll();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_time;
+
+    #[test]
+    fn video_time_strings_are_padded() {
+        assert_eq!(format_time(0.0), "00:00");
+        assert_eq!(format_time(9.9), "00:09");
+        assert_eq!(format_time(65.0), "01:05");
+        assert_eq!(format_time(3661.0), "01:01:01");
     }
 }

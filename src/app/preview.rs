@@ -235,7 +235,10 @@ fn ensure_preview_texture(
     if textures.contains_key(path) {
         return;
     }
-    if let Some((rgba, width, height)) = data.image_bytes() {
+    if let Some((rgba, width, height)) = data
+        .image_bytes()
+        .filter(|(_, width, height)| *width > 0 && *height > 0)
+    {
         let image = egui::ColorImage::from_rgba_unmultiplied([width, height], rgba);
         let texture = ctx.load_texture(
             format!("preview://{}", path.to_string_lossy()),
