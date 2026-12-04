@@ -36,6 +36,12 @@ impl FileExplorerApp {
         let mut rename_edit: Option<String> = None;
         let mut rename_focus_pending = false;
         let mut rename_close_clicked = false;
+        // Up/Down keyboard navigation asks the list to reveal the focused row on this frame.
+        let scroll_target = match self.scroll_to_selected {
+            Some((pane, index)) if pane == pane_index => Some(index),
+            _ => None,
+        };
+        let mut scrolled = false;
         // Modifier keys on click: egui's modifier state in events is unreliable on Windows,
         // so read the physical keyboard state directly, consistent with the shortcuts.
         let (ctrl_click, shift_click) = ui.input(|input| {
@@ -138,6 +144,10 @@ impl FileExplorerApp {
                             Vec2::new(content_width, row_height),
                             egui::Sense::click_and_drag(),
                         );
+                        if scroll_target == Some(index) {
+                            ui.scroll_to_rect(rect, None);
+                            scrolled = true;
+                        }
                         let visuals = ui.visuals();
                         let background = if selected {
                             visuals.selection.bg_fill
@@ -343,6 +353,10 @@ impl FileExplorerApp {
                     }
                         });
                 });
+        }
+
+        if scrolled {
+            self.scroll_to_selected = None;
         }
 
         if rename_active {

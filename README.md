@@ -36,6 +36,8 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 | `Delete` | Move selection to the Recycle Bin |
 | `Shift+Delete` | Permanently delete selection (with confirmation) |
 | `F2` | Rename the selected file/folder |
+| `Up` / `Down` | Move the selection one visible row in the active pane |
+| `Shift+Up` / `Shift+Down` | Extend or shrink the range selection from the current anchor |
 | `Space` | Toggle a Quick Look preview of the selected file in the other pane |
 | Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
 | `Esc` | Close the quick filter; otherwise close a preview, cancel a drag, clear cut markers, or close/confirm dialogs |

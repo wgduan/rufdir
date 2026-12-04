@@ -73,6 +73,8 @@ impl FileExplorerApp {
         const VK_SPACE: i32 = 0x20;
         const VK_F2: i32 = 0x71;
         const VK_MENU: i32 = 0x12; // Alt
+        const VK_UP: i32 = 0x26;
+        const VK_DOWN: i32 = 0x28;
 
         // Polling needs continuous repaints (eframe repaints only on events by default).
         // 30ms is long enough to cover real key press durations without keeping the CPU busy when idle.
@@ -134,6 +136,8 @@ impl FileExplorerApp {
         let esc_down = down(VK_ESCAPE);
         let space_down = down(VK_SPACE);
         let f2_down = down(VK_F2);
+        let up_down = down(VK_UP);
+        let down_down = down(VK_DOWN);
 
         let delete_pressed = delete_down && !self.prev_delete_down;
         let copy_pressed = ctrl_c_down && !self.prev_ctrl_c_down;
@@ -143,7 +147,11 @@ impl FileExplorerApp {
         let esc_pressed = esc_down && !self.prev_esc_down;
         let space_pressed = space_down && !self.prev_space_down;
         let f2_pressed = f2_down && !self.prev_f2_down;
+        let up_pressed = up_down && !self.prev_up_down;
+        let down_pressed = down_down && !self.prev_down_down;
         self.prev_f2_down = f2_down;
+        self.prev_up_down = up_down;
+        self.prev_down_down = down_down;
         self.prev_delete_down = delete_down;
         self.prev_ctrl_c_down = ctrl_c_down;
         self.prev_ctrl_v_down = ctrl_v_down;
@@ -247,6 +255,13 @@ impl FileExplorerApp {
                 self.drag_payload = None;
                 self.set_info(crate::tr("Drag canceled (Esc)").to_string());
             }
+            return;
+        }
+
+        // Up/Down move through the active file list; with Shift they resize the range selection
+        // from the current anchor. Ctrl/Alt combinations are left to other shortcuts.
+        if !ctrl_down && !alt_down && (up_pressed || down_pressed) {
+            self.move_selection(if up_pressed { -1 } else { 1 }, shift_held);
             return;
         }
 

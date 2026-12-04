@@ -4,6 +4,7 @@ mod dialogs;
 mod dragdrop;
 mod init;
 mod lifecycle;
+mod navigation;
 mod panes;
 mod preview;
 mod settings;
@@ -111,6 +112,11 @@ pub(crate) struct FileExplorerApp {
     /// Pane to return to when the current preview tab is closed.
     pub(crate) preview_return_pane: Option<usize>,
     pub(crate) prev_space_down: bool,
+    /// Rising-edge state of Up/Down, used for keyboard navigation of the active file list.
+    pub(crate) prev_up_down: bool,
+    pub(crate) prev_down_down: bool,
+    /// (pane, entry index) to scroll into view on the next draw after a keyboard selection change.
+    pub(crate) scroll_to_selected: Option<(usize, usize)>,
     /// Window position (outer top-left) and inner size, updated from the viewport each frame and written to config on exit.
     /// Keep the normal size from before maximizing, so unmaximizing on the next launch restores it.
     pub(crate) window_pos: Option<egui::Pos2>,
