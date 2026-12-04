@@ -4,6 +4,8 @@ use crate::prelude::*;
 use crate::*;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
+const CONTROLS_HEIGHT: f32 = 28.0;
+
 fn format_time(seconds: f64) -> String {
     let total = seconds.max(0.0) as u64;
     let hours = total / 3600;
@@ -14,6 +16,26 @@ fn format_time(seconds: f64) -> String {
     } else {
         format!("{:02}:{:02}", minutes, secs)
     }
+}
+
+/// Fit the video inside the available area without stretching, centered in that area.
+fn fit_video_rect(area: egui::Rect, aspect: f32) -> egui::Rect {
+    let aspect = if aspect.is_finite() && aspect > 0.0 {
+        aspect.clamp(0.1, 10.0)
+    } else {
+        16.0 / 9.0
+    };
+    let mut size = area.size();
+    if size.x / size.y > aspect {
+        size.x = size.y * aspect;
+    } else {
+        size.y = size.x / aspect;
+    }
+    let min = egui::pos2(
+        area.left() + (area.width() - size.x) * 0.5,
+        area.top() + (area.height() - size.y) * 0.5,
+    );
+    egui::Rect::from_min_size(min, size)
 }
 
 impl FileExplorerApp {
@@ -59,21 +81,37 @@ impl FileExplorerApp {
         true
     }
 
-    /// Draw the video placeholder and playback controls. Returns false when DirectShow cannot
-    /// render the file, so the caller can show the cached thumbnail and a hint instead. The
-    /// controls are always drawn: disabled when no player is available, so they never disappear.
+    /// Draw the video at its native aspect ratio and put the controls at the very bottom.
+    /// Returns false when DirectShow cannot render the file, so the caller can show the cached
+    /// thumbnail and a hint instead. The controls are always drawn: disabled when no player is
+    /// available, so they never disappear.
     pub(crate) fn draw_video_preview(&mut self, ui: &mut egui::Ui, path: &Path) -> bool {
         self.poll_video();
+        let fallback_aspect = self
+            .previews
+            .get(path)
+            .and_then(|data| data.image_bytes())
+            .filter(|(_, width, height)| *width > 0 && *height > 0)
+            .map(|(_, width, height)| width as f32 / height as f32)
+            .unwrap_or(16.0 / 9.0);
         let opened = self.ensure_video(path);
+        let aspect = self
+            .video_player
+            .as_ref()
+            .map_or(fallback_aspect, |player| player.aspect_ratio());
         let available = ui.available_size();
-        let viewport = Vec2::new(available.x.max(80.0), (available.y - 56.0).max(80.0));
-        let (rect, _) = ui.allocate_exact_size(viewport, egui::Sense::hover());
+        let area = Vec2::new(
+            available.x.max(80.0),
+            (available.y - CONTROLS_HEIGHT).max(80.0),
+        );
+        let (area_rect, _) = ui.allocate_exact_size(area, egui::Sense::hover());
+        let video_rect = fit_video_rect(area_rect, aspect);
         let mut placed = false;
         if opened {
             let scale = ui.ctx().pixels_per_point();
             let owner = self.host_hwnd.unwrap_or(0);
             if let Some(player) = self.video_player.as_mut() {
-                placed = player.place(rect, scale, owner);
+                placed = player.place(video_rect, scale, owner);
             }
             // A mispositioned native child window can cover the egui controls; drop it and fall back.
             if !placed {
@@ -81,7 +119,6 @@ impl FileExplorerApp {
             }
         }
         let enabled = opened && placed;
-        ui.add_space(4.0);
         self.draw_video_controls(ui, enabled);
         enabled
     }
@@ -106,35 +143,24 @@ impl FileExplorerApp {
                     }
                 }
             }
-            if ui
-                .add_enabled(enabled, egui::Button::new(crate::tr("Stop")))
-                .clicked()
-            {
-                if let Some(player) = self.video_player.as_mut() {
-                    let _ = player.stop();
-                }
-            }
             let (position, duration) = self.video_player.as_ref().map_or((0.0, 0.0), |player| {
                 (player.position_secs(), player.duration_secs())
             });
-            ui.label(format_time(position));
-            ui.label("/");
-            ui.label(format_time(duration));
-        });
-        let duration = self
-            .video_player
-            .as_ref()
-            .map_or(0.0, |player| player.duration_secs());
-        let mut position = self
-            .video_player
-            .as_ref()
-            .map_or(0.0, |player| player.position_secs());
-        let slider = egui::Slider::new(&mut position, 0.0..=duration.max(1.0)).show_value(false);
-        if ui.add_enabled(enabled, slider).changed() {
-            if let Some(player) = self.video_player.as_mut() {
-                let _ = player.seek_secs(position);
+            let slider_width = ui.available_width().max(40.0);
+            let mut seek = position;
+            let slider = egui::Slider::new(&mut seek, 0.0..=duration.max(1.0)).show_value(false);
+            let response = ui
+                .add_enabled_ui(enabled, |ui| {
+                    ui.add_sized(Vec2::new(slider_width, 18.0), slider)
+                })
+                .inner;
+            if response.changed() {
+                if let Some(player) = self.video_player.as_mut() {
+                    let _ = player.seek_secs(seek);
+                }
             }
-        }
+            response.on_hover_text(format!("{} / {}", format_time(seek), format_time(duration)));
+        });
     }
 
     fn poll_video(&mut self) {
@@ -146,7 +172,8 @@ impl FileExplorerApp {
 
 #[cfg(test)]
 mod tests {
-    use super::format_time;
+    use super::{fit_video_rect, format_time};
+    use crate::prelude::Vec2;
 
     #[test]
     fn video_time_strings_are_padded() {
@@ -154,5 +181,18 @@ mod tests {
         assert_eq!(format_time(9.9), "00:09");
         assert_eq!(format_time(65.0), "01:05");
         assert_eq!(format_time(3661.0), "01:01:01");
+    }
+
+    #[test]
+    fn video_rect_keeps_aspect_ratio_and_centers() {
+        let area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(200.0, 100.0));
+        let wide = fit_video_rect(area, 16.0 / 9.0);
+        assert!((wide.width() / wide.height() - 16.0 / 9.0).abs() < 0.001);
+        assert!((wide.center().x - area.center().x).abs() < 0.001);
+        assert!((wide.center().y - area.center().y).abs() < 0.001);
+
+        let tall = fit_video_rect(area, 9.0 / 16.0);
+        assert!(tall.width() < tall.height());
+        assert!((tall.width() / tall.height() - 9.0 / 16.0).abs() < 0.001);
     }
 }

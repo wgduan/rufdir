@@ -7,16 +7,15 @@ mod imp {
     use windows::Win32::Foundation::{HWND, POINT};
     use windows::Win32::Graphics::Gdi::ClientToScreen;
     use windows::Win32::Media::DirectShow::{
-        FilgraphManager, IGraphBuilder, IMediaControl, IMediaSeeking, IVideoWindow,
-        AM_SEEKING_AbsolutePositioning,
+        AM_SEEKING_AbsolutePositioning, FilgraphManager, IBasicVideo, IGraphBuilder, IMediaControl,
+        IMediaSeeking, IVideoWindow,
     };
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
     };
     use windows::Win32::UI::WindowsAndMessaging::{WS_CHILD, WS_CLIPSIBLINGS};
 
-    const TIME_FORMAT_MEDIA_TIME: GUID =
-        GUID::from_u128(0x7b785574_8c82_11cf_bc0c_00aa00ac74f6);
+    const TIME_FORMAT_MEDIA_TIME: GUID = GUID::from_u128(0x7b785574_8c82_11cf_bc0c_00aa00ac74f6);
     const UNITS_PER_SECOND: f64 = 10_000_000.0;
 
     /// Call once on the UI thread before any DirectShow object is created.
@@ -34,6 +33,7 @@ mod imp {
         window: IVideoWindow,
         duration_units: i64,
         position_units: i64,
+        aspect: f32,
         playing: bool,
     }
 
@@ -56,6 +56,13 @@ mod imp {
                 let control: IMediaControl = graph.cast().ok()?;
                 let seeking: IMediaSeeking = graph.cast().ok()?;
                 let window: IVideoWindow = graph.cast().ok()?;
+                let aspect = graph
+                    .cast::<IBasicVideo>()
+                    .ok()
+                    .and_then(|basic| basic.VideoWidth().ok().zip(basic.VideoHeight().ok()))
+                    .filter(|(width, height)| *width > 0 && *height > 0)
+                    .map(|(width, height)| width as f32 / height as f32)
+                    .unwrap_or(16.0 / 9.0);
                 window.SetOwner(owner).ok()?;
                 window
                     .SetWindowStyle((WS_CHILD.0 | WS_CLIPSIBLINGS.0) as i32)
@@ -71,6 +78,7 @@ mod imp {
                     window,
                     duration_units,
                     position_units: 0,
+                    aspect,
                     playing: true,
                 })
             }
@@ -82,6 +90,10 @@ mod imp {
 
         pub(crate) fn duration_secs(&self) -> f64 {
             self.duration_units as f64 / UNITS_PER_SECOND
+        }
+
+        pub(crate) fn aspect_ratio(&self) -> f32 {
+            self.aspect
         }
 
         pub(crate) fn position_secs(&self) -> f64 {
@@ -111,15 +123,6 @@ mod imp {
             let ok = unsafe { self.control.Pause().is_ok() };
             if ok {
                 self.playing = false;
-            }
-            ok
-        }
-
-        pub(crate) fn stop(&mut self) -> bool {
-            let ok = unsafe { self.control.Stop().is_ok() };
-            if ok {
-                self.playing = false;
-                self.position_units = 0;
             }
             ok
         }
@@ -201,6 +204,9 @@ mod imp {
         pub(crate) fn duration_secs(&self) -> f64 {
             0.0
         }
+        pub(crate) fn aspect_ratio(&self) -> f32 {
+            16.0 / 9.0
+        }
         pub(crate) fn position_secs(&self) -> f64 {
             0.0
         }
@@ -209,9 +215,6 @@ mod imp {
             false
         }
         pub(crate) fn pause(&mut self) -> bool {
-            false
-        }
-        pub(crate) fn stop(&mut self) -> bool {
             false
         }
         pub(crate) fn seek_secs(&mut self, _seconds: f64) -> bool {
