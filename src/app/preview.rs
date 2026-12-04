@@ -202,39 +202,21 @@ impl FileExplorerApp {
                         }
                     });
             }
-            PreviewData::Image { .. } | PreviewData::Video { .. } => {
-                if !self.preview_textures.contains_key(&path) {
-                    if let Some((rgba, width, height)) = data.image_bytes() {
-                        let image = egui::ColorImage::from_rgba_unmultiplied([width, height], rgba);
-                        let texture = ui.ctx().load_texture(
-                            format!("preview://{}", path.to_string_lossy()),
-                            image,
-                            egui::TextureOptions::default(),
-                        );
-                        self.preview_textures.insert(path.clone(), texture);
-                    }
-                }
-                let texture = self.preview_textures.get(&path).cloned();
-                let is_video = matches!(data, PreviewData::Video { .. });
-                let playback_ok = if is_video {
-                    self.draw_video_preview(ui, &path)
+            PreviewData::Image { .. } => {
+                ensure_preview_texture(ui.ctx(), &mut self.preview_textures, &path, data);
+                if let Some(texture) = self.preview_textures.get(&path).cloned() {
+                    draw_thumbnail(ui, pane_index, &texture);
                 } else {
-                    true
-                };
-                if !playback_ok {
+                    centered_hint(ui, "No preview available for this file type");
+                }
+            }
+            PreviewData::Video { .. } => {
+                ensure_preview_texture(ui.ctx(), &mut self.preview_textures, &path, data);
+                let texture = self.preview_textures.get(&path).cloned();
+                if !self.draw_video_preview(ui, &path) {
                     if let Some(texture) = texture {
-                        let max_size = ui.available_size().max(Vec2::new(64.0, 64.0));
-                        ScrollArea::both()
-                            .id_salt(("preview_image", pane_index))
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.add(egui::Image::new(&texture).max_size(max_size));
-                                });
-                            });
-                        if is_video {
-                            centered_hint(ui, "Video playback unavailable");
-                        }
+                        draw_thumbnail(ui, pane_index, &texture);
+                        centered_hint(ui, "Video playback unavailable");
                     } else {
                         centered_hint(ui, "No preview available for this file type");
                     }
@@ -242,6 +224,38 @@ impl FileExplorerApp {
             }
         }
     }
+}
+
+fn ensure_preview_texture(
+    ctx: &egui::Context,
+    textures: &mut HashMap<PathBuf, egui::TextureHandle>,
+    path: &Path,
+    data: &PreviewData,
+) {
+    if textures.contains_key(path) {
+        return;
+    }
+    if let Some((rgba, width, height)) = data.image_bytes() {
+        let image = egui::ColorImage::from_rgba_unmultiplied([width, height], rgba);
+        let texture = ctx.load_texture(
+            format!("preview://{}", path.to_string_lossy()),
+            image,
+            egui::TextureOptions::default(),
+        );
+        textures.insert(path.to_path_buf(), texture);
+    }
+}
+
+fn draw_thumbnail(ui: &mut egui::Ui, pane_index: usize, texture: &egui::TextureHandle) {
+    let max_size = ui.available_size().max(Vec2::new(64.0, 64.0));
+    ScrollArea::both()
+        .id_salt(("preview_image", pane_index))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.add(egui::Image::new(texture).max_size(max_size));
+            });
+        });
 }
 
 fn centered_hint(ui: &mut egui::Ui, key: &str) {
