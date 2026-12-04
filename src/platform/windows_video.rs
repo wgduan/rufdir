@@ -9,7 +9,8 @@ mod imp {
     use std::time::Duration;
 
     use windows::core::{ComInterface, Error, GUID, HRESULT, IUnknown, IUnknown_Vtbl, Interface, PCWSTR};
-    use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
     use windows::Win32::Media::MediaFoundation::{
         MFCreateAttributes, MFStartup, IMFAttributes, IMFMediaEngine, IMFMediaEngineClassFactory,
         IMFMediaEngineNotify, MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_PLAYBACK_HWND,
@@ -21,8 +22,8 @@ mod imp {
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SetWindowPos, ShowWindow,
-        HMENU, WNDCLASSW, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, WS_CHILD,
-        WS_CLIPSIBLINGS,
+        HMENU, WNDCLASSW, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, WS_CLIPSIBLINGS, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_POPUP,
     };
     use windows::core::BSTR;
 
@@ -163,10 +164,10 @@ mod imp {
         let class_name = ensure_window_class();
         unsafe {
             let window = CreateWindowExW(
-                Default::default(),
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                 PCWSTR::from_raw(class_name.as_ptr()),
                 PCWSTR::null(),
-                WS_CHILD | WS_CLIPSIBLINGS,
+                WS_POPUP | WS_CLIPSIBLINGS,
                 0,
                 0,
                 1,
@@ -184,7 +185,7 @@ mod imp {
         }
     }
 
-    /// A Media Foundation playback window rendering into a child HWND of the main window.
+    /// A Media Foundation playback window rendering into an owned popup HWND above the main window.
     pub(crate) struct VideoPlayer {
         _engine: IMFMediaEngine,
         window: HWND,
@@ -313,9 +314,10 @@ mod imp {
             }
         }
 
-        /// Move the native playback window onto the egui placeholder. Media Foundation uses
-        /// physical pixels relative to the owner window's client area, same as egui points scaled
-        /// by `pixels_per_point`.
+        /// Move the native playback window onto the egui placeholder. The player is an owned
+        /// popup instead of a child window: an egui/OpenGL repaint can otherwise overwrite a
+        /// child HWND, leaving audio and controls working with no visible picture. A popup stays
+        /// above its owner, so egui cannot cover the video frames.
         pub(crate) fn place(
             &mut self,
             rect: egui::Rect,
@@ -337,22 +339,26 @@ mod imp {
             } else {
                 1.0
             };
-            let left = (rect.left() * scale).round() as i32;
-            let top = (rect.top() * scale).round() as i32;
+            let mut origin = POINT {
+                x: (rect.left() * scale).round() as i32,
+                y: (rect.top() * scale).round() as i32,
+            };
             let width = (rect.width() * scale).round().max(1.0) as i32;
             let height = (rect.height() * scale).round().max(1.0) as i32;
             unsafe {
+                if ClientToScreen(HWND(owner), &mut origin).0 == 0 {
+                    return Err("map video position to screen failed".to_string());
+                }
                 SetWindowPos(
                     self.window,
                     HWND::default(),
-                    left,
-                    top,
+                    origin.x,
+                    origin.y,
                     width,
                     height,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
                 )
                 .map_err(|error| format!("set video geometry: {}", error_code(&error)))?;
-                let _ = ShowWindow(self.window, SW_SHOW);
             }
             Ok(())
         }
@@ -398,6 +404,8 @@ mod imp {
             if let Err(error) = player.place(rect, 1.0, owner) {
                 panic!("place failed: {error}");
             }
+            assert!(player.play(), "play failed");
+            std::thread::sleep(std::time::Duration::from_millis(300));
         }
     }
 }

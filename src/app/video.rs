@@ -132,7 +132,7 @@ impl FileExplorerApp {
             Err(error) => Err(error),
         };
         if result.is_err() {
-            // A hidden or mispositioned native child window must not cover the egui controls.
+            // A hidden or mispositioned native overlay must not cover the egui controls.
             self.close_video();
         }
         self.draw_video_controls(ui, result.is_ok());
