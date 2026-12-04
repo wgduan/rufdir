@@ -152,8 +152,10 @@ Tick "Show hidden / system files" in the File list section at the bottom of the 
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste (interoperable with Explorer) |
 | `Ctrl+A` | Select all in the active pane (visible items only while filtering) |
 | `F2` | Rename the single selected file/folder |
-| `Up` / `Down` | Move the selection one visible row in the active pane |
+| `Up` / `Down` | Move the selection one visible row in the active pane; hold to keep moving |
 | `Shift+Up` / `Shift+Down` | Extend or shrink the range selection from the current anchor |
+| `Backspace` | Go to the parent directory of the active pane |
+| `Tab` | Switch to the next pane, wrapping from the last one back to the first |
 | `Space` | Toggle a Quick Look preview of the selected file in the other pane |
 | `Delete` | Move selection to the Recycle Bin |
 | `Shift+Delete` | Permanently delete (with confirmation) |

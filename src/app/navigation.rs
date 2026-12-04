@@ -4,6 +4,89 @@
 use crate::prelude::*;
 use crate::*;
 
+/// Delay before a held arrow key starts repeating, matching Windows list controls.
+pub(crate) const ARROW_REPEAT_DELAY: Duration = Duration::from_millis(300);
+/// Interval between repeated selection moves once an arrow key is held down.
+pub(crate) const ARROW_REPEAT_INTERVAL: Duration = Duration::from_millis(80);
+
+/// State of the currently held Up/Down key. `delta` is -1 for Up and 1 for Down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ArrowRepeat {
+    pub(crate) delta: isize,
+    pub(crate) next_at: Instant,
+}
+
+/// Decide whether this frame should move the selection and what the next repeat state is.
+/// A fresh key press moves immediately and schedules the first repeat after `ARROW_REPEAT_DELAY`;
+/// later repeats follow `ARROW_REPEAT_INTERVAL`. Releasing the key clears the state.
+pub(crate) fn arrow_repeat_step(
+    state: Option<ArrowRepeat>,
+    up_down: bool,
+    down_down: bool,
+    up_pressed: bool,
+    down_pressed: bool,
+    now: Instant,
+) -> (Option<isize>, Option<ArrowRepeat>) {
+    if up_pressed {
+        return (
+            Some(-1),
+            Some(ArrowRepeat {
+                delta: -1,
+                next_at: now + ARROW_REPEAT_DELAY,
+            }),
+        );
+    }
+    if down_pressed {
+        return (
+            Some(1),
+            Some(ArrowRepeat {
+                delta: 1,
+                next_at: now + ARROW_REPEAT_DELAY,
+            }),
+        );
+    }
+    let Some(state) = state else {
+        return (None, None);
+    };
+    let held = if state.delta < 0 { up_down } else { down_down };
+    if !held {
+        return (None, None);
+    }
+    if now < state.next_at {
+        return (None, Some(state));
+    }
+    (
+        Some(state.delta),
+        Some(ArrowRepeat {
+            delta: state.delta,
+            next_at: now + ARROW_REPEAT_INTERVAL,
+        }),
+    )
+}
+
+/// Next pane in left-to-right (or top-to-bottom) order, wrapping back to the first one.
+pub(crate) fn next_pane_index(active: usize, len: usize) -> usize {
+    if len <= 1 {
+        0
+    } else {
+        (active + 1) % len
+    }
+}
+
+/// Keep Tab from moving egui's widget focus when it is used for pane cycling.
+pub(crate) fn consume_tab_focus(ctx: &egui::Context) {
+    ctx.input_mut(|input| {
+        input
+            .events
+            .retain(|event| !matches!(event, egui::Event::Key { key: egui::Key::Tab, .. }))
+    });
+    ctx.memory_mut(|mem| {
+        if let Some(focused_id) = mem.focused() {
+            mem.surrender_focus(focused_id);
+        }
+    });
+}
+
 /// Compute the next selection for one Up/Down key press.
 ///
 /// `visible` holds the entry indices that are actually drawn (filtering hides the rest), in
@@ -151,15 +234,90 @@ impl FileExplorerApp {
         // QuickLook follows the keyboard focus while the originating pane keeps the focus.
         self.sync_preview_with_selection(pane, target);
     }
+
+    /// Backspace: go to the parent directory of the active file list, just like the address bar's up button.
+    pub(crate) fn go_up_active(&mut self) {
+        let pane = self.active_pane;
+        if self.panes[pane].active_tab().source == TabSource::Preview {
+            return;
+        }
+        let mut error = None;
+        {
+            let tab = self.panes[pane].active_mut();
+            if let Err(failure) = tab.go_up() {
+                error = Some(failure.to_string());
+            }
+        }
+        match error {
+            Some(message) => self.set_alert(message),
+            None => {
+                self.filter_open = false;
+                self.filter_query.clear();
+                self.set_info(String::new());
+            }
+        }
+    }
+
+    /// Tab: focus the next pane, wrapping from the last one back to the first.
+    /// If that pane is showing a preview, restore its file list first so Tab always lands on a usable list.
+    pub(crate) fn focus_next_pane(&mut self) {
+        let count = self.panes.len();
+        if count <= 1 {
+            return;
+        }
+        let target = next_pane_index(self.active_pane, count);
+        if self.panes[target].active_tab().source == TabSource::Preview {
+            let index = self.panes[target].active;
+            self.panes[target].close_tab(index);
+            self.preview_pane = None;
+            self.preview_return_pane = None;
+        }
+        self.active_pane = target;
+        self.set_info(String::new());
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{first_selected_visible, keyboard_selection};
+    use super::{
+        arrow_repeat_step, first_selected_visible, keyboard_selection, next_pane_index,
+        ARROW_REPEAT_DELAY, ARROW_REPEAT_INTERVAL,
+    };
     use crate::prelude::*;
 
     fn set(items: &[usize]) -> BTreeSet<usize> {
         items.iter().copied().collect()
+    }
+
+    #[test]
+    fn tab_wraps_from_last_pane_to_first() {
+        assert_eq!(next_pane_index(0, 3), 1);
+        assert_eq!(next_pane_index(1, 3), 2);
+        assert_eq!(next_pane_index(2, 3), 0);
+        assert_eq!(next_pane_index(0, 1), 0);
+    }
+
+    #[test]
+    fn held_arrow_repeats_after_delay() {
+        let now = Instant::now();
+        let (delta, state) = arrow_repeat_step(None, true, false, true, false, now);
+        let state = state.expect("pressing Up starts a repeat schedule");
+        assert_eq!(delta, Some(-1));
+        assert_eq!(state.next_at, now + ARROW_REPEAT_DELAY);
+
+        let (delta, same) = arrow_repeat_step(Some(state), true, false, false, false, now);
+        assert_eq!(delta, None);
+        assert_eq!(same, Some(state));
+
+        let due = now + ARROW_REPEAT_DELAY;
+        let (delta, next) = arrow_repeat_step(Some(state), true, false, false, false, due);
+        assert_eq!(delta, Some(-1));
+        assert_eq!(next.unwrap().next_at, due + ARROW_REPEAT_INTERVAL);
+
+        let (delta, cleared) =
+            arrow_repeat_step(Some(state), false, false, false, false, due + ARROW_REPEAT_INTERVAL);
+        assert_eq!(delta, None);
+        assert_eq!(cleared, None);
     }
 
     #[test]

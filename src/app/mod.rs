@@ -2,6 +2,7 @@
 
 mod dialogs;
 mod dragdrop;
+mod icons;
 mod init;
 mod lifecycle;
 mod navigation;
@@ -118,6 +119,10 @@ pub(crate) struct FileExplorerApp {
     pub(crate) prev_up_down: bool,
     pub(crate) prev_down_down: bool,
     pub(crate) prev_return_down: bool,
+    pub(crate) prev_backspace_down: bool,
+    pub(crate) prev_tab_down: bool,
+    /// Auto-repeat schedule while an arrow key is held down.
+    pub(crate) arrow_repeat: Option<navigation::ArrowRepeat>,
     /// (pane, entry index) to scroll into view on the next draw after a keyboard selection change.
     pub(crate) scroll_to_selected: Option<(usize, usize)>,
     /// Window position (outer top-left) and inner size, updated from the viewport each frame and written to config on exit.

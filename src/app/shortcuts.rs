@@ -1,58 +1,9 @@
-//! Shortcuts and icon polling.
+//! Global keyboard shortcuts.
 
 use crate::prelude::*;
 use crate::*;
 
 impl FileExplorerApp {
-    pub(crate) fn poll_icons(&mut self, ctx: &egui::Context) {
-        if !self.icons_initialized {
-            self.icons.insert(
-                "__folder__".to_string(),
-                ctx.load_texture(
-                    "__folder__",
-                    default_folder_icon(),
-                    egui::TextureOptions::default(),
-                ),
-            );
-            // Cache drives and ordinary folders separately, so drive icons returned by the Shell do not
-            // overwrite the shared __folder__ icon after the drives list has been shown.
-            self.icons.insert(
-                "__drive__".to_string(),
-                self.icons["__folder__"].clone(),
-            );
-            self.icons.insert(
-                "__file__".to_string(),
-                ctx.load_texture(
-                    "__file__",
-                    default_file_icon(),
-                    egui::TextureOptions::default(),
-                ),
-            );
-            self.icons_initialized = true;
-        }
-        while let Ok(result) = self.icon_result_rx.try_recv() {
-            match result {
-                IconResult::Ready {
-                    key,
-                    rgba,
-                    width,
-                    height,
-                } => {
-                    self.pending_icons.remove(&key);
-                    self.loaded_real_icons.insert(key.clone());
-                    let image = egui::ColorImage::from_rgba_unmultiplied([width, height], &rgba);
-                    let texture =
-                        ctx.load_texture(key.clone(), image, egui::TextureOptions::default());
-                    self.icons.insert(key, texture);
-                    ctx.request_repaint();
-                }
-                IconResult::Failed(key) => {
-                    self.pending_icons.remove(&key);
-                }
-            }
-        }
-    }
-
     /// Global keyboard actions (same as Windows Explorer):
     /// Delete moves to the Recycle Bin, Shift+Delete deletes permanently,
     /// Ctrl+C copies the selection to the clipboard, Ctrl+V pastes clipboard files into the current folder.
@@ -76,6 +27,8 @@ impl FileExplorerApp {
         const VK_UP: i32 = 0x26;
         const VK_DOWN: i32 = 0x28;
         const VK_RETURN: i32 = 0x0D;
+        const VK_BACK: i32 = 0x08;
+        const VK_TAB: i32 = 0x09;
 
         // Polling needs continuous repaints (eframe repaints only on events by default).
         // 30ms is long enough to cover real key press durations without keeping the CPU busy when idle.
@@ -140,6 +93,8 @@ impl FileExplorerApp {
         let up_down = down(VK_UP);
         let down_down = down(VK_DOWN);
         let return_down = down(VK_RETURN);
+        let backspace_down = down(VK_BACK);
+        let tab_down = down(VK_TAB);
 
         let delete_pressed = delete_down && !self.prev_delete_down;
         let copy_pressed = ctrl_c_down && !self.prev_ctrl_c_down;
@@ -152,10 +107,14 @@ impl FileExplorerApp {
         let up_pressed = up_down && !self.prev_up_down;
         let down_pressed = down_down && !self.prev_down_down;
         let return_pressed = return_down && !self.prev_return_down;
+        let backspace_pressed = backspace_down && !self.prev_backspace_down;
+        let tab_pressed = tab_down && !self.prev_tab_down;
         self.prev_f2_down = f2_down;
         self.prev_up_down = up_down;
         self.prev_down_down = down_down;
         self.prev_return_down = return_down;
+        self.prev_backspace_down = backspace_down;
+        self.prev_tab_down = tab_down;
         self.prev_delete_down = delete_down;
         self.prev_ctrl_c_down = ctrl_c_down;
         self.prev_ctrl_v_down = ctrl_v_down;
@@ -169,6 +128,21 @@ impl FileExplorerApp {
         let alt_down = down(VK_MENU);
         // While the filter input is focused, file shortcuts yield to text editing (Ctrl+A / Ctrl/C etc.).
         let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
+        // Text inputs and dialogs own Backspace / Tab / arrow keys; drop any pending arrow repeat there.
+        let navigation_blocked = self.path_edit_focused
+            || self.pending_permanent_delete.is_some()
+            || self.pending_transfer.is_some()
+            || self.pending_rename.is_some()
+            || self.config_open
+            || self.about_open
+            || filter_edit_focused;
+        if navigation_blocked {
+            self.arrow_repeat = None;
+        }
+        // Tab is repurposed for pane cycling, so keep egui from moving widget focus with the same key.
+        if tab_pressed && !navigation_blocked && !ctrl_down && !alt_down && !shift_held {
+            crate::app::navigation::consume_tab_focus(ctx);
+        }
         let mut typed: Option<char> = None;
         for index in 0..36usize {
             let virtual_key = if index < 10 {
@@ -232,14 +206,7 @@ impl FileExplorerApp {
 
         // While the address bar is editing, a confirmation dialog is open, or system settings / About is open,
         // shortcuts do not trigger file operations.
-        if self.path_edit_focused
-            || self.pending_permanent_delete.is_some()
-            || self.pending_transfer.is_some()
-            || self.pending_rename.is_some()
-            || self.config_open
-            || self.about_open
-            || filter_edit_focused
-        {
+        if navigation_blocked {
             return;
         }
 
@@ -268,11 +235,38 @@ impl FileExplorerApp {
             return;
         }
 
-        // Up/Down move through the active file list; with Shift they resize the range selection
-        // from the current anchor. Ctrl/Alt combinations are left to other shortcuts.
-        if !ctrl_down && !alt_down && (up_pressed || down_pressed) {
-            self.move_selection(if up_pressed { -1 } else { 1 }, shift_held);
+        // Backspace goes one level up in the active file list, like the address bar's up button.
+        if backspace_pressed && !ctrl_down && !alt_down && !shift_held {
+            self.go_up_active();
+            self.arrow_repeat = None;
             return;
+        }
+
+        // Tab moves to the next pane and wraps from the last one back to the first.
+        if tab_pressed && !ctrl_down && !alt_down && !shift_held {
+            self.focus_next_pane();
+            self.arrow_repeat = None;
+            return;
+        }
+
+        // Up/Down move through the active file list; holding the key repeats after a short delay.
+        // With Shift they resize the range selection from the current anchor. Ctrl/Alt combinations are left to other shortcuts.
+        if ctrl_down || alt_down {
+            self.arrow_repeat = None;
+        } else {
+            let (delta, repeat) = crate::app::navigation::arrow_repeat_step(
+                self.arrow_repeat,
+                up_down,
+                down_down,
+                up_pressed,
+                down_pressed,
+                Instant::now(),
+            );
+            self.arrow_repeat = repeat;
+            if let Some(delta) = delta {
+                self.move_selection(delta, shift_held);
+                return;
+            }
         }
 
         // F2 renames the single selected file/folder (same as Explorer); drives cannot be renamed.

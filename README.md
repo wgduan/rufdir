@@ -37,8 +37,10 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 | `Shift+Delete` | Permanently delete selection (with confirmation) |
 | `Enter` | Open the selected folder/file, same as double-clicking it |
 | `F2` | Rename the selected file/folder |
-| `Up` / `Down` | Move the selection one visible row in the active pane |
+| `Up` / `Down` | Move the selection one visible row in the active pane; hold to keep moving |
 | `Shift+Up` / `Shift+Down` | Extend or shrink the range selection from the current anchor |
+| `Backspace` | Go to the parent directory of the active pane |
+| `Tab` | Switch to the next pane, wrapping from the last one back to the first |
 | `Space` | Toggle a Quick Look preview of the selected file in the other pane |
 | Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
 | `Esc` | Close the quick filter; otherwise close a preview, cancel a drag, clear cut markers, or close/confirm dialogs |
