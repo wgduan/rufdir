@@ -18,20 +18,31 @@ fn format_time(seconds: f64) -> String {
     }
 }
 
-/// Scale the video to cover the available area without stretching, centered in that area.
-/// One dimension always fills the area; the other may overflow and is clipped by the native
-/// playback window region so the bottom controls stay visible.
+/// Fill the preview direction that matches the video's longer side, without cropping.
+/// Landscape videos fill the full width; portrait videos fill the full height. The shorter
+/// side stays fully visible, falling back to a plain contain fit when it would overflow.
 fn fit_video_rect(area: egui::Rect, aspect: f32) -> egui::Rect {
     let aspect = if aspect.is_finite() && aspect > 0.0 {
         aspect.clamp(0.1, 10.0)
     } else {
         16.0 / 9.0
     };
-    let mut size = area.size().max(Vec2::splat(1.0));
-    if size.x / size.y > aspect {
+    let area_size = area.size().max(Vec2::splat(1.0));
+    let mut size = area_size;
+    if aspect >= 1.0 {
+        size.x = area_size.x;
         size.y = size.x / aspect;
+        if size.y > area_size.y {
+            size.y = area_size.y;
+            size.x = size.y * aspect;
+        }
     } else {
+        size.y = area_size.y;
         size.x = size.y * aspect;
+        if size.x > area_size.x {
+            size.x = area_size.x;
+            size.y = size.x / aspect;
+        }
     }
     let min = egui::pos2(
         area.left() + (area.width() - size.x) * 0.5,
@@ -254,21 +265,33 @@ mod tests {
     }
 
     #[test]
-    fn video_rect_covers_area_keeps_aspect_ratio_and_centers() {
-        let area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(200.0, 100.0));
-        let wide = fit_video_rect(area, 16.0 / 9.0);
-        assert!((wide.width() - area.width()).abs() < 0.001);
-        assert!(wide.height() > area.height());
-        assert!((wide.width() / wide.height() - 16.0 / 9.0).abs() < 0.001);
-        assert!((wide.center().x - area.center().x).abs() < 0.001);
-        assert!((wide.center().y - area.center().y).abs() < 0.001);
-
+    fn video_rect_fills_long_side_without_cropping() {
         let tall_area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(100.0, 200.0));
-        let tall = fit_video_rect(tall_area, 9.0 / 16.0);
-        assert!((tall.height() - tall_area.height()).abs() < 0.001);
-        assert!(tall.width() > tall_area.width());
-        assert!((tall.width() / tall.height() - 9.0 / 16.0).abs() < 0.001);
-        assert!((tall.center().x - tall_area.center().x).abs() < 0.001);
-        assert!((tall.center().y - tall_area.center().y).abs() < 0.001);
+        let landscape = fit_video_rect(tall_area, 16.0 / 9.0);
+        assert!((landscape.width() - tall_area.width()).abs() < 0.001);
+        assert!(landscape.height() < tall_area.height());
+        assert!((landscape.width() / landscape.height() - 16.0 / 9.0).abs() < 0.001);
+        assert!((landscape.center().x - tall_area.center().x).abs() < 0.001);
+        assert!((landscape.center().y - tall_area.center().y).abs() < 0.001);
+
+        let wide_area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(200.0, 100.0));
+        let portrait = fit_video_rect(wide_area, 9.0 / 16.0);
+        assert!((portrait.height() - wide_area.height()).abs() < 0.001);
+        assert!(portrait.width() < wide_area.width());
+        assert!((portrait.width() / portrait.height() - 9.0 / 16.0).abs() < 0.001);
+        assert!((portrait.center().x - wide_area.center().x).abs() < 0.001);
+        assert!((portrait.center().y - wide_area.center().y).abs() < 0.001);
+
+        // A short/wide pane cannot fit a landscape frame by width, so fall back to contain.
+        let contained = fit_video_rect(wide_area, 16.0 / 9.0);
+        assert!((contained.height() - wide_area.height()).abs() < 0.001);
+        assert!(contained.width() < wide_area.width());
+        assert!((contained.width() / contained.height() - 16.0 / 9.0).abs() < 0.001);
+
+        // A narrow/tall pane cannot fit a portrait frame by height, so fall back to contain.
+        let contained = fit_video_rect(tall_area, 9.0 / 16.0);
+        assert!((contained.width() - tall_area.width()).abs() < 0.001);
+        assert!(contained.height() < tall_area.height());
+        assert!((contained.width() / contained.height() - 9.0 / 16.0).abs() < 0.001);
     }
 }
