@@ -1,0 +1,227 @@
+#[cfg(windows)]
+mod imp {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    use windows::core::{ComInterface, GUID, PCWSTR};
+    use windows::Win32::Foundation::{HWND, POINT};
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
+    use windows::Win32::Media::DirectShow::{
+        FilgraphManager, IGraphBuilder, IMediaControl, IMediaSeeking, IVideoWindow,
+        AM_SEEKING_AbsolutePositioning,
+    };
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{WS_CHILD, WS_CLIPSIBLINGS};
+
+    const TIME_FORMAT_MEDIA_TIME: GUID =
+        GUID::from_u128(0x7b785574_8c82_11cf_bc0c_00aa00ac74f6);
+    const UNITS_PER_SECOND: f64 = 10_000_000.0;
+
+    /// Call once on the UI thread before any DirectShow object is created.
+    pub(crate) fn init_com() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
+    }
+
+    /// A DirectShow graph rendering one video into a child window of the main window.
+    pub(crate) struct VideoPlayer {
+        _graph: IGraphBuilder,
+        control: IMediaControl,
+        seeking: IMediaSeeking,
+        window: IVideoWindow,
+        duration_units: i64,
+        position_units: i64,
+        playing: bool,
+    }
+
+    impl VideoPlayer {
+        pub(crate) fn open(path: &Path, owner: isize) -> Option<Self> {
+            if owner == 0 {
+                return None;
+            }
+            let wide: Vec<u16> = path
+                .as_os_str()
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect();
+            unsafe {
+                let graph: IGraphBuilder =
+                    CoCreateInstance(&FilgraphManager, None, CLSCTX_INPROC_SERVER).ok()?;
+                graph
+                    .RenderFile(PCWSTR::from_raw(wide.as_ptr()), PCWSTR::null())
+                    .ok()?;
+                let control: IMediaControl = graph.cast().ok()?;
+                let seeking: IMediaSeeking = graph.cast().ok()?;
+                let window: IVideoWindow = graph.cast().ok()?;
+                window.SetOwner(owner).ok()?;
+                window
+                    .SetWindowStyle((WS_CHILD.0 | WS_CLIPSIBLINGS.0) as i32)
+                    .ok()?;
+                let _ = seeking.SetTimeFormat(&TIME_FORMAT_MEDIA_TIME);
+                let duration_units = seeking.GetDuration().unwrap_or(0).max(0);
+                let _ = window.SetVisible(0);
+                let _ = control.Run();
+                Some(Self {
+                    _graph: graph,
+                    control,
+                    seeking,
+                    window,
+                    duration_units,
+                    position_units: 0,
+                    playing: true,
+                })
+            }
+        }
+
+        pub(crate) fn is_playing(&self) -> bool {
+            self.playing
+        }
+
+        pub(crate) fn duration_secs(&self) -> f64 {
+            self.duration_units as f64 / UNITS_PER_SECOND
+        }
+
+        pub(crate) fn position_secs(&self) -> f64 {
+            self.position_units as f64 / UNITS_PER_SECOND
+        }
+
+        pub(crate) fn poll(&mut self) {
+            unsafe {
+                if let Ok(position) = self.seeking.GetCurrentPosition() {
+                    self.position_units = position.max(0);
+                }
+            }
+            if self.duration_units > 0 && self.position_units >= self.duration_units {
+                self.playing = false;
+            }
+        }
+
+        pub(crate) fn play(&mut self) -> bool {
+            let ok = unsafe { self.control.Run().is_ok() };
+            if ok {
+                self.playing = true;
+            }
+            ok
+        }
+
+        pub(crate) fn pause(&mut self) -> bool {
+            let ok = unsafe { self.control.Pause().is_ok() };
+            if ok {
+                self.playing = false;
+            }
+            ok
+        }
+
+        pub(crate) fn stop(&mut self) -> bool {
+            let ok = unsafe { self.control.Stop().is_ok() };
+            if ok {
+                self.playing = false;
+                self.position_units = 0;
+            }
+            ok
+        }
+
+        pub(crate) fn seek_secs(&mut self, seconds: f64) -> bool {
+            if self.duration_units <= 0 || !seconds.is_finite() {
+                return false;
+            }
+            let target = (seconds.max(0.0) * UNITS_PER_SECOND) as i64;
+            let mut position = target.min(self.duration_units);
+            let flags = AM_SEEKING_AbsolutePositioning.0 as u32;
+            let ok = unsafe {
+                self.seeking
+                    .SetPositions(Some(&mut position), flags, None, 0)
+                    .is_ok()
+            };
+            if ok {
+                self.position_units = position;
+            }
+            ok
+        }
+
+        /// Move the native video window onto the egui placeholder. egui coordinates are logical
+        /// points; Win32 expects physical pixels relative to the parent window's client area.
+        pub(crate) fn place(&mut self, rect: egui::Rect, scale: f32, owner: isize) -> bool {
+            if owner == 0 || rect.width() <= 0.0 || rect.height() <= 0.0 {
+                return false;
+            }
+            let mut origin = POINT { x: 0, y: 0 };
+            unsafe {
+                if ClientToScreen(HWND(owner), &mut origin).0 == 0 {
+                    return false;
+                }
+                let x = (rect.left() * scale).round() as i32 - origin.x;
+                let y = (rect.top() * scale).round() as i32 - origin.y;
+                let width = (rect.width() * scale).round() as i32;
+                let height = (rect.height() * scale).round() as i32;
+                self.window.SetLeft(x).is_ok()
+                    && self.window.SetTop(y).is_ok()
+                    && self.window.SetWidth(width).is_ok()
+                    && self.window.SetHeight(height).is_ok()
+                    && self.window.SetVisible(1).is_ok()
+            }
+        }
+
+        pub(crate) fn hide(&mut self) {
+            unsafe {
+                let _ = self.window.SetVisible(0);
+            }
+        }
+    }
+
+    impl Drop for VideoPlayer {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = self.control.Stop();
+                let _ = self.window.SetVisible(0);
+                let _ = self.window.SetOwner(0);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod imp {
+    use std::path::Path;
+
+    pub(crate) fn init_com() {}
+
+    pub(crate) struct VideoPlayer;
+
+    impl VideoPlayer {
+        pub(crate) fn open(_path: &Path, _owner: isize) -> Option<Self> {
+            None
+        }
+        pub(crate) fn is_playing(&self) -> bool {
+            false
+        }
+        pub(crate) fn duration_secs(&self) -> f64 {
+            0.0
+        }
+        pub(crate) fn position_secs(&self) -> f64 {
+            0.0
+        }
+        pub(crate) fn poll(&mut self) {}
+        pub(crate) fn play(&mut self) -> bool {
+            false
+        }
+        pub(crate) fn pause(&mut self) -> bool {
+            false
+        }
+        pub(crate) fn stop(&mut self) -> bool {
+            false
+        }
+        pub(crate) fn seek_secs(&mut self, _seconds: f64) -> bool {
+            false
+        }
+        pub(crate) fn place(&mut self, _rect: egui::Rect, _scale: f32, _owner: isize) -> bool {
+            false
+        }
+        pub(crate) fn hide(&mut self) {}
+    }
+}
+
+pub(crate) use imp::*;

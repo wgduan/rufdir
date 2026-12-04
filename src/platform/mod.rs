@@ -8,4 +8,5 @@ pub(crate) mod windows_fileops;
 pub(crate) mod windows_menu;
 pub(crate) mod windows_icons;
 pub(crate) mod windows_thumbnail;
+pub(crate) mod windows_video;
 pub(crate) mod windows_dragdrop;

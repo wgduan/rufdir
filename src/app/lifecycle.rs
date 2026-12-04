@@ -5,6 +5,7 @@ impl eframe::App for FileExplorerApp {
     /// Before closing, write favorites, each pane's paths and window position/size back to the config file.
     /// Note: this is not reached when killed by Task Manager (nothing can be done about a forced kill).
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.close_video();
         let _ = write_config(
             &self.favorites,
             self.layout,
@@ -41,7 +42,8 @@ impl eframe::App for FileExplorerApp {
             .retain(|event| !crate::app::navigation::is_file_navigation_key(event));
     }
 
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.capture_host_window(frame);
         let input_now = ctx.input(|input| {
             !input.events.is_empty() || !input.pointer.is_still() || input.pointer.any_down()
         });

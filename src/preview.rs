@@ -1,7 +1,7 @@
 //! QuickLook-style preview content loading.
 //!
-//! Text files are read directly (with a hard size cap); images and videos use the Windows Shell
-//! thumbnail provider so common formats work without bundling extra decoders.
+//! Text and source files are read directly (with a hard size cap); PDF and office documents are
+//! reduced to text; images and videos use the Windows Shell thumbnail provider for the still frame.
 
 use crate::prelude::*;
 use crate::*;
@@ -25,6 +25,11 @@ pub(crate) enum PreviewData {
         width: usize,
         height: usize,
     },
+    Document {
+        kind: DocumentKind,
+        sections: Vec<DocumentSection>,
+        truncated: bool,
+    },
     Unsupported,
 }
 
@@ -45,6 +50,10 @@ impl PreviewData {
             Self::Text { .. } => "Text preview",
             Self::Image { .. } => "Image preview",
             Self::Video { .. } => "Video preview",
+            Self::Document { kind, .. } => match kind {
+                DocumentKind::Pdf => "PDF preview",
+                _ => "Document preview",
+            },
             Self::Unsupported => "No preview available for this file type",
         }
     }
@@ -103,6 +112,25 @@ pub(crate) fn is_text_file(path: &Path) -> bool {
             | "sql"
             | "csv"
             | "tsv"
+            | "vue"
+            | "svelte"
+            | "dart"
+            | "scala"
+            | "groovy"
+            | "pl"
+            | "r"
+            | "m"
+            | "mm"
+            | "f90"
+            | "vb"
+            | "asm"
+            | "sol"
+            | "graphql"
+            | "gradle"
+            | "cmake"
+            | "properties"
+            | "env"
+            | "svg"
             | "lic"
             | "diff"
             | "patch"
@@ -180,6 +208,14 @@ pub(crate) fn load(path: &Path) -> PreviewData {
     }
     if is_image_file(path) {
         return load_thumbnail(path, false).unwrap_or(PreviewData::Unsupported);
+    }
+    if is_pdf_file(path) {
+        return preview_document::load_pdf(path).unwrap_or_else(|| {
+            load_thumbnail(path, false).unwrap_or(PreviewData::Unsupported)
+        });
+    }
+    if is_office_file(path) {
+        return preview_document::load_office(path).unwrap_or(PreviewData::Unsupported);
     }
     if is_video_file(path) {
         return load_thumbnail(path, true).unwrap_or(PreviewData::Unsupported);

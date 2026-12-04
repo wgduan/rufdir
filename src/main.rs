@@ -27,6 +27,7 @@ mod icons;
 pub(crate) mod svg_icon;
 mod util;
 mod preview;
+mod preview_document;
 mod platform;
 mod app;
 
@@ -43,6 +44,7 @@ pub(crate) use icons::*;
 pub(crate) use model::*;
 pub(crate) use pane::*;
 pub(crate) use preview::*;
+pub(crate) use preview_document::*;
 pub(crate) use platform::*;
 pub(crate) use tab::*;
 pub(crate) use theme::*;
@@ -52,6 +54,8 @@ pub(crate) use util::*;
 use crate::prelude::*;
 
 fn main() -> eframe::Result<()> {
+    // DirectShow video playback needs a COM apartment on the UI thread.
+    crate::platform::windows_video::init_com();
     // Seed config.ini from the shipped config.default.ini (or migrate an older APPDATA config).
     // Must run before every loader below: a healthy user config is left untouched, so upgrading
     // the executable never resets their settings.

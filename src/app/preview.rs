@@ -46,6 +46,8 @@ impl FileExplorerApp {
             return;
         }
 
+        // A different preview file replaces the tab, so release any running video first.
+        self.close_video();
         if !self.previews.contains_key(&file) && self.preview_pending.insert(file.clone()) {
             let _ = self.preview_req_tx.send(file.clone());
             self.previews.insert(file.clone(), PreviewData::Loading);
@@ -86,6 +88,7 @@ impl FileExplorerApp {
         if pane_index >= self.panes.len() {
             return;
         }
+        self.close_video();
         let was_active = self.panes[pane_index].active == index;
         self.panes[pane_index].close_tab(index);
         self.preview_pane = None;
@@ -126,6 +129,7 @@ impl FileExplorerApp {
         if self.panes[target_pane].active_tab().path == path {
             return;
         }
+        self.close_video();
         if is_dir {
             self.previews.insert(path.clone(), PreviewData::Unsupported);
         } else if !self.previews.contains_key(&path) && self.preview_pending.insert(path.clone()) {
@@ -143,6 +147,7 @@ impl FileExplorerApp {
     /// Draw the active preview tab's content in place of the file list.
     pub(crate) fn draw_preview(&mut self, pane_index: usize, ui: &mut egui::Ui) {
         if self.preview_arrow_held {
+            self.hide_video();
             centered_hint(ui, "Release Up/Down to preview");
             return;
         }
@@ -172,6 +177,31 @@ impl FileExplorerApp {
                         }
                     });
             }
+            PreviewData::Document {
+                sections,
+                truncated,
+                ..
+            } => {
+                ScrollArea::both()
+                    .id_salt(("preview_document", pane_index))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for section in sections {
+                            if !section.title.is_empty() {
+                                ui.label(egui::RichText::new(&section.title).strong());
+                            }
+                            ui.add(egui::Label::new(section.text.as_str()).selectable(true));
+                            ui.add_space(8.0);
+                        }
+                        if *truncated {
+                            ui.label(
+                                egui::RichText::new(crate::tr("Preview text truncated"))
+                                    .small()
+                                    .color(ui.visuals().weak_text_color()),
+                            );
+                        }
+                    });
+            }
             PreviewData::Image { .. } | PreviewData::Video { .. } => {
                 if !self.preview_textures.contains_key(&path) {
                     if let Some((rgba, width, height)) = data.image_bytes() {
@@ -184,18 +214,30 @@ impl FileExplorerApp {
                         self.preview_textures.insert(path.clone(), texture);
                     }
                 }
-                if let Some(texture) = self.preview_textures.get(&path) {
-                    let max_size = ui.available_size().max(Vec2::new(64.0, 64.0));
-                    ScrollArea::both()
-                        .id_salt(("preview_image", pane_index))
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.add(egui::Image::new(texture).max_size(max_size));
-                            });
-                        });
+                let texture = self.preview_textures.get(&path).cloned();
+                let is_video = matches!(data, PreviewData::Video { .. });
+                let playback_ok = if is_video {
+                    self.draw_video_preview(ui, &path)
                 } else {
-                    centered_hint(ui, "No preview available for this file type");
+                    true
+                };
+                if !playback_ok {
+                    if let Some(texture) = texture {
+                        let max_size = ui.available_size().max(Vec2::new(64.0, 64.0));
+                        ScrollArea::both()
+                            .id_salt(("preview_image", pane_index))
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::Image::new(&texture).max_size(max_size));
+                                });
+                            });
+                        if is_video {
+                            centered_hint(ui, "Video playback unavailable");
+                        }
+                    } else {
+                        centered_hint(ui, "No preview available for this file type");
+                    }
                 }
             }
         }

@@ -456,6 +456,10 @@ fn preview_file_types_are_classified() {
     assert!(preview::is_video_file(&path("movie.MP4")));
     assert!(preview::is_video_file(&path("clip.mkv")));
     assert!(!preview::is_video_file(&path("notes.md")));
+    assert!(is_pdf_file(&path("manual.PDF")));
+    assert!(is_office_file(&path("report.DOCX")));
+    assert!(is_office_file(&path("sheet.xlsx")));
+    assert!(is_office_file(&path("slides.pptx")));
 }
 
 #[test]
