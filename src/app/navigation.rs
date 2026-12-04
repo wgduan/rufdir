@@ -73,6 +73,24 @@ pub(crate) fn next_pane_index(active: usize, len: usize) -> usize {
     }
 }
 
+/// Key events owned by file-list navigation. They must be removed before egui's focus pass,
+/// otherwise the sidebar buttons and scroll areas also react to Up/Down/Tab.
+pub(crate) fn is_file_navigation_key(event: &egui::Event) -> bool {
+    match event {
+        egui::Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } if !modifiers.ctrl && !modifiers.alt => match key {
+            egui::Key::ArrowUp | egui::Key::ArrowDown => true,
+            egui::Key::Tab => !modifiers.shift,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 /// Keep Tab from moving egui's widget focus when it is used for pane cycling.
 pub(crate) fn consume_tab_focus(ctx: &egui::Context) {
     ctx.input_mut(|input| {
@@ -235,6 +253,17 @@ impl FileExplorerApp {
         self.sync_preview_with_selection(pane, target);
     }
 
+    /// Shared guard for keys that both file navigation and text widgets could claim.
+    pub(crate) fn navigation_blocked(&self, filter_edit_focused: bool) -> bool {
+        self.path_edit_focused
+            || self.pending_permanent_delete.is_some()
+            || self.pending_transfer.is_some()
+            || self.pending_rename.is_some()
+            || self.config_open
+            || self.about_open
+            || filter_edit_focused
+    }
+
     /// Backspace: go to the parent directory of the active file list, just like the address bar's up button.
     pub(crate) fn go_up_active(&mut self) {
         let pane = self.active_pane;
@@ -280,8 +309,8 @@ impl FileExplorerApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        arrow_repeat_step, first_selected_visible, keyboard_selection, next_pane_index,
-        ARROW_REPEAT_DELAY, ARROW_REPEAT_INTERVAL,
+        arrow_repeat_step, first_selected_visible, is_file_navigation_key, keyboard_selection,
+        next_pane_index, ARROW_REPEAT_DELAY, ARROW_REPEAT_INTERVAL,
     };
     use crate::prelude::*;
 
@@ -382,5 +411,44 @@ mod tests {
         assert_eq!(selection, set(&[0, 1, 2, 3]));
         assert_eq!(anchor, Some(3));
         assert_eq!(focus, 0);
+    }
+
+    #[test]
+    fn file_navigation_keys_are_filtered_before_egui_focus() {
+        let event = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        assert!(is_file_navigation_key(&event(
+            egui::Key::ArrowUp,
+            egui::Modifiers::NONE
+        )));
+        assert!(is_file_navigation_key(&event(
+            egui::Key::ArrowDown,
+            egui::Modifiers::SHIFT
+        )));
+        assert!(is_file_navigation_key(&event(
+            egui::Key::Tab,
+            egui::Modifiers::NONE
+        )));
+        // Shift+Tab and Ctrl/Alt combinations still belong to egui / other shortcuts.
+        assert!(!is_file_navigation_key(&event(
+            egui::Key::Tab,
+            egui::Modifiers::SHIFT
+        )));
+        assert!(!is_file_navigation_key(&event(
+            egui::Key::ArrowUp,
+            egui::Modifiers::CTRL
+        )));
+        assert!(!is_file_navigation_key(&egui::Event::Key {
+            key: egui::Key::ArrowDown,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }));
     }
 }

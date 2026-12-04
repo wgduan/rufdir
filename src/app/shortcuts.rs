@@ -129,13 +129,7 @@ impl FileExplorerApp {
         // While the filter input is focused, file shortcuts yield to text editing (Ctrl+A / Ctrl/C etc.).
         let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
         // Text inputs and dialogs own Backspace / Tab / arrow keys; drop any pending arrow repeat there.
-        let navigation_blocked = self.path_edit_focused
-            || self.pending_permanent_delete.is_some()
-            || self.pending_transfer.is_some()
-            || self.pending_rename.is_some()
-            || self.config_open
-            || self.about_open
-            || filter_edit_focused;
+        let navigation_blocked = self.navigation_blocked(filter_edit_focused);
         if navigation_blocked {
             self.arrow_repeat = None;
         }

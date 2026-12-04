@@ -17,6 +17,21 @@ impl eframe::App for FileExplorerApp {
         );
     }
 
+    /// Remove keys owned by file-list navigation before egui's focus pass. Otherwise Arrow Up/Down
+    /// also move focus through sidebar buttons and Tab walks widgets, visibly linking the sidebar.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if !raw_input.focused {
+            return;
+        }
+        let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
+        if self.navigation_blocked(filter_edit_focused) {
+            return;
+        }
+        raw_input
+            .events
+            .retain(|event| !crate::app::navigation::is_file_navigation_key(event));
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let input_now = ctx.input(|input| {
             !input.events.is_empty() || !input.pointer.is_still() || input.pointer.any_down()
