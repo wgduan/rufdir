@@ -114,6 +114,7 @@ impl FileExplorerApp {
             preview_textures: HashMap::new(),
             preview_return_pane: None,
             preview_pane: None,
+            preview_arrow_held: false,
             prev_space_down: false,
             prev_up_down: false,
             prev_down_down: false,

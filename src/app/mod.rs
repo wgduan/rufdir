@@ -115,6 +115,8 @@ pub(crate) struct FileExplorerApp {
     pub(crate) preview_return_pane: Option<usize>,
     /// Pane currently showing the preview tab; the originating file pane stays active.
     pub(crate) preview_pane: Option<usize>,
+    /// While Up/Down is held, preview loading is paused to avoid one load per repeated row.
+    pub(crate) preview_arrow_held: bool,
     pub(crate) prev_space_down: bool,
     /// Rising-edge state of Up/Down, used for keyboard navigation of the active file list.
     pub(crate) prev_up_down: bool,

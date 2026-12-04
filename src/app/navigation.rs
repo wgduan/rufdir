@@ -80,6 +80,20 @@ pub(crate) fn page_step(visible_rows: usize, direction: isize) -> isize {
     direction * visible_rows.max(1) as isize
 }
 
+/// Preview pause state while Up/Down drives the file list. Returns `(held, resume)`:
+/// `held` suppresses per-row preview loads, and `resume` fires once on the release frame.
+pub(crate) fn arrow_preview_state(
+    up_down: bool,
+    down_down: bool,
+    blocked: bool,
+    ctrl: bool,
+    alt: bool,
+    was_held: bool,
+) -> (bool, bool) {
+    let held = !blocked && !ctrl && !alt && (up_down || down_down);
+    (held, !held && was_held)
+}
+
 /// Key events owned by file-list navigation. They must be removed before egui's focus pass,
 /// otherwise the sidebar buttons and scroll areas also react to Up/Down/PageUp/PageDown/Tab.
 pub(crate) fn is_file_navigation_key(event: &egui::Event) -> bool {
@@ -258,8 +272,33 @@ impl FileExplorerApp {
         };
         // The file list draws after shortcut handling; ask it to scroll this row into view.
         self.scroll_to_selected = Some((pane, target));
-        // QuickLook follows the keyboard focus while the originating pane keeps the focus.
-        self.sync_preview_with_selection(pane, target);
+        // QuickLook follows the keyboard focus, except while Up/Down is held: one load per
+        // repeated row wastes resources, so the final row is loaded on key release instead.
+        if !self.preview_arrow_held {
+            self.sync_preview_with_selection(pane, target);
+        }
+    }
+
+    /// Refresh QuickLook for the current selection after a held Up/Down key is released.
+    pub(crate) fn sync_preview_with_focus(&mut self) {
+        if self.preview_return_pane.is_none() {
+            return;
+        }
+        let pane = self.active_pane;
+        if self.panes[pane].active_tab().source == TabSource::Preview {
+            return;
+        }
+        let visible = self.visible_entry_indices(pane);
+        let focus = {
+            let tab = self.panes[pane].active_tab();
+            first_selected_visible(&visible, &tab.selected)
+        };
+        match focus {
+            Some(index) => self.sync_preview_with_selection(pane, index),
+            None => {
+                let _ = self.close_active_preview();
+            }
+        }
     }
 
     /// PageUp/PageDown jump by the number of rows currently visible in the active list.
@@ -322,163 +361,4 @@ impl FileExplorerApp {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        arrow_repeat_step, first_selected_visible, is_file_navigation_key, keyboard_selection,
-        next_pane_index, page_step, ARROW_REPEAT_DELAY, ARROW_REPEAT_INTERVAL,
-    };
-    use crate::prelude::*;
-
-    fn set(items: &[usize]) -> BTreeSet<usize> {
-        items.iter().copied().collect()
-    }
-
-    #[test]
-    fn tab_wraps_from_last_pane_to_first() {
-        assert_eq!(next_pane_index(0, 3), 1);
-        assert_eq!(next_pane_index(1, 3), 2);
-        assert_eq!(next_pane_index(2, 3), 0);
-        assert_eq!(next_pane_index(0, 1), 0);
-    }
-
-    #[test]
-    fn held_arrow_repeats_after_delay() {
-        let now = Instant::now();
-        let (delta, state) = arrow_repeat_step(None, true, false, true, false, now);
-        let state = state.expect("pressing Up starts a repeat schedule");
-        assert_eq!(delta, Some(-1));
-        assert_eq!(state.next_at, now + ARROW_REPEAT_DELAY);
-
-        let (delta, same) = arrow_repeat_step(Some(state), true, false, false, false, now);
-        assert_eq!(delta, None);
-        assert_eq!(same, Some(state));
-
-        let due = now + ARROW_REPEAT_DELAY;
-        let (delta, next) = arrow_repeat_step(Some(state), true, false, false, false, due);
-        assert_eq!(delta, Some(-1));
-        assert_eq!(next.unwrap().next_at, due + ARROW_REPEAT_INTERVAL);
-
-        let (delta, cleared) =
-            arrow_repeat_step(Some(state), false, false, false, false, due + ARROW_REPEAT_INTERVAL);
-        assert_eq!(delta, None);
-        assert_eq!(cleared, None);
-    }
-
-    #[test]
-    fn page_step_moves_by_visible_rows() {
-        assert_eq!(page_step(12, 1), 12);
-        assert_eq!(page_step(12, -1), -12);
-        assert_eq!(page_step(0, 1), 1);
-    }
-
-    #[test]
-    fn enter_targets_first_selected_visible_row() {
-        let visible = [1, 3, 5, 8];
-        assert_eq!(first_selected_visible(&visible, &set(&[3, 8])), Some(3));
-        // A selected row hidden by the filter must not be opened.
-        assert_eq!(first_selected_visible(&visible, &set(&[2])), None);
-        assert_eq!(first_selected_visible(&visible, &BTreeSet::new()), None);
-    }
-
-    #[test]
-    fn arrow_keys_move_one_visible_row() {
-        let visible = [1, 3, 5, 8];
-        let empty = BTreeSet::new();
-        assert_eq!(
-            keyboard_selection(&visible, &empty, None, 1, false),
-            (set(&[1]), Some(1), 1)
-        );
-        assert_eq!(
-            keyboard_selection(&visible, &empty, None, -1, false),
-            (set(&[8]), Some(8), 8)
-        );
-        assert_eq!(
-            keyboard_selection(&visible, &set(&[3]), Some(3), 1, false),
-            (set(&[5]), Some(5), 5)
-        );
-        assert_eq!(
-            keyboard_selection(&visible, &set(&[3]), Some(3), -1, false),
-            (set(&[1]), Some(1), 1)
-        );
-        // Moving past the end stays on the last visible row.
-        assert_eq!(
-            keyboard_selection(&visible, &set(&[8]), Some(8), 1, false),
-            (set(&[8]), Some(8), 8)
-        );
-    }
-
-    #[test]
-    fn shift_arrows_extend_and_shrink_from_anchor() {
-        let visible = [0, 1, 2, 3, 4];
-        let (selection, anchor, focus) = keyboard_selection(&visible, &set(&[2]), Some(2), 1, true);
-        assert_eq!(selection, set(&[2, 3]));
-        assert_eq!(anchor, Some(2));
-        assert_eq!(focus, 3);
-
-        // Focus is the farthest selected row, so Shift+Up shrinks rather than jumping past the anchor.
-        let (selection, anchor, focus) =
-            keyboard_selection(&visible, &set(&[2, 3, 4]), Some(2), -1, true);
-        assert_eq!(selection, set(&[2, 3]));
-        assert_eq!(anchor, Some(2));
-        assert_eq!(focus, 3);
-
-        let (selection, _, focus) = keyboard_selection(&visible, &set(&[2, 3]), Some(2), -1, true);
-        assert_eq!(selection, set(&[2]));
-        assert_eq!(focus, 2);
-
-        // A range made by Shift+Click keeps its original anchor: the far end is the focus,
-        // so pressing the same direction extends the range one more row.
-        let (selection, anchor, focus) =
-            keyboard_selection(&visible, &set(&[1, 2, 3]), Some(3), -1, true);
-        assert_eq!(selection, set(&[0, 1, 2, 3]));
-        assert_eq!(anchor, Some(3));
-        assert_eq!(focus, 0);
-    }
-
-    #[test]
-    fn file_navigation_keys_are_filtered_before_egui_focus() {
-        let event = |key, modifiers| egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers,
-        };
-        assert!(is_file_navigation_key(&event(
-            egui::Key::ArrowUp,
-            egui::Modifiers::NONE
-        )));
-        assert!(is_file_navigation_key(&event(
-            egui::Key::ArrowDown,
-            egui::Modifiers::SHIFT
-        )));
-        assert!(is_file_navigation_key(&event(
-            egui::Key::PageUp,
-            egui::Modifiers::NONE
-        )));
-        assert!(is_file_navigation_key(&event(
-            egui::Key::PageDown,
-            egui::Modifiers::SHIFT
-        )));
-        assert!(is_file_navigation_key(&event(
-            egui::Key::Tab,
-            egui::Modifiers::NONE
-        )));
-        // Shift+Tab and Ctrl/Alt combinations still belong to egui / other shortcuts.
-        assert!(!is_file_navigation_key(&event(
-            egui::Key::Tab,
-            egui::Modifiers::SHIFT
-        )));
-        assert!(!is_file_navigation_key(&event(
-            egui::Key::ArrowUp,
-            egui::Modifiers::CTRL
-        )));
-        assert!(!is_file_navigation_key(&egui::Event::Key {
-            key: egui::Key::ArrowDown,
-            physical_key: None,
-            pressed: false,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        }));
-    }
-}
+mod tests;

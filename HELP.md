@@ -112,7 +112,7 @@ Seven system folders are created on first launch; the six user folders follow Wi
 
 1. Select a **file** (folders are skipped) in a pane and press `Space`. A preview tab opens in the other pane while the file list keeps the focus.
 2. Common text/source files are shown as selectable plain text; images and videos are rendered from a Windows Shell thumbnail (a first frame for videos). Other file types show a short "no preview" hint.
-3. With the preview open, `Up`/`Down` still change the selection in the file pane and the preview follows the focused item; `Enter` opens that item and `Space` toggles its preview.
+3. With the preview open, `Up`/`Down` still change the selection in the file pane. Holding those keys pauses preview loading to save resources; the preview of the final selected item appears on release. `Enter` opens that item and `Space` toggles its preview.
 4. Press `Space` again or `Esc` to close the preview. Middle-clicking the preview tab closes it too.
 5. Only one preview tab is kept per pane; opening another file replaces it. Preview tabs are never saved to `config.ini`.
 

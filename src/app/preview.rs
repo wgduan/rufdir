@@ -142,6 +142,10 @@ impl FileExplorerApp {
 
     /// Draw the active preview tab's content in place of the file list.
     pub(crate) fn draw_preview(&mut self, pane_index: usize, ui: &mut egui::Ui) {
+        if self.preview_arrow_held {
+            centered_hint(ui, "Release Up/Down to preview");
+            return;
+        }
         let path = self.panes[pane_index].active_tab().path.clone();
         let Some(data) = self.previews.get(&path) else {
             centered_hint(ui, "Loading preview...");

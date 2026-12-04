@@ -141,6 +141,19 @@ impl FileExplorerApp {
         if navigation_blocked {
             self.arrow_repeat = None;
         }
+        // Pause QuickLook while Up/Down is held; the release frame loads the final selection once.
+        let (arrow_held, resume_preview) = crate::app::navigation::arrow_preview_state(
+            up_down,
+            down_down,
+            navigation_blocked,
+            ctrl_down,
+            alt_down,
+            self.preview_arrow_held,
+        );
+        self.preview_arrow_held = arrow_held;
+        if resume_preview {
+            self.sync_preview_with_focus();
+        }
         // Tab is repurposed for pane cycling, so keep egui from moving widget focus with the same key.
         if tab_pressed && !navigation_blocked && !ctrl_down && !alt_down && !shift_held {
             crate::app::navigation::consume_tab_focus(ctx);
