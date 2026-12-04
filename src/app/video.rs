@@ -88,6 +88,33 @@ impl FileExplorerApp {
         Ok(true)
     }
 
+    /// Replace a Media Foundation player that failed asynchronously with the LAV graph.
+    fn retry_video_with_lav(
+        &mut self,
+        path: &Path,
+        rect: egui::Rect,
+        scale: f32,
+        owner: isize,
+    ) -> Result<(), String> {
+        let needs_fallback = self
+            .video_player
+            .as_ref()
+            .map_or(false, |player| player.can_fallback_to_lav());
+        if !needs_fallback {
+            return Ok(());
+        }
+        let result = self
+            .video_player
+            .as_mut()
+            .expect("fallback player")
+            .fallback_to_lav(path, owner, rect, scale);
+        if let Err(error) = result {
+            self.close_video();
+            return Err(format!("lav fallback: {error}"));
+        }
+        Ok(())
+    }
+
     /// Draw the video at its native aspect ratio and put the controls at the very bottom.
     /// Returns the DirectShow failure reason so the caller can show the cached thumbnail and a
     /// precise hint. The controls are always drawn: disabled when no player is available.
@@ -114,6 +141,9 @@ impl FileExplorerApp {
             .as_ref()
             .map_or(fallback_aspect, |player| player.aspect_ratio());
         let initial_rect = fit_video_rect(area_rect, initial_aspect);
+        // Media Foundation reports unsupported containers asynchronously. Switch to the bundled
+        // LAV graph as soon as that failure is visible instead of leaving a cached thumbnail.
+        self.retry_video_with_lav(path, initial_rect, scale, owner)?;
         let opened = match self.ensure_video(path, initial_rect, scale) {
             Ok(opened) => opened,
             Err(error) => {
@@ -121,6 +151,12 @@ impl FileExplorerApp {
                 return Err(error);
             }
         };
+        if let Some(code) = self.video_player.as_ref().and_then(|player| player.failure()) {
+            let error = format!("media engine error: {code}");
+            self.close_video();
+            self.draw_video_controls(ui, false);
+            return Err(error);
+        }
         let aspect = self
             .video_player
             .as_ref()

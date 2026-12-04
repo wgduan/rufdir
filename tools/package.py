@@ -51,8 +51,22 @@ DOWNLOAD_LINK_RE = re.compile(
 EXPECTED_LINK_COUNT = 3
 
 CLEAN_CONFIG_SIZE = 1575
-EXPECTED_ENTRY_COUNT = 21
+EXPECTED_ENTRY_COUNT = 33
 LANG_NAMES = ["en.json", "zh.json"]
+LAV_NAMES = [
+    "IntelQuickSyncDecoder.dll",
+    "LAVAudio.ax",
+    "LAVFilters.Dependencies.manifest",
+    "LAVSplitter.ax",
+    "LAVVideo.ax",
+    "avcodec-lav-62.dll",
+    "avfilter-lav-11.dll",
+    "avformat-lav-62.dll",
+    "avutil-lav-60.dll",
+    "libbluray.dll",
+    "swresample-lav-6.dll",
+    "swscale-lav-9.dll",
+]
 THEME_NAMES = ["rust.json", "light.json", "dark.json", "ocean.json"]
 ICON_NAMES = [
     "about.svg",
@@ -145,6 +159,8 @@ def package_items() -> list[tuple[Path, str]]:
         items.append((ROOT / "lang" / lang, f"rufdir/lang/{lang}"))
     for theme in THEME_NAMES:
         items.append((ROOT / "themes" / theme, f"rufdir/themes/{theme}"))
+    for lav in LAV_NAMES:
+        items.append((ROOT / "resources" / "lavfilters" / lav, f"rufdir/resources/lavfilters/{lav}"))
 
     for source, _ in items:
         if not source.is_file():

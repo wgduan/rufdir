@@ -4,9 +4,6 @@ mod imp {
     use std::path::Path;
     use std::sync::Once;
     use std::sync::OnceLock;
-    use std::thread::sleep;
-    use std::time::Duration;
-
     use windows::core::{Error, GUID, PCWSTR};
     use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
     use windows::Win32::Graphics::Gdi::ClientToScreen;
@@ -86,6 +83,8 @@ mod imp {
         false
     }
 
+    mod directshow;
+    mod lav;
     mod notify;
 
     /// Call once on the UI thread before creating any media engine.
@@ -210,16 +209,18 @@ mod imp {
     }
 
     /// A Media Foundation playback window rendering into an owned popup HWND above the main window.
-    pub(crate) struct VideoPlayer {
+    pub(crate) struct MfPlayer {
         _engine: IMFMediaEngine,
         window: HWND,
         duration: f64,
         aspect: f32,
         started: bool,
         playing: bool,
+        wants_play: bool,
+        failure: Option<u32>,
     }
 
-    impl VideoPlayer {
+    impl MfPlayer {
         pub(crate) fn open(
             path: &Path,
             owner: isize,
@@ -270,36 +271,27 @@ mod imp {
                 engine
                     .Load()
                     .map_err(|error| format!("load source: {}", error_code(&error)))?;
-                for _ in 0..40 {
-                    if engine.GetReadyState() >= 2 {
-                        break;
-                    }
-                    sleep(Duration::from_millis(10));
-                }
                 if let Ok(media_error) = engine.GetError() {
                     let code = media_error.GetErrorCode();
                     if code != 0 {
                         return Err(format!("media engine error: {code}"));
                     }
                 }
-                let mut width = 0u32;
-                let mut height = 0u32;
-                let _ = engine.GetNativeVideoSize(Some(&mut width), Some(&mut height));
-                let aspect = if width > 0 && height > 0 {
-                    width as f32 / height as f32
-                } else {
-                    16.0 / 9.0
-                };
-                let duration = engine.GetDuration().max(0.0);
                 let _ = engine.SetAutoPlay(false);
-                Ok(Self {
+                // Large files can need seconds to reach HAVE_CURRENT_DATA. Never block the UI
+                // thread waiting for it: poll the ready state and retry Play() from poll().
+                let mut player = Self {
                     _engine: engine,
                     window,
-                    duration,
-                    aspect,
+                    duration: 0.0,
+                    aspect: 16.0 / 9.0,
                     started: false,
                     playing: false,
-                })
+                    wants_play: false,
+                    failure: None,
+                };
+                player.refresh_media_info();
+                Ok(player)
             }
         }
 
@@ -319,26 +311,57 @@ mod imp {
             unsafe { self._engine.GetCurrentTime().max(0.0) }
         }
 
-        pub(crate) fn poll(&mut self) {
-            if !self.started {
-                return;
-            }
+        fn refresh_media_info(&mut self) {
             unsafe {
-                self.playing = !self._engine.IsPaused().as_bool()
-                    && !self._engine.IsEnded().as_bool();
+                if self._engine.GetReadyState() >= 1 {
+                    let duration = self._engine.GetDuration();
+                    if duration > 0.0 {
+                        self.duration = duration;
+                    }
+                }
+                let mut width = 0u32;
+                let mut height = 0u32;
+                let _ = self._engine.GetNativeVideoSize(Some(&mut width), Some(&mut height));
+                if width > 0 && height > 0 {
+                    self.aspect = width as f32 / height as f32;
+                }
             }
+        }
+
+        pub(crate) fn failure(&self) -> Option<u32> {
+            self.failure
+        }
+
+        pub(crate) fn poll(&mut self) {
+            unsafe {
+                if let Ok(media_error) = self._engine.GetError() {
+                    let code = media_error.GetErrorCode();
+                    if code != 0 {
+                        self.failure = Some(code as u32);
+                    }
+                }
+                if self.wants_play && !self.started && self._engine.GetReadyState() >= 2 {
+                    if self._engine.Play().is_ok() {
+                        self.started = true;
+                        self.playing = true;
+                    }
+                }
+                if self.started {
+                    self.playing = !self._engine.IsPaused().as_bool()
+                        && !self._engine.IsEnded().as_bool();
+                }
+            }
+            self.refresh_media_info();
         }
 
         pub(crate) fn play(&mut self) -> bool {
-            let ok = unsafe { self._engine.Play().is_ok() };
-            if ok {
-                self.started = true;
-                self.playing = true;
-            }
-            ok
+            self.wants_play = true;
+            self.poll();
+            true
         }
 
         pub(crate) fn pause(&mut self) -> bool {
+            self.wants_play = false;
             let ok = unsafe { self._engine.Pause().is_ok() };
             if ok {
                 self.playing = false;
@@ -377,7 +400,7 @@ mod imp {
         }
     }
 
-    impl Drop for VideoPlayer {
+    impl Drop for MfPlayer {
         fn drop(&mut self) {
             unsafe {
                 let _ = self._engine.Pause();
@@ -387,40 +410,11 @@ mod imp {
         }
     }
 
-    #[cfg(test)]
-    mod diagnostic_tests {
-        use super::VideoPlayer;
-        use std::path::Path;
-        use windows::Win32::UI::WindowsAndMessaging::GetDesktopWindow;
+    mod video_player;
+    pub(crate) use video_player::VideoPlayer;
 
-        #[test]
-        fn open_and_place_video_from_env() {
-            let Ok(path) = std::env::var("RUFDIR_TEST_VIDEO") else {
-                return;
-            };
-            super::init_com();
-            let owner = unsafe { GetDesktopWindow() }.0 as isize;
-            let rect = egui::Rect::from_min_size(
-                egui::pos2(0.0, 0.0),
-                egui::Vec2::new(640.0, 360.0),
-            );
-            let mut player = match VideoPlayer::open(Path::new(&path), owner, rect, 1.0) {
-                Ok(player) => player,
-                Err(error) => panic!("open failed: {error}"),
-            };
-            if let Err(error) = player.place(rect, 1.0, owner) {
-                panic!("place failed: {error}");
-            }
-            assert!(player.play(), "play failed");
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            drop(player);
-            let mut player =
-                VideoPlayer::open(Path::new(&path), owner, rect, 1.0).expect("reopen failed");
-            player.place(rect, 1.0, owner).expect("replace failed");
-            assert!(player.play(), "replay failed");
-            std::thread::sleep(std::time::Duration::from_millis(300));
-        }
-    }
+    #[cfg(test)]
+    mod tests;
 }
 
 #[cfg(not(windows))]
@@ -443,6 +437,21 @@ mod imp {
             _scale: f32,
         ) -> Result<Self, String> {
             Err("video playback is Windows only".to_string())
+        }
+        pub(crate) fn fallback_to_lav(
+            &mut self,
+            _path: &Path,
+            _owner: isize,
+            _rect: egui::Rect,
+            _scale: f32,
+        ) -> Result<(), String> {
+            Err("video playback is Windows only".to_string())
+        }
+        pub(crate) fn can_fallback_to_lav(&self) -> bool {
+            false
+        }
+        pub(crate) fn failure(&self) -> Option<u32> {
+            None
         }
         pub(crate) fn is_playing(&self) -> bool {
             false
