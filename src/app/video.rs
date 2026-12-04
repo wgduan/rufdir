@@ -65,28 +65,34 @@ impl FileExplorerApp {
         }
     }
 
-    fn ensure_video(&mut self, path: &Path) -> bool {
+    /// Returns `true` when a new graph was created, so playback can start after placement.
+    fn ensure_video(&mut self, path: &Path) -> Result<bool, String> {
         if self.video_player.is_some() && self.video_path.as_deref() == Some(path) {
-            return true;
+            return Ok(false);
         }
         self.close_video();
-        let Some(owner) = self.host_hwnd else {
-            return false;
-        };
-        let Some(player) = crate::platform::windows_video::VideoPlayer::open(path, owner) else {
-            return false;
-        };
+        let owner = self
+            .host_hwnd
+            .ok_or_else(|| "host window handle is missing".to_string())?;
+        let player = crate::platform::windows_video::VideoPlayer::open(path, owner)
+            .map_err(|error| format!("open video: {error}"))?;
         self.video_player = Some(player);
         self.video_path = Some(path.to_path_buf());
-        true
+        Ok(true)
     }
 
     /// Draw the video at its native aspect ratio and put the controls at the very bottom.
-    /// Returns false when DirectShow cannot render the file, so the caller can show the cached
-    /// thumbnail and a hint instead. The controls are always drawn: disabled when no player is
-    /// available, so they never disappear.
-    pub(crate) fn draw_video_preview(&mut self, ui: &mut egui::Ui, path: &Path) -> bool {
+    /// Returns the DirectShow failure reason so the caller can show the cached thumbnail and a
+    /// precise hint. The controls are always drawn: disabled when no player is available.
+    pub(crate) fn draw_video_preview(&mut self, ui: &mut egui::Ui, path: &Path) -> Result<(), String> {
         self.poll_video();
+        let opened = match self.ensure_video(path) {
+            Ok(opened) => opened,
+            Err(error) => {
+                self.draw_video_controls(ui, false);
+                return Err(error);
+            }
+        };
         let fallback_aspect = self
             .previews
             .get(path)
@@ -94,7 +100,6 @@ impl FileExplorerApp {
             .filter(|(_, width, height)| *width > 0 && *height > 0)
             .map(|(_, width, height)| width as f32 / height as f32)
             .unwrap_or(16.0 / 9.0);
-        let opened = self.ensure_video(path);
         let aspect = self
             .video_player
             .as_ref()
@@ -106,21 +111,32 @@ impl FileExplorerApp {
         let area = available.size().max(Vec2::splat(1.0));
         let (area_rect, _) = ui.allocate_exact_size(area, egui::Sense::hover());
         let video_rect = fit_video_rect(area_rect, aspect);
-        let mut placed = false;
-        if opened {
-            let scale = ui.ctx().pixels_per_point();
-            let owner = self.host_hwnd.unwrap_or(0);
-            if let Some(player) = self.video_player.as_mut() {
-                placed = player.place(video_rect, scale, owner);
+        let scale = ui.ctx().pixels_per_point();
+        let owner = self.host_hwnd.unwrap_or(0);
+        let placement = if let Some(player) = self.video_player.as_mut() {
+            player
+                .place(video_rect, scale, owner)
+                .map_err(|error| format!("place video: {error}"))
+        } else {
+            Err("video player is missing".to_string())
+        };
+        let result = match placement {
+            Ok(()) => {
+                if opened {
+                    if let Some(player) = self.video_player.as_mut() {
+                        let _ = player.play();
+                    }
+                }
+                Ok(())
             }
-            // A mispositioned native child window can cover the egui controls; drop it and fall back.
-            if !placed {
-                self.close_video();
-            }
+            Err(error) => Err(error),
+        };
+        if result.is_err() {
+            // A hidden or mispositioned native child window must not cover the egui controls.
+            self.close_video();
         }
-        let enabled = opened && placed;
-        self.draw_video_controls(ui, enabled);
-        enabled
+        self.draw_video_controls(ui, result.is_ok());
+        result
     }
 
     fn draw_video_controls(&mut self, ui: &mut egui::Ui, enabled: bool) {

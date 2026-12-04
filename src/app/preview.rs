@@ -213,10 +213,13 @@ impl FileExplorerApp {
             PreviewData::Video { .. } => {
                 ensure_preview_texture(ui.ctx(), &mut self.preview_textures, &path, data);
                 let texture = self.preview_textures.get(&path).cloned();
-                if !self.draw_video_preview(ui, &path) {
+                if let Err(error) = self.draw_video_preview(ui, &path) {
                     if let Some(texture) = texture {
                         draw_thumbnail(ui, pane_index, &texture);
-                        centered_hint(ui, "Video playback unavailable");
+                        centered_hint_text(
+                            ui,
+                            &format!("{}: {}", crate::tr("Video playback unavailable"), error),
+                        );
                     } else {
                         centered_hint(ui, "No preview available for this file type");
                     }
@@ -262,9 +265,13 @@ fn draw_thumbnail(ui: &mut egui::Ui, pane_index: usize, texture: &egui::TextureH
 }
 
 fn centered_hint(ui: &mut egui::Ui, key: &str) {
+    centered_hint_text(ui, &crate::tr(key));
+}
+
+fn centered_hint_text(ui: &mut egui::Ui, text: &str) {
     ui.centered_and_justified(|ui| {
         ui.label(
-            egui::RichText::new(crate::tr(key))
+            egui::RichText::new(text)
                 .small()
                 .color(ui.visuals().weak_text_color()),
         );

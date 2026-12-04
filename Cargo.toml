@@ -12,7 +12,7 @@ ab_glyph = "=0.2.32"
 # Only used to decode the embedded window icon PNG into RGBA; no other image formats are enabled.
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 serde_json = "1.0.154"
-windows = { version = "0.52.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Media_DirectShow"] }
+windows = { version = "0.52.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Media_MediaFoundation"] }
 raw-window-handle = "0.6.2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 pdf-extract = "0.12"
