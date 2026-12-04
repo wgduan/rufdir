@@ -66,7 +66,12 @@ impl FileExplorerApp {
     }
 
     /// Returns `true` when a new graph was created, so playback can start after placement.
-    fn ensure_video(&mut self, path: &Path) -> Result<bool, String> {
+    fn ensure_video(
+        &mut self,
+        path: &Path,
+        rect: egui::Rect,
+        scale: f32,
+    ) -> Result<bool, String> {
         if self.video_player.is_some() && self.video_path.as_deref() == Some(path) {
             return Ok(false);
         }
@@ -74,7 +79,9 @@ impl FileExplorerApp {
         let owner = self
             .host_hwnd
             .ok_or_else(|| "host window handle is missing".to_string())?;
-        let player = crate::platform::windows_video::VideoPlayer::open(path, owner)
+        // Pass the final geometry to open(): Media Foundation binds to the HWND size at engine
+        // creation, so a 1x1 initial window would only show one blinking pixel on first preview.
+        let player = crate::platform::windows_video::VideoPlayer::open(path, owner, rect, scale)
             .map_err(|error| format!("open video: {error}"))?;
         self.video_player = Some(player);
         self.video_path = Some(path.to_path_buf());
@@ -86,13 +93,6 @@ impl FileExplorerApp {
     /// precise hint. The controls are always drawn: disabled when no player is available.
     pub(crate) fn draw_video_preview(&mut self, ui: &mut egui::Ui, path: &Path) -> Result<(), String> {
         self.poll_video();
-        let opened = match self.ensure_video(path) {
-            Ok(opened) => opened,
-            Err(error) => {
-                self.draw_video_controls(ui, false);
-                return Err(error);
-            }
-        };
         let fallback_aspect = self
             .previews
             .get(path)
@@ -100,19 +100,32 @@ impl FileExplorerApp {
             .filter(|(_, width, height)| *width > 0 && *height > 0)
             .map(|(_, width, height)| width as f32 / height as f32)
             .unwrap_or(16.0 / 9.0);
-        let aspect = self
-            .video_player
-            .as_ref()
-            .map_or(fallback_aspect, |player| player.aspect_ratio());
-        // Place the native window on the exact rectangle egui reserved for the preview content.
-        // The bottom 28 points are kept for the control strip.
+        // Reserve the exact rectangle egui gives the preview content; the bottom 28 points are
+        // kept for the control strip. This must happen before open() so the native window can be
+        // created at the right size instead of the initial 1x1 placeholder.
         let mut available = ui.available_rect_before_wrap();
         available.set_bottom((available.bottom() - CONTROLS_HEIGHT).max(available.top() + 1.0));
         let area = available.size().max(Vec2::splat(1.0));
         let (area_rect, _) = ui.allocate_exact_size(area, egui::Sense::hover());
-        let video_rect = fit_video_rect(area_rect, aspect);
         let scale = ui.ctx().pixels_per_point();
         let owner = self.host_hwnd.unwrap_or(0);
+        let initial_aspect = self
+            .video_player
+            .as_ref()
+            .map_or(fallback_aspect, |player| player.aspect_ratio());
+        let initial_rect = fit_video_rect(area_rect, initial_aspect);
+        let opened = match self.ensure_video(path, initial_rect, scale) {
+            Ok(opened) => opened,
+            Err(error) => {
+                self.draw_video_controls(ui, false);
+                return Err(error);
+            }
+        };
+        let aspect = self
+            .video_player
+            .as_ref()
+            .map_or(fallback_aspect, |player| player.aspect_ratio());
+        let video_rect = fit_video_rect(area_rect, aspect);
         let placement = if let Some(player) = self.video_player.as_mut() {
             player
                 .place(video_rect, scale, owner)

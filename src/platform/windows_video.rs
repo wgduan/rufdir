@@ -20,7 +20,7 @@ mod imp {
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, GetForegroundWindow, GetWindow, IsWindow, RegisterClassW,
-        SetWindowPos, ShowWindow, HMENU, WNDCLASSW, SW_HIDE, SW_SHOW, SWP_NOACTIVATE,
+        SetWindowPos, ShowWindow, HMENU, WNDCLASSW, SW_HIDE, SWP_NOACTIVATE,
         SWP_SHOWWINDOW, WS_CLIPSIBLINGS, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, GW_OWNER,
         MA_NOACTIVATE, WM_MOUSEACTIVATE, WM_SETFOCUS,
     };
@@ -161,6 +161,54 @@ mod imp {
         Ok(window)
     }
 
+    /// Position and show the popup before the engine is created. Media Foundation binds its
+    /// presenter to the HWND at creation time; a 1x1 initial window leaves a single blinking
+    /// pixel until the engine is recreated on a second preview.
+    fn place_window(
+        window: HWND,
+        rect: egui::Rect,
+        scale: f32,
+        owner: isize,
+    ) -> Result<(), String> {
+        if owner == 0 || window.0 == 0 {
+            return Err("host window handle is missing".to_string());
+        }
+        if rect.width() <= 0.0 || rect.height() <= 0.0 {
+            return Err(format!(
+                "empty preview rect: {}x{}",
+                rect.width(),
+                rect.height()
+            ));
+        }
+        let scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
+        let mut origin = POINT {
+            x: (rect.left() * scale).round() as i32,
+            y: (rect.top() * scale).round() as i32,
+        };
+        let width = (rect.width() * scale).round().max(1.0) as i32;
+        let height = (rect.height() * scale).round().max(1.0) as i32;
+        unsafe {
+            if ClientToScreen(HWND(owner), &mut origin).0 == 0 {
+                return Err("map video position to screen failed".to_string());
+            }
+            SetWindowPos(
+                window,
+                HWND::default(),
+                origin.x,
+                origin.y,
+                width,
+                height,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+            .map_err(|error| format!("set video geometry: {}", error_code(&error)))?;
+        }
+        Ok(())
+    }
+
     /// A Media Foundation playback window rendering into an owned popup HWND above the main window.
     pub(crate) struct VideoPlayer {
         _engine: IMFMediaEngine,
@@ -172,13 +220,17 @@ mod imp {
     }
 
     impl VideoPlayer {
-        pub(crate) fn open(path: &Path, owner: isize) -> Result<Self, String> {
+        pub(crate) fn open(
+            path: &Path,
+            owner: isize,
+            rect: egui::Rect,
+            scale: f32,
+        ) -> Result<Self, String> {
             let window = video_window(owner)?;
             // Media Foundation initializes its video presenter while the engine is created.
-            // The HWND must already be visible at that point, otherwise frames never appear.
-            unsafe {
-                let _ = ShowWindow(window, SW_SHOW);
-            }
+            // The HWND must already be visible and sized at that point, otherwise frames never
+            // appear (or only the initial 1x1 window flickers on the first preview).
+            place_window(window, rect, scale, owner)?;
             let player = Self::open_on_window(path, window);
             if player.is_err() {
                 unsafe {
@@ -315,43 +367,7 @@ mod imp {
             scale: f32,
             owner: isize,
         ) -> Result<(), String> {
-            if owner == 0 || self.window.0 == 0 {
-                return Err("host window handle is missing".to_string());
-            }
-            if rect.width() <= 0.0 || rect.height() <= 0.0 {
-                return Err(format!(
-                    "empty preview rect: {}x{}",
-                    rect.width(),
-                    rect.height()
-                ));
-            }
-            let scale = if scale.is_finite() && scale > 0.0 {
-                scale
-            } else {
-                1.0
-            };
-            let mut origin = POINT {
-                x: (rect.left() * scale).round() as i32,
-                y: (rect.top() * scale).round() as i32,
-            };
-            let width = (rect.width() * scale).round().max(1.0) as i32;
-            let height = (rect.height() * scale).round().max(1.0) as i32;
-            unsafe {
-                if ClientToScreen(HWND(owner), &mut origin).0 == 0 {
-                    return Err("map video position to screen failed".to_string());
-                }
-                SetWindowPos(
-                    self.window,
-                    HWND::default(),
-                    origin.x,
-                    origin.y,
-                    width,
-                    height,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                )
-                .map_err(|error| format!("set video geometry: {}", error_code(&error)))?;
-            }
-            Ok(())
+            place_window(self.window, rect, scale, owner)
         }
 
         pub(crate) fn hide(&mut self) {
@@ -384,21 +400,22 @@ mod imp {
             };
             super::init_com();
             let owner = unsafe { GetDesktopWindow() }.0 as isize;
-            let mut player = match VideoPlayer::open(Path::new(&path), owner) {
-                Ok(player) => player,
-                Err(error) => panic!("open failed: {error}"),
-            };
             let rect = egui::Rect::from_min_size(
                 egui::pos2(0.0, 0.0),
                 egui::Vec2::new(640.0, 360.0),
             );
+            let mut player = match VideoPlayer::open(Path::new(&path), owner, rect, 1.0) {
+                Ok(player) => player,
+                Err(error) => panic!("open failed: {error}"),
+            };
             if let Err(error) = player.place(rect, 1.0, owner) {
                 panic!("place failed: {error}");
             }
             assert!(player.play(), "play failed");
             std::thread::sleep(std::time::Duration::from_millis(300));
             drop(player);
-            let mut player = VideoPlayer::open(Path::new(&path), owner).expect("reopen failed");
+            let mut player =
+                VideoPlayer::open(Path::new(&path), owner, rect, 1.0).expect("reopen failed");
             player.place(rect, 1.0, owner).expect("replace failed");
             assert!(player.play(), "replay failed");
             std::thread::sleep(std::time::Duration::from_millis(300));
@@ -419,7 +436,12 @@ mod imp {
     pub(crate) struct VideoPlayer;
 
     impl VideoPlayer {
-        pub(crate) fn open(_path: &Path, _owner: isize) -> Result<Self, String> {
+        pub(crate) fn open(
+            _path: &Path,
+            _owner: isize,
+            _rect: egui::Rect,
+            _scale: f32,
+        ) -> Result<Self, String> {
             Err("video playback is Windows only".to_string())
         }
         pub(crate) fn is_playing(&self) -> bool {
