@@ -2,18 +2,8 @@
 
 use std::path::Path;
 
-fn prefers_lav(path: &Path) -> bool {
-    matches!(
-        path.extension()
-            .and_then(|extension| extension.to_str())
-            .map(|extension| extension.to_ascii_lowercase())
-            .as_deref(),
-        Some("mkv") | Some("mks") | Some("webm")
-    )
-}
-
-/// Media Foundation for formats it already plays well; bundled LAV filters for Matroska and
-/// as a fallback whenever Media Foundation rejects a source.
+/// Bundled LAV Filters handle every video format first; Windows Media Foundation is only a
+/// fallback for sources LAV cannot render.
 pub(crate) enum VideoPlayer {
     MediaFoundation(super::MfPlayer),
     DirectShow(super::directshow::DshowPlayer),
@@ -27,20 +17,11 @@ impl VideoPlayer {
         clip: egui::Rect,
         scale: f32,
     ) -> Result<Self, String> {
-        if prefers_lav(path) {
-            return match super::directshow::DshowPlayer::open(path, owner, rect, clip, scale) {
-                Ok(player) => Ok(Self::DirectShow(player)),
-                Err(lav_error) => match super::MfPlayer::open(path, owner, rect, clip, scale) {
-                    Ok(player) => Ok(Self::MediaFoundation(player)),
-                    Err(error) => Err(format!("lav: {lav_error}; media foundation: {error}")),
-                },
-            };
-        }
-        match super::MfPlayer::open(path, owner, rect, clip, scale) {
-            Ok(player) => Ok(Self::MediaFoundation(player)),
-            Err(error) => match super::directshow::DshowPlayer::open(path, owner, rect, clip, scale) {
-                Ok(player) => Ok(Self::DirectShow(player)),
-                Err(lav_error) => Err(format!("media foundation: {error}; lav: {lav_error}")),
+        match super::directshow::DshowPlayer::open(path, owner, rect, clip, scale) {
+            Ok(player) => Ok(Self::DirectShow(player)),
+            Err(lav_error) => match super::MfPlayer::open(path, owner, rect, clip, scale) {
+                Ok(player) => Ok(Self::MediaFoundation(player)),
+                Err(error) => Err(format!("lav: {lav_error}; media foundation: {error}")),
             },
         }
     }
