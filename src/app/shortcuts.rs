@@ -36,7 +36,7 @@ impl FileExplorerApp {
         // 30ms is long enough to cover real key press durations without keeping the CPU busy when idle.
         // No need to detect file shortcuts when the window is unfocused; stop polling to let the program go fully idle;
         // winit automatically triggers a repaint when focus returns.
-        if ctx.input(|input| input.focused) {
+        if ctx.input(|input| input.focused) || self.video_player.is_some() {
             ctx.request_repaint_after(Duration::from_millis(30));
         }
 
@@ -68,7 +68,8 @@ impl FileExplorerApp {
 
         // GetAsyncKeyState is global state and must be ignored when the window has no keyboard focus,
         // otherwise pressing shortcuts in another app could delete files in this one by mistake.
-        let window_focused = ctx.input(|input| input.focused);
+        let window_focused = ctx.input(|input| input.focused)
+            || crate::platform::windows_video::owns_foreground(self.host_hwnd.unwrap_or(0));
         let down = |vk: i32| window_focused && windows_api::key_down(vk);
         let (egui_shift, cut_event) = ctx.input(|input| {
             (

@@ -1,32 +1,37 @@
 #[cfg(windows)]
 mod imp {
-    use std::ffi::c_void;
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
-    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Once;
     use std::sync::OnceLock;
     use std::thread::sleep;
     use std::time::Duration;
 
-    use windows::core::{ComInterface, Error, GUID, HRESULT, IUnknown, IUnknown_Vtbl, Interface, PCWSTR};
+    use windows::core::{Error, GUID, PCWSTR};
     use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
     use windows::Win32::Graphics::Gdi::ClientToScreen;
     use windows::Win32::Media::MediaFoundation::{
         MFCreateAttributes, MFStartup, IMFAttributes, IMFMediaEngine, IMFMediaEngineClassFactory,
-        IMFMediaEngineNotify, MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_PLAYBACK_HWND,
-        MFSTARTUP_LITE, MF_VERSION,
+        MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_PLAYBACK_HWND, MFSTARTUP_LITE, MF_VERSION,
     };
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, IsWindow, RegisterClassW, SetWindowPos, ShowWindow,
-        HMENU, WNDCLASSW, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SWP_SHOWWINDOW, WS_CLIPSIBLINGS,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+        CreateWindowExW, DefWindowProcW, GetForegroundWindow, GetWindow, IsWindow, RegisterClassW,
+        SetWindowPos, ShowWindow, HMENU, WNDCLASSW, SW_HIDE, SW_SHOW, SWP_NOACTIVATE,
+        SWP_SHOWWINDOW, WS_CLIPSIBLINGS, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, GW_OWNER,
+        MA_NOACTIVATE, WM_MOUSEACTIVATE, WM_SETFOCUS,
     };
     use windows::core::BSTR;
+
+    // windows-core 0.52 does not bind SetFocus(HWND); Media Foundation can move keyboard focus to
+    // the playback window, so send it straight back to the owner to keep app shortcuts working.
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn SetFocus(hwnd: HWND) -> HWND;
+    }
 
     // CLSID_MFMediaEngineClassFactory (registered as "MF Media Engine Class Factory").
     const MEDIA_ENGINE_FACTORY: GUID = GUID::from_u128(0xb44392da_499b_446b_a4cb_005fead0e6d5);
@@ -47,86 +52,41 @@ mod imp {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        if message == WM_MOUSEACTIVATE {
+            return LRESULT(MA_NOACTIVATE as isize);
+        }
+        if message == WM_SETFOCUS {
+            let owner = GetWindow(window, GW_OWNER);
+            if owner.0 != 0 {
+                SetFocus(owner);
+            }
+            return LRESULT(0);
+        }
         DefWindowProcW(window, message, wparam, lparam)
     }
 
-    // The Media Engine requires an event callback even in legacy HWND rendering mode.
-    #[repr(C)]
-    struct MediaEngineNotify {
-        vtable: *const MediaEngineNotifyVtbl,
-        refs: AtomicU32,
-    }
-
-    #[repr(C)]
-    struct MediaEngineNotifyVtbl {
-        base: IUnknown_Vtbl,
-        event_notify: unsafe extern "system" fn(
-            this: *mut c_void,
-            event: u32,
-            param1: usize,
-            param2: u32,
-        ) -> HRESULT,
-    }
-
-    unsafe extern "system" fn notify_query_interface(
-        this: *mut c_void,
-        iid: *const GUID,
-        interface: *mut *mut c_void,
-    ) -> HRESULT {
-        if iid.is_null() || interface.is_null() {
-            return HRESULT(-2147467261); // E_POINTER
+    /// True when the foreground window belongs to our main window (including its owned video
+    /// popup). Used as a focus fallback while Media Foundation briefly owns the keyboard focus.
+    pub(crate) fn owns_foreground(owner: isize) -> bool {
+        if owner == 0 {
+            return false;
         }
-        let iid = *iid;
-        if iid == IUnknown::IID || iid == IMFMediaEngineNotify::IID {
-            notify_add_ref(this);
-            *interface = this;
-            HRESULT(0)
-        } else {
-            *interface = std::ptr::null_mut();
-            HRESULT(-2147467262) // E_NOINTERFACE
+        unsafe {
+            let mut window = GetForegroundWindow();
+            for _ in 0..8 {
+                if window.0 == 0 {
+                    return false;
+                }
+                if window.0 as isize == owner {
+                    return true;
+                }
+                window = GetWindow(window, GW_OWNER);
+            }
         }
+        false
     }
 
-    unsafe extern "system" fn notify_add_ref(this: *mut c_void) -> u32 {
-        let notify = &*(this as *const MediaEngineNotify);
-        notify.refs.fetch_add(1, Ordering::Relaxed) + 1
-    }
-
-    unsafe extern "system" fn notify_release(this: *mut c_void) -> u32 {
-        let notify = &*(this as *const MediaEngineNotify);
-        let remaining = notify.refs.fetch_sub(1, Ordering::AcqRel) - 1;
-        if remaining == 0 {
-            drop(Box::from_raw(this as *mut MediaEngineNotify));
-        }
-        remaining
-    }
-
-    unsafe extern "system" fn notify_event(
-        _this: *mut c_void,
-        _event: u32,
-        _param1: usize,
-        _param2: u32,
-    ) -> HRESULT {
-        HRESULT(0)
-    }
-
-    static NOTIFY_VTBL: MediaEngineNotifyVtbl = MediaEngineNotifyVtbl {
-        base: IUnknown_Vtbl {
-            QueryInterface: notify_query_interface,
-            AddRef: notify_add_ref,
-            Release: notify_release,
-        },
-        event_notify: notify_event,
-    };
-
-    fn create_media_engine_notify() -> IMFMediaEngineNotify {
-        let notify = Box::new(MediaEngineNotify {
-            vtable: &NOTIFY_VTBL,
-            refs: AtomicU32::new(1),
-        });
-        let raw = Box::into_raw(notify) as *mut c_void;
-        unsafe { IMFMediaEngineNotify::from_raw(raw) }
-    }
+    mod notify;
 
     /// Call once on the UI thread before creating any media engine.
     pub(crate) fn init_com() {
@@ -236,7 +196,7 @@ mod imp {
                     .map_err(|error| format!("create attributes: {}", error_code(&error)))?;
                 let attributes = attributes
                     .ok_or_else(|| "media attributes are missing".to_string())?;
-                let notify = create_media_engine_notify();
+                let notify = notify::create_media_engine_notify();
                 attributes
                     .SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &notify)
                     .map_err(|error| format!("set event callback: {}", error_code(&error)))?;
@@ -451,6 +411,10 @@ mod imp {
     use std::path::Path;
 
     pub(crate) fn init_com() {}
+
+    pub(crate) fn owns_foreground(_owner: isize) -> bool {
+        false
+    }
 
     pub(crate) struct VideoPlayer;
 
