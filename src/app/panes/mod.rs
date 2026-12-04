@@ -18,6 +18,7 @@ pub(crate) struct AddressOutcome {
 }
 
 /// Interaction results produced by the file list this frame, all handled by `apply_file_interactions`.
+#[derive(Default)]
 pub(crate) struct FileListOutcome {
     pub(crate) open_path: Option<PathBuf>,
     pub(crate) open_file: Option<PathBuf>,

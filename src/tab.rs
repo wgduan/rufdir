@@ -16,10 +16,12 @@ pub(crate) struct RowCache {
 
 /// Source of a tab's content. Normally a directory on disk; if at startup the saved path from config
 /// no longer exists, the tab falls back to the virtual "drives list" view rather than showing an empty error.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TabSource {
     Directory,
     Drives,
+    /// QuickLook-style preview of a single file (`path` is that file, not a directory).
+    Preview,
 }
 
 pub(crate) struct Tab {
@@ -93,6 +95,27 @@ impl Tab {
         tab
     }
 
+    /// Preview tab for one file. It has no directory listing, so `reload` is a no-op for this source.
+    pub(crate) fn preview(path: PathBuf) -> Self {
+        Self {
+            title: format!("{} - {}", crate::tr("Preview"), title_of(&path)),
+            source: TabSource::Preview,
+            path_input: path.to_string_lossy().into_owned(),
+            path: path.clone(),
+            path_editing: false,
+            path_edit_focus: false,
+            history: vec![path],
+            history_index: 0,
+            entries: Vec::new(),
+            revision: 0,
+            row_cache: None,
+            sort: SortColumn::Name,
+            ascending: true,
+            selected: BTreeSet::new(),
+            selection_anchor: None,
+        }
+    }
+
     pub(crate) fn apply_path(&mut self, path: PathBuf) -> io::Result<()> {
         self.source = TabSource::Directory;
         self.path = path.clone();
@@ -107,6 +130,10 @@ impl Tab {
     }
 
     pub(crate) fn reload(&mut self) -> io::Result<()> {
+        // A preview tab shows one file; it has no directory listing to refresh.
+        if self.source == TabSource::Preview {
+            return Ok(());
+        }
         // Drives list: enumerate drives from the system, present them as ordinary entries, double-click enters the drive.
         if self.source == TabSource::Drives {
             self.entries = refresh_drives()
@@ -186,8 +213,8 @@ impl Tab {
     }
 
     pub(crate) fn go_up(&mut self) -> io::Result<()> {
-        // The drives list has no parent level.
-        if self.source == TabSource::Drives {
+        // Drives and preview tabs have no parent level.
+        if self.source != TabSource::Directory {
             return Ok(());
         }
         let parent = self.path.parent().map(|path| path.to_path_buf());

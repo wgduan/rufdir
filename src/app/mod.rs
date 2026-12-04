@@ -5,6 +5,7 @@ mod dragdrop;
 mod init;
 mod lifecycle;
 mod panes;
+mod preview;
 mod settings;
 mod shortcuts;
 mod sidebar;
@@ -100,6 +101,16 @@ pub(crate) struct FileExplorerApp {
     pub(crate) filter_focus_pending: bool,
     pub(crate) filter_edit_rect: Option<egui::Rect>,
     pub(crate) prev_alnum: [bool; 36],
+    /// QuickLook-style preview: requests go to a worker thread because Shell thumbnail decoding can block;
+    /// results are cached by path and turned into textures lazily in the preview pane.
+    pub(crate) preview_req_tx: Sender<PathBuf>,
+    pub(crate) preview_result_rx: Receiver<(PathBuf, PreviewData)>,
+    pub(crate) previews: HashMap<PathBuf, PreviewData>,
+    pub(crate) preview_pending: HashSet<PathBuf>,
+    pub(crate) preview_textures: HashMap<PathBuf, egui::TextureHandle>,
+    /// Pane to return to when the current preview tab is closed.
+    pub(crate) preview_return_pane: Option<usize>,
+    pub(crate) prev_space_down: bool,
     /// Window position (outer top-left) and inner size, updated from the viewport each frame and written to config on exit.
     /// Keep the normal size from before maximizing, so unmaximizing on the next launch restores it.
     pub(crate) window_pos: Option<egui::Pos2>,

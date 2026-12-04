@@ -1,0 +1,193 @@
+//! QuickLook-style preview content loading.
+//!
+//! Text files are read directly (with a hard size cap); images and videos use the Windows Shell
+//! thumbnail provider so common formats work without bundling extra decoders.
+
+use crate::prelude::*;
+use crate::*;
+
+const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
+const MAX_IMAGE_EDGE: u32 = 1600;
+
+pub(crate) enum PreviewData {
+    Loading,
+    Text {
+        text: String,
+        truncated: bool,
+    },
+    Image {
+        rgba: Vec<u8>,
+        width: usize,
+        height: usize,
+    },
+    Video {
+        rgba: Vec<u8>,
+        width: usize,
+        height: usize,
+    },
+    Unsupported,
+}
+
+impl PreviewData {
+    pub(crate) fn image_bytes(&self) -> Option<(&[u8], usize, usize)> {
+        match self {
+            Self::Image { rgba, width, height } | Self::Video { rgba, width, height } => {
+                Some((rgba.as_slice(), *width, *height))
+            }
+            _ => None,
+        }
+    }
+
+    /// Resource key shown in the preview pane's status strip.
+    pub(crate) fn status_key(&self) -> &'static str {
+        match self {
+            Self::Loading => "Loading preview...",
+            Self::Text { .. } => "Text preview",
+            Self::Image { .. } => "Image preview",
+            Self::Video { .. } => "Video preview",
+            Self::Unsupported => "No preview available for this file type",
+        }
+    }
+}
+
+fn extension(path: &Path) -> String {
+    path.extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase()
+}
+
+/// Code/source/markup files that can be shown as plain text.
+pub(crate) fn is_text_file(path: &Path) -> bool {
+    let ext = extension(path);
+    matches!(
+        ext.as_str(),
+        "txt"
+            | "md"
+            | "markdown"
+            | "log"
+            | "ini"
+            | "cfg"
+            | "conf"
+            | "toml"
+            | "yaml"
+            | "yml"
+            | "json"
+            | "xml"
+            | "html"
+            | "htm"
+            | "css"
+            | "scss"
+            | "js"
+            | "jsx"
+            | "ts"
+            | "tsx"
+            | "rs"
+            | "c"
+            | "h"
+            | "cpp"
+            | "hpp"
+            | "cs"
+            | "java"
+            | "go"
+            | "py"
+            | "rb"
+            | "php"
+            | "swift"
+            | "kt"
+            | "lua"
+            | "sh"
+            | "bat"
+            | "cmd"
+            | "ps1"
+            | "sql"
+            | "csv"
+            | "tsv"
+            | "lic"
+            | "diff"
+            | "patch"
+    )
+}
+
+pub(crate) fn is_image_file(path: &Path) -> bool {
+    let ext = extension(path);
+    matches!(
+        ext.as_str(),
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "jpe"
+            | "gif"
+            | "bmp"
+            | "webp"
+            | "tif"
+            | "tiff"
+            | "ico"
+            | "dds"
+            | "tga"
+            | "pnm"
+            | "ppm"
+            | "pgm"
+            | "qoi"
+    )
+}
+
+pub(crate) fn is_video_file(path: &Path) -> bool {
+    let ext = extension(path);
+    matches!(
+        ext.as_str(),
+        "mp4"
+            | "m4v"
+            | "mkv"
+            | "mov"
+            | "avi"
+            | "wmv"
+            | "flv"
+            | "webm"
+            | "mpg"
+            | "mpeg"
+            | "m2ts"
+            | "mts"
+            | "ts"
+            | "3gp"
+            | "ogv"
+    )
+}
+
+fn load_text(path: &Path) -> Option<PreviewData> {
+    let bytes = fs::read(path).ok()?;
+    let truncated = bytes.len() > MAX_TEXT_BYTES;
+    let slice = if truncated { &bytes[..MAX_TEXT_BYTES] } else { &bytes };
+    Some(PreviewData::Text {
+        text: String::from_utf8_lossy(slice).into_owned(),
+        truncated,
+    })
+}
+
+fn load_thumbnail(path: &Path, video: bool) -> Option<PreviewData> {
+    let (rgba, width, height) = windows_thumbnail::thumbnail_rgba(path, MAX_IMAGE_EDGE)?;
+    Some(if video {
+        PreviewData::Video { rgba, width, height }
+    } else {
+        PreviewData::Image { rgba, width, height }
+    })
+}
+
+/// Runs on a background worker: never call from the UI thread (Shell thumbnail calls can block).
+pub(crate) fn load(path: &Path) -> PreviewData {
+    if is_text_file(path) {
+        return load_text(path).unwrap_or(PreviewData::Unsupported);
+    }
+    if is_image_file(path) {
+        return load_thumbnail(path, false).unwrap_or(PreviewData::Unsupported);
+    }
+    if is_video_file(path) {
+        return load_thumbnail(path, true).unwrap_or(PreviewData::Unsupported);
+    }
+    // Unknown extension: still try the Shell thumbnail provider, which recognizes more formats
+    // (RAW photos, PDFs, some documents) than the small lists above.
+    if let Some(data) = load_thumbnail(path, false) {
+        return data;
+    }
+    load_text(path).unwrap_or(PreviewData::Unsupported)
+}

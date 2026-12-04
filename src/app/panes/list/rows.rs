@@ -11,6 +11,10 @@ impl FileExplorerApp {
         cut_paths: &HashSet<PathBuf>,
         crumb_drops: Vec<(egui::Rect, PathBuf)>,
     ) -> FileListOutcome {
+        if self.panes[pane_index].active_tab().source == TabSource::Preview {
+            self.draw_preview(pane_index, ui);
+            return FileListOutcome::default();
+        }
         let mut open_path = None;
         let mut open_file = None;
         let mut context_target = None;

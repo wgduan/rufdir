@@ -26,6 +26,7 @@ mod ui;
 mod icons;
 pub(crate) mod svg_icon;
 mod util;
+mod preview;
 mod platform;
 mod app;
 
@@ -41,6 +42,7 @@ pub(crate) use i18n::*;
 pub(crate) use icons::*;
 pub(crate) use model::*;
 pub(crate) use pane::*;
+pub(crate) use preview::*;
 pub(crate) use platform::*;
 pub(crate) use tab::*;
 pub(crate) use theme::*;

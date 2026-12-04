@@ -70,6 +70,7 @@ impl FileExplorerApp {
         const VK_X: i32 = 0x58;
         const VK_A: i32 = 0x41;
         const VK_ESCAPE: i32 = 0x1B;
+        const VK_SPACE: i32 = 0x20;
         const VK_F2: i32 = 0x71;
         const VK_MENU: i32 = 0x12; // Alt
 
@@ -131,6 +132,7 @@ impl FileExplorerApp {
         let ctrl_x_down = ctrl_down && down(VK_X);
         let ctrl_a_down = ctrl_down && down(VK_A);
         let esc_down = down(VK_ESCAPE);
+        let space_down = down(VK_SPACE);
         let f2_down = down(VK_F2);
 
         let delete_pressed = delete_down && !self.prev_delete_down;
@@ -139,6 +141,7 @@ impl FileExplorerApp {
         let cut_pressed = ctrl_x_down && !self.prev_ctrl_x_down;
         let select_all_pressed = ctrl_a_down && !self.prev_ctrl_a_down;
         let esc_pressed = esc_down && !self.prev_esc_down;
+        let space_pressed = space_down && !self.prev_space_down;
         let f2_pressed = f2_down && !self.prev_f2_down;
         self.prev_f2_down = f2_down;
         self.prev_delete_down = delete_down;
@@ -147,6 +150,7 @@ impl FileExplorerApp {
         self.prev_ctrl_x_down = ctrl_x_down;
         self.prev_ctrl_a_down = ctrl_a_down;
         self.prev_esc_down = esc_down;
+        self.prev_space_down = space_down;
 
         // Quick filter: only detect the "just pressed" rising edge of letter / digit keys (VK_0..9, VK_A..Z),
         // polled with GetAsyncKeyState like the other shortcuts; Ctrl / Alt combinations do not trigger.
@@ -224,6 +228,15 @@ impl FileExplorerApp {
             || self.about_open
             || filter_edit_focused
         {
+            return;
+        }
+
+        // QuickLook-style preview: Esc closes it, Space toggles it in the other pane.
+        if esc_pressed && self.close_active_preview() {
+            return;
+        }
+        if space_pressed && !ctrl_down && !alt_down && !shift_held && !self.filter_open {
+            self.toggle_preview();
             return;
         }
 

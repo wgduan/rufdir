@@ -444,3 +444,43 @@ fn paste_conflict_detection_reports_only_colliding_names() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn preview_file_types_are_classified() {
+    let path = |name: &str| PathBuf::from("C:\\files").join(name);
+    assert!(preview::is_text_file(&path("notes.md")));
+    assert!(preview::is_text_file(&path("main.RS")));
+    assert!(!preview::is_text_file(&path("movie.mp4")));
+    assert!(preview::is_image_file(&path("photo.JPG")));
+    assert!(preview::is_image_file(&path("frame.webp")));
+    assert!(preview::is_video_file(&path("movie.MP4")));
+    assert!(preview::is_video_file(&path("clip.mkv")));
+    assert!(!preview::is_video_file(&path("notes.md")));
+}
+
+#[test]
+fn preview_tabs_are_transient() {
+    let file = PathBuf::from("C:\\files\\notes.md");
+    let tab = Tab::preview(file.clone());
+    assert_eq!(tab.source, TabSource::Preview);
+    assert_eq!(tab.path, file);
+    assert!(tab.entries.is_empty());
+
+    let mut pane = FilePane::new(file.parent().unwrap().to_path_buf());
+    pane.tabs = vec![Tab::preview(file)];
+    pane.active = 0;
+    pane.close_tab(0);
+    assert_eq!(pane.tabs.len(), 1);
+    assert_ne!(pane.tabs[0].source, TabSource::Preview);
+}
+
+#[test]
+fn preview_loads_plain_text() {
+    let path = std::env::temp_dir().join("rufdir_preview_test.txt");
+    fs::write(&path, b"hello preview").unwrap();
+    assert!(matches!(
+        preview::load(&path),
+        PreviewData::Text { truncated: false, .. }
+    ));
+    let _ = fs::remove_file(path);
+}

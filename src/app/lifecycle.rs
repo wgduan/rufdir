@@ -37,6 +37,7 @@ impl eframe::App for FileExplorerApp {
             self.applied_theme = Some(self.theme);
         }
         self.poll_icons(ctx);
+        self.poll_previews(ctx);
         self.poll_drive_refresh();
         self.handle_external_drops(ctx);
         self.poll_native_drag(ctx);

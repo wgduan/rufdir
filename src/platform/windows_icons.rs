@@ -28,18 +28,18 @@ mod imp {
     }
 
     #[repr(C)]
-    struct BitmapInfoHeader {
-        bi_size: u32,
-        bi_width: i32,
-        bi_height: i32,
-        bi_planes: u16,
-        bi_bit_count: u16,
-        bi_compression: u32,
-        bi_size_image: u32,
-        bi_x_pels_per_meter: i32,
-        bi_y_pels_per_meter: i32,
-        bi_clr_used: u32,
-        bi_clr_important: u32,
+    pub(crate) struct BitmapInfoHeader {
+        pub(crate) bi_size: u32,
+        pub(crate) bi_width: i32,
+        pub(crate) bi_height: i32,
+        pub(crate) bi_planes: u16,
+        pub(crate) bi_bit_count: u16,
+        pub(crate) bi_compression: u32,
+        pub(crate) bi_size_image: u32,
+        pub(crate) bi_x_pels_per_meter: i32,
+        pub(crate) bi_y_pels_per_meter: i32,
+        pub(crate) bi_clr_used: u32,
+        pub(crate) bi_clr_important: u32,
     }
 
     #[repr(C)]
@@ -66,14 +66,14 @@ mod imp {
     extern "system" {
         fn DestroyIcon(icon: isize) -> i32;
         fn GetIconInfo(icon: isize, info: *mut IconInfo) -> i32;
-        fn GetDC(window: isize) -> isize;
-        fn ReleaseDC(window: isize, dc: isize) -> i32;
+        pub(crate) fn GetDC(window: isize) -> isize;
+        pub(crate) fn ReleaseDC(window: isize, dc: isize) -> i32;
     }
 
     #[link(name = "gdi32")]
     extern "system" {
         fn GetObjectW(object: isize, size: i32, out: *mut c_void) -> i32;
-        fn GetDIBits(
+        pub(crate) fn GetDIBits(
             dc: isize,
             bitmap: isize,
             start: u32,
@@ -82,7 +82,77 @@ mod imp {
             info: *mut BitmapInfoHeader,
             usage: u32,
         ) -> i32;
-        fn DeleteObject(object: isize) -> i32;
+        pub(crate) fn DeleteObject(object: isize) -> i32;
+    }
+
+    /// Read a 32-bpp DIB section into bottom-up RGBA bytes. Consumes and deletes `bitmap`.
+    pub(crate) fn bitmap_rgba(bitmap: isize) -> Option<(Vec<u8>, usize, usize)> {
+        let mut info: Bitmap = unsafe { std::mem::zeroed() };
+        let got = unsafe {
+            GetObjectW(
+                bitmap,
+                std::mem::size_of::<Bitmap>() as i32,
+                &mut info as *mut Bitmap as *mut c_void,
+            )
+        };
+        if got == 0 || bitmap == 0 || info.bm_width <= 0 || info.bm_height <= 0 {
+            unsafe {
+                if bitmap != 0 {
+                    DeleteObject(bitmap);
+                }
+            }
+            return None;
+        }
+
+        let width = info.bm_width as usize;
+        let height = info.bm_height as usize;
+        if width > 4096 || height > 4096 {
+            unsafe {
+                DeleteObject(bitmap);
+            }
+            return None;
+        }
+        let mut header: BitmapInfoHeader = unsafe { std::mem::zeroed() };
+        header.bi_size = std::mem::size_of::<BitmapInfoHeader>() as u32;
+        header.bi_width = width as i32;
+        header.bi_height = -(height as i32);
+        header.bi_planes = 1;
+        header.bi_bit_count = 32;
+        header.bi_compression = 0;
+        header.bi_size_image = (width * height * 4) as u32;
+
+        let mut bgra = vec![0u8; width * height * 4];
+        let dc = unsafe { GetDC(0) };
+        let copied = unsafe {
+            GetDIBits(
+                dc,
+                bitmap,
+                0,
+                height as u32,
+                bgra.as_mut_ptr() as *mut c_void,
+                &mut header,
+                0,
+            )
+        };
+        unsafe {
+            if dc != 0 {
+                ReleaseDC(0, dc);
+            }
+            DeleteObject(bitmap);
+        }
+        if copied == 0 {
+            return None;
+        }
+
+        let mut rgba = vec![0u8; width * height * 4];
+        for index in 0..width * height {
+            let source = index * 4;
+            rgba[source] = bgra[source + 2];
+            rgba[source + 1] = bgra[source + 1];
+            rgba[source + 2] = bgra[source];
+            rgba[source + 3] = bgra[source + 3];
+        }
+        Some((rgba, width, height))
     }
 
     pub fn icon_rgba(path: &Path) -> Option<(Vec<u8>, usize, usize)> {
@@ -114,76 +184,15 @@ mod imp {
             return None;
         }
 
-        let mut bitmap: Bitmap = unsafe { std::mem::zeroed() };
-        let got = unsafe {
-            GetObjectW(
-                icon_info.hbm_color,
-                std::mem::size_of::<Bitmap>() as i32,
-                &mut bitmap as *mut Bitmap as *mut c_void,
-            )
-        };
-        if got == 0 || icon_info.hbm_color == 0 || bitmap.bm_width <= 0 || bitmap.bm_height <= 0 {
-            unsafe {
-                if icon_info.hbm_mask != 0 {
-                    DeleteObject(icon_info.hbm_mask);
-                }
-                if icon_info.hbm_color != 0 {
-                    DeleteObject(icon_info.hbm_color);
-                }
-                DestroyIcon(icon);
-            }
-            return None;
-        }
-
-        let width = bitmap.bm_width as usize;
-        let height = bitmap.bm_height as usize;
-        let mut header: BitmapInfoHeader = unsafe { std::mem::zeroed() };
-        header.bi_size = std::mem::size_of::<BitmapInfoHeader>() as u32;
-        header.bi_width = width as i32;
-        header.bi_height = -(height as i32);
-        header.bi_planes = 1;
-        header.bi_bit_count = 32;
-        header.bi_compression = 0;
-        header.bi_size_image = (width * height * 4) as u32;
-
-        let mut bgra = vec![0u8; width * height * 4];
-        let dc = unsafe { GetDC(0) };
-        let copied = unsafe {
-            GetDIBits(
-                dc,
-                icon_info.hbm_color,
-                0,
-                height as u32,
-                bgra.as_mut_ptr() as *mut c_void,
-                &mut header,
-                0,
-            )
-        };
+        let bitmap = icon_info.hbm_color;
+        let rgba = bitmap_rgba(bitmap);
         unsafe {
-            if dc != 0 {
-                ReleaseDC(0, dc);
-            }
             if icon_info.hbm_mask != 0 {
                 DeleteObject(icon_info.hbm_mask);
             }
-            if icon_info.hbm_color != 0 {
-                DeleteObject(icon_info.hbm_color);
-            }
             DestroyIcon(icon);
         }
-        if copied == 0 {
-            return None;
-        }
-
-        let mut rgba = vec![0u8; width * height * 4];
-        for index in 0..width * height {
-            let source = index * 4;
-            rgba[source] = bgra[source + 2];
-            rgba[source + 1] = bgra[source + 1];
-            rgba[source + 2] = bgra[source];
-            rgba[source + 3] = bgra[source + 3];
-        }
-        Some((rgba, width, height))
+        rgba
     }
 }
 

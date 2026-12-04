@@ -31,6 +31,16 @@ impl FileExplorerApp {
                 let _ = drive_result_tx.send(refresh_drives());
             }
         });
+        // Preview content is loaded off the UI thread: Shell thumbnails for large images/videos
+        // can block for a while, so opening a preview must not freeze navigation.
+        let (preview_req_tx, preview_req_rx) = mpsc::channel::<PathBuf>();
+        let (preview_result_tx, preview_result_rx) = mpsc::channel::<(PathBuf, PreviewData)>();
+        std::thread::spawn(move || {
+            for path in preview_req_rx {
+                let data = crate::preview::load(&path);
+                let _ = preview_result_tx.send((path, data));
+            }
+        });
         // Idle memory trim: egui/OpenGL keeps ~120 MB of mostly cold pages resident when the
         // window is untouched. EmptyWorkingSet releases them without affecting committed bytes;
         // only do it after a few seconds without input so active browsing never stutters.
@@ -97,6 +107,13 @@ impl FileExplorerApp {
             filter_focus_pending: false,
             filter_edit_rect: None,
             prev_alnum: [false; 36],
+            preview_req_tx,
+            preview_result_rx,
+            previews: HashMap::new(),
+            preview_pending: HashSet::new(),
+            preview_textures: HashMap::new(),
+            preview_return_pane: None,
+            prev_space_down: false,
             pending_permanent_delete: None,
             pending_transfer: None,
             pending_rename: None,

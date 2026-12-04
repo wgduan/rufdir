@@ -106,6 +106,31 @@ impl FileExplorerApp {
         ui: &mut egui::Ui,
         is_active: bool,
     ) {
+        if self.panes[pane_index].active_tab().source == TabSource::Preview {
+            let tab = self.panes[pane_index].active_tab();
+            let size = tab.path.metadata().map(|meta| format_bytes(meta.len())).unwrap_or_default();
+            let kind = self
+                .previews
+                .get(&tab.path)
+                .map_or("Loading preview...", |data| data.status_key());
+            let text = format!(
+                "{} · {} · {} · {}",
+                crate::tr("Preview"),
+                title_of(&tab.path),
+                size,
+                crate::tr(kind)
+            );
+            egui::TopBottomPanel::bottom(egui::Id::new(("pane_status", pane_index)))
+                .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(2.0, 2.0)))
+                .show_inside(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(text)
+                            .small()
+                            .color(ui.visuals().weak_text_color()),
+                    );
+                });
+            return;
+        }
         // Pane bottom status bar: reserve the bottom space first, then draw the file list. The list is
         // `auto_shrink([false,false])` and would eat all remaining height, pushing the status bar out of view.
         {

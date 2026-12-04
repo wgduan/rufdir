@@ -14,6 +14,7 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 
 - **Multi-pane layout** — horizontal or vertical split; add/remove panes from the toolbar. Each pane has its own independent tabs.
 - **Tabs** — middle-click a tab to close it, double-click the empty tab-bar area to create a new one, right-click a tab to add its folder to favorites. Tab width is clamped so labels stay readable.
+- **Quick Look preview** — select a file and press `Space` to open a preview tab in the other pane. Text files are shown as selectable text; images and videos use the Windows Shell thumbnail provider (a first frame for videos). Press `Space` again or `Esc` to close the preview; middle-clicking the preview tab also closes it. Preview tabs are transient and are not saved in the config.
 - **Collapsible sidebar** — drive list and favorites; collapse it into a narrow icon rail and open each as a popup menu. The collapsed state is remembered. Drag a favorite up or down in the expanded sidebar to reorder it; the new order is saved.
 - **Drag and drop** — drag files/folders onto another pane, onto a folder row, or onto a breadcrumb segment to drop into that subdirectory. A confirmation dialog offers **Copy / Move / Cancel** (Copy is the default, so Enter copies); when the destination already contains a name, it lists the conflicts and offers **Overwrite / Rename** instead, with Rename as the default. Press **Esc** mid-drag to cancel.
 - **Rename** — right-click a single file/folder and choose **Rename**, or press `F2`. An inline edit box appears on the selected item with the name preselected (extension kept); press `Enter` to apply or click **×** / press `Esc` to cancel. Open tabs, favorites and the current view follow the new name automatically.
@@ -35,8 +36,9 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 | `Delete` | Move selection to the Recycle Bin |
 | `Shift+Delete` | Permanently delete selection (with confirmation) |
 | `F2` | Rename the selected file/folder |
+| `Space` | Toggle a Quick Look preview of the selected file in the other pane |
 | Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
-| `Esc` | Close the quick filter; otherwise cancel a drag, clear cut markers, or close/confirm dialogs |
+| `Esc` | Close the quick filter; otherwise close a preview, cancel a drag, clear cut markers, or close/confirm dialogs |
 
 Shortcuts are ignored while the address bar or the quick-filter box is being edited, or a dialog is open.
 

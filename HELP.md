@@ -108,6 +108,13 @@ Seven system folders are created on first launch; the six user folders follow Wi
 5. Filtering affects only the active pane. While filtering, `Ctrl+A`, copy, cut, delete and open act on visible items only, preventing accidental operations.
 6. While the box has focus, file shortcuts yield to text editing. The same applies while editing the address bar or while a dialog is open.
 
+### 4.10 Quick Look Preview
+
+1. Select a **file** (folders are skipped) in a pane and press `Space`. A preview tab opens in the other pane, which becomes active.
+2. Common text/source files are shown as selectable plain text; images and videos are rendered from a Windows Shell thumbnail (a first frame for videos). Other file types show a short "no preview" hint.
+3. Press `Space` again or `Esc` to close the preview and return to the original pane. Middle-clicking the preview tab closes it too.
+4. Only one preview tab is kept per pane; opening another file replaces it. Preview tabs are never saved to `config.ini`.
+
 ## 5. Personalization
 
 ### 5.1 Theme
@@ -144,11 +151,12 @@ Tick "Show hidden / system files" in the File list section at the bottom of the 
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste (interoperable with Explorer) |
 | `Ctrl+A` | Select all in the active pane (visible items only while filtering) |
 | `F2` | Rename the single selected file/folder |
+| `Space` | Toggle a Quick Look preview of the selected file in the other pane |
 | `Delete` | Move selection to the Recycle Bin |
 | `Shift+Delete` | Permanently delete (with confirmation) |
 | `Y` / `N` | Confirm / cancel in the permanent-delete dialog |
 | Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
-| `Esc` | Close the quick filter first; otherwise cancel a drag, clear cut markers, or close/cancel dialogs |
+| `Esc` | Close the quick filter first; otherwise close a preview, cancel a drag, clear cut markers, or close/cancel dialogs |
 | `Enter` | Navigate from the address bar; equals "Copy" in the drag-and-drop dialog, or "Rename" when names collide |
 | Double-click / middle-click / right-click | Enter or open / close a tab / context menu |
 

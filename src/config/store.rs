@@ -55,8 +55,21 @@ pub(crate) fn write_config(
     text.push('\n');
     text.push_str(&format!("ActivePane={active_pane}\n"));
     for (index, pane) in panes.iter().enumerate() {
-        text.push_str(&format!("Pane{index}={}", pane.active));
-        for tab in &pane.tabs {
+        // Preview tabs are transient and must not be restored on the next launch; remap the active index
+        // to the remaining saved tabs so the restored pane opens on the same real tab.
+        let mut saved_active = 0usize;
+        let mut saved_count = 0usize;
+        for (tab_index, tab) in pane.tabs.iter().enumerate() {
+            if tab.source == TabSource::Preview {
+                continue;
+            }
+            if tab_index == pane.active {
+                saved_active = saved_count;
+            }
+            saved_count += 1;
+        }
+        text.push_str(&format!("Pane{index}={saved_active}"));
+        for tab in pane.tabs.iter().filter(|tab| tab.source != TabSource::Preview) {
             text.push('|');
             // The drives list has no path; leave it empty (read back as "drives list").
             if tab.source == TabSource::Directory {

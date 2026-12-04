@@ -12,7 +12,7 @@ impl FileExplorerApp {
         favorite_paths: &[PathBuf],
     ) {
         let mut select_tab = None;
-        let mut close_tab = None;
+        let mut close_tab: Option<(usize, bool)> = None;
         let mut add_tab = false;
         let mut add_favorite = None;
         let mut activate = false;
@@ -44,15 +44,20 @@ impl FileExplorerApp {
                         activate = true;
                     }
                     if response.middle_clicked() {
-                        close_tab = Some(index);
+                        close_tab = Some((index, tab.source == TabSource::Preview));
                         activate = true;
                     }
                     // Right-click a tab: add its folder to favorites.
                     // When already in favorites, show a disabled hint to avoid duplicate entries.
                     // The drives list is a virtual view and has no directory to favorite.
                     let is_drives = tab.source == TabSource::Drives;
+                    let is_preview = tab.source == TabSource::Preview;
                     let already = is_drives || favorite_paths.iter().any(|item| item == &tab.path);
                     response.context_menu(|ui| {
+                        if is_preview {
+                            ui.label(crate::tr("Close preview (Esc or middle-click tab)"));
+                            return;
+                        }
                         let text = if is_drives {
                             crate::tr("The drive list cannot be added to favorites")
                         } else if already {
@@ -87,8 +92,12 @@ impl FileExplorerApp {
         if let Some(index) = select_tab {
             self.panes[pane_index].active = index;
         }
-        if let Some(index) = close_tab {
-            self.panes[pane_index].close_tab(index);
+        if let Some((index, is_preview)) = close_tab {
+            if is_preview {
+                self.close_preview_tab(pane_index, index);
+            } else {
+                self.panes[pane_index].close_tab(index);
+            }
         }
         if let Some(path) = add_favorite {
             self.add_favorite_path(path);

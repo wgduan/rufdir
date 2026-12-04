@@ -41,21 +41,37 @@ impl FilePane {
     }
 
     /// Create a new tab inheriting the current tab's location; if the current one is the drives list, the new tab is too.
+    /// A preview tab has no directory of its own, so a new tab uses its parent folder instead.
     pub(crate) fn new_tab_like_active(&mut self) {
-        if self.active_tab().source == TabSource::Drives {
-            self.tabs.push(Tab::drives());
-        } else {
-            let path = self.active_tab().path.clone();
-            self.tabs.push(Tab::new(path));
-        }
+        let tab = self.active_tab();
+        let next = match tab.source {
+            TabSource::Drives => Tab::drives(),
+            TabSource::Preview => tab
+                .path
+                .parent()
+                .filter(|path| path.is_dir())
+                .map(|path| Tab::new(path.to_path_buf()))
+                .unwrap_or_else(Tab::drives),
+            TabSource::Directory => Tab::new(tab.path.clone()),
+        };
+        self.tabs.push(next);
         self.active = self.tabs.len() - 1;
     }
 
     pub(crate) fn close_tab(&mut self, index: usize) {
-        if self.tabs.len() <= 1 || index >= self.tabs.len() {
+        if index >= self.tabs.len() {
+            return;
+        }
+        // A preview tab is transient: it may be closed even when it is the only tab in the pane.
+        if self.tabs.len() <= 1 && self.tabs[index].source != TabSource::Preview {
             return;
         }
         self.tabs.remove(index);
+        if self.tabs.is_empty() {
+            self.tabs.push(Tab::drives());
+            self.active = 0;
+            return;
+        }
         if self.active >= self.tabs.len() {
             self.active = self.tabs.len() - 1;
         } else if index < self.active {
