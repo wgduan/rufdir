@@ -178,10 +178,10 @@ fn lav_directshow_from_env() {
         egui::pos2(0.0, 0.0),
         egui::Vec2::new(640.0, 360.0),
     );
-    let mut player = DshowPlayer::open(Path::new(&path), owner, rect, 1.0)
+    let mut player = DshowPlayer::open(Path::new(&path), owner, rect, rect, 1.0)
         .unwrap_or_else(|error| panic!("lav open failed: {error}"));
     player
-        .place(rect, 1.0, owner)
+        .place(rect, rect, 1.0, owner)
         .unwrap_or_else(|error| panic!("lav place failed: {error}"));
     assert!(player.play(), "lav play failed");
     for _ in 0..30 {
@@ -213,11 +213,11 @@ fn open_and_place_video_from_env() {
         egui::pos2(0.0, 0.0),
         egui::Vec2::new(640.0, 360.0),
     );
-    let mut player = match MfPlayer::open(Path::new(&path), owner, rect, 1.0) {
+    let mut player = match MfPlayer::open(Path::new(&path), owner, rect, rect, 1.0) {
         Ok(player) => player,
         Err(error) => panic!("open failed: {error}"),
     };
-    player.place(rect, 1.0, owner).expect("place failed");
+    player.place(rect, rect, 1.0, owner).expect("place failed");
     describe(&player);
     assert!(player.play(), "play failed");
     wait_ready(&player);
@@ -228,8 +228,8 @@ fn open_and_place_video_from_env() {
     drop(player);
     let second_path = std::env::var("RUFDIR_TEST_VIDEO_2").unwrap_or(path);
     let mut player =
-        MfPlayer::open(Path::new(&second_path), owner, rect, 1.0).expect("reopen failed");
-    player.place(rect, 1.0, owner).expect("replace failed");
+        MfPlayer::open(Path::new(&second_path), owner, rect, rect, 1.0).expect("reopen failed");
+    player.place(rect, rect, 1.0, owner).expect("replace failed");
     describe(&player);
     assert!(player.play(), "replay failed");
     wait_ready(&player);

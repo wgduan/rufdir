@@ -153,13 +153,14 @@ impl DshowPlayer {
         path: &Path,
         owner: isize,
         rect: egui::Rect,
+        clip: egui::Rect,
         scale: f32,
     ) -> Result<Self, String> {
         super::lav::ensure_registered()?;
         let window = super::video_window(owner)?;
         // Position the popup before the renderer creates its child HWND, matching the Media
         // Foundation path that otherwise leaves a 1x1 video surface on the first preview.
-        if let Err(error) = super::place_window(window, rect, scale, owner) {
+        if let Err(error) = super::place_window(window, rect, clip, scale, owner) {
             unsafe { ShowWindow(window, SW_HIDE) };
             return Err(error);
         }
@@ -324,10 +325,11 @@ impl DshowPlayer {
     pub(crate) fn place(
         &mut self,
         rect: egui::Rect,
+        clip: egui::Rect,
         scale: f32,
         owner: isize,
     ) -> Result<(), String> {
-        super::place_window(self.window, rect, scale, owner)?;
+        super::place_window(self.window, rect, clip, scale, owner)?;
         let (width, height) = window_size(rect, scale);
         unsafe {
             self.video_window

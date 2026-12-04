@@ -24,20 +24,21 @@ impl VideoPlayer {
         path: &Path,
         owner: isize,
         rect: egui::Rect,
+        clip: egui::Rect,
         scale: f32,
     ) -> Result<Self, String> {
         if prefers_lav(path) {
-            return match super::directshow::DshowPlayer::open(path, owner, rect, scale) {
+            return match super::directshow::DshowPlayer::open(path, owner, rect, clip, scale) {
                 Ok(player) => Ok(Self::DirectShow(player)),
-                Err(lav_error) => match super::MfPlayer::open(path, owner, rect, scale) {
+                Err(lav_error) => match super::MfPlayer::open(path, owner, rect, clip, scale) {
                     Ok(player) => Ok(Self::MediaFoundation(player)),
                     Err(error) => Err(format!("lav: {lav_error}; media foundation: {error}")),
                 },
             };
         }
-        match super::MfPlayer::open(path, owner, rect, scale) {
+        match super::MfPlayer::open(path, owner, rect, clip, scale) {
             Ok(player) => Ok(Self::MediaFoundation(player)),
-            Err(error) => match super::directshow::DshowPlayer::open(path, owner, rect, scale) {
+            Err(error) => match super::directshow::DshowPlayer::open(path, owner, rect, clip, scale) {
                 Ok(player) => Ok(Self::DirectShow(player)),
                 Err(lav_error) => Err(format!("media foundation: {error}; lav: {lav_error}")),
             },
@@ -51,12 +52,13 @@ impl VideoPlayer {
         path: &Path,
         owner: isize,
         rect: egui::Rect,
+        clip: egui::Rect,
         scale: f32,
     ) -> Result<(), String> {
         if matches!(self, Self::DirectShow(_)) {
             return Ok(());
         }
-        let mut player = super::directshow::DshowPlayer::open(path, owner, rect, scale)?;
+        let mut player = super::directshow::DshowPlayer::open(path, owner, rect, clip, scale)?;
         // The preview loop will not report this replacement as a fresh open, so start playback
         // here before handing the player back to the UI.
         let _ = player.play();
@@ -137,12 +139,13 @@ impl VideoPlayer {
     pub(crate) fn place(
         &mut self,
         rect: egui::Rect,
+        clip: egui::Rect,
         scale: f32,
         owner: isize,
     ) -> Result<(), String> {
         match self {
-            Self::MediaFoundation(player) => player.place(rect, scale, owner),
-            Self::DirectShow(player) => player.place(rect, scale, owner),
+            Self::MediaFoundation(player) => player.place(rect, clip, scale, owner),
+            Self::DirectShow(player) => player.place(rect, clip, scale, owner),
         }
     }
 

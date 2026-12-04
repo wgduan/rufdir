@@ -18,18 +18,20 @@ fn format_time(seconds: f64) -> String {
     }
 }
 
-/// Fit the video inside the available area without stretching, centered in that area.
+/// Scale the video to cover the available area without stretching, centered in that area.
+/// One dimension always fills the area; the other may overflow and is clipped by the native
+/// playback window region so the bottom controls stay visible.
 fn fit_video_rect(area: egui::Rect, aspect: f32) -> egui::Rect {
     let aspect = if aspect.is_finite() && aspect > 0.0 {
         aspect.clamp(0.1, 10.0)
     } else {
         16.0 / 9.0
     };
-    let mut size = area.size();
+    let mut size = area.size().max(Vec2::splat(1.0));
     if size.x / size.y > aspect {
-        size.x = size.y * aspect;
-    } else {
         size.y = size.x / aspect;
+    } else {
+        size.x = size.y * aspect;
     }
     let min = egui::pos2(
         area.left() + (area.width() - size.x) * 0.5,
@@ -70,6 +72,7 @@ impl FileExplorerApp {
         &mut self,
         path: &Path,
         rect: egui::Rect,
+        clip: egui::Rect,
         scale: f32,
     ) -> Result<bool, String> {
         if self.video_player.is_some() && self.video_path.as_deref() == Some(path) {
@@ -81,8 +84,9 @@ impl FileExplorerApp {
             .ok_or_else(|| "host window handle is missing".to_string())?;
         // Pass the final geometry to open(): Media Foundation binds to the HWND size at engine
         // creation, so a 1x1 initial window would only show one blinking pixel on first preview.
-        let player = crate::platform::windows_video::VideoPlayer::open(path, owner, rect, scale)
-            .map_err(|error| format!("open video: {error}"))?;
+        let player =
+            crate::platform::windows_video::VideoPlayer::open(path, owner, rect, clip, scale)
+                .map_err(|error| format!("open video: {error}"))?;
         self.video_player = Some(player);
         self.video_path = Some(path.to_path_buf());
         Ok(true)
@@ -93,6 +97,7 @@ impl FileExplorerApp {
         &mut self,
         path: &Path,
         rect: egui::Rect,
+        clip: egui::Rect,
         scale: f32,
         owner: isize,
     ) -> Result<(), String> {
@@ -107,7 +112,7 @@ impl FileExplorerApp {
             .video_player
             .as_mut()
             .expect("fallback player")
-            .fallback_to_lav(path, owner, rect, scale);
+            .fallback_to_lav(path, owner, rect, clip, scale);
         if let Err(error) = result {
             self.close_video();
             return Err(format!("lav fallback: {error}"));
@@ -143,8 +148,8 @@ impl FileExplorerApp {
         let initial_rect = fit_video_rect(area_rect, initial_aspect);
         // Media Foundation reports unsupported containers asynchronously. Switch to the bundled
         // LAV graph as soon as that failure is visible instead of leaving a cached thumbnail.
-        self.retry_video_with_lav(path, initial_rect, scale, owner)?;
-        let opened = match self.ensure_video(path, initial_rect, scale) {
+        self.retry_video_with_lav(path, initial_rect, area_rect, scale, owner)?;
+        let opened = match self.ensure_video(path, initial_rect, area_rect, scale) {
             Ok(opened) => opened,
             Err(error) => {
                 self.draw_video_controls(ui, false);
@@ -164,7 +169,7 @@ impl FileExplorerApp {
         let video_rect = fit_video_rect(area_rect, aspect);
         let placement = if let Some(player) = self.video_player.as_mut() {
             player
-                .place(video_rect, scale, owner)
+                .place(video_rect, area_rect, scale, owner)
                 .map_err(|error| format!("place video: {error}"))
         } else {
             Err("video player is missing".to_string())
@@ -249,15 +254,21 @@ mod tests {
     }
 
     #[test]
-    fn video_rect_keeps_aspect_ratio_and_centers() {
+    fn video_rect_covers_area_keeps_aspect_ratio_and_centers() {
         let area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(200.0, 100.0));
         let wide = fit_video_rect(area, 16.0 / 9.0);
+        assert!((wide.width() - area.width()).abs() < 0.001);
+        assert!(wide.height() > area.height());
         assert!((wide.width() / wide.height() - 16.0 / 9.0).abs() < 0.001);
         assert!((wide.center().x - area.center().x).abs() < 0.001);
         assert!((wide.center().y - area.center().y).abs() < 0.001);
 
-        let tall = fit_video_rect(area, 9.0 / 16.0);
-        assert!(tall.width() < tall.height());
+        let tall_area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(100.0, 200.0));
+        let tall = fit_video_rect(tall_area, 9.0 / 16.0);
+        assert!((tall.height() - tall_area.height()).abs() < 0.001);
+        assert!(tall.width() > tall_area.width());
         assert!((tall.width() / tall.height() - 9.0 / 16.0).abs() < 0.001);
+        assert!((tall.center().x - tall_area.center().x).abs() < 0.001);
+        assert!((tall.center().y - tall_area.center().y).abs() < 0.001);
     }
 }
