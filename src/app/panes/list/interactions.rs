@@ -119,6 +119,15 @@ impl FileExplorerApp {
                 tab.selection_anchor = Some(index);
             }
         }
+        // Up/Down already follows the selected row into an open preview. Do the same for mouse
+        // selection. Skip double-click navigation: the indices belong to the old directory then.
+        let preview_click = if open_path.is_none() && open_file.is_none() {
+            let clicked = primary_index.or(secondary_index);
+            let tab = self.panes[pane_index].active_tab();
+            click_preview_focus(&tab.selected, tab.selection_anchor, clicked)
+        } else {
+            None
+        };
         if let Some(path) = open_path {
             let result = self.panes[pane_index].active_mut().navigate(path);
             if let Err(error) = result {
@@ -136,6 +145,9 @@ impl FileExplorerApp {
                     self.set_alert(crate::tf!("Could not open file: {}", error));
                 }
             }
+        }
+        if let Some(index) = preview_click {
+            self.sync_preview_with_selection(pane_index, index);
         }
         if let Some((path, pos, is_item)) = context_target {
             // Right-click acts on the whole selection (same as Explorer):
@@ -192,5 +204,37 @@ impl FileExplorerApp {
                 }
             }
         }
+    }
+}
+
+/// Focus row to preview after a mouse selection change: prefer the clicked row, then the
+/// surviving anchor, then the first remaining selected row.
+fn click_preview_focus(
+    selected: &BTreeSet<usize>,
+    anchor: Option<usize>,
+    clicked: Option<usize>,
+) -> Option<usize> {
+    clicked
+        .filter(|index| selected.contains(index))
+        .or_else(|| anchor.filter(|index| selected.contains(index)))
+        .or_else(|| selected.iter().copied().next())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::click_preview_focus;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn mouse_preview_focus_prefers_clicked_selected_row() {
+        let selected: BTreeSet<usize> = [1, 4, 7].into_iter().collect();
+        assert_eq!(click_preview_focus(&selected, Some(4), Some(7)), Some(7));
+        assert_eq!(click_preview_focus(&selected, Some(4), None), Some(4));
+    }
+
+    #[test]
+    fn mouse_preview_focus_skips_deselected_click() {
+        let selected: BTreeSet<usize> = [1].into_iter().collect();
+        assert_eq!(click_preview_focus(&selected, Some(7), Some(7)), Some(1));
     }
 }
