@@ -1,5 +1,5 @@
-//! Keyboard navigation of the file list: Up/Down move the focus, Shift+Up/Down resize the
-//! range selection from the same anchor used by Shift+Click.
+//! Keyboard navigation of the file list: Up/Down move the focus, PageUp/PageDown move it by a
+//! visible page, and Shift+arrow variants resize the range from the Shift+Click anchor.
 
 use crate::prelude::*;
 use crate::*;
@@ -8,6 +8,8 @@ use crate::*;
 pub(crate) const ARROW_REPEAT_DELAY: Duration = Duration::from_millis(300);
 /// Interval between repeated selection moves once an arrow key is held down.
 pub(crate) const ARROW_REPEAT_INTERVAL: Duration = Duration::from_millis(80);
+/// Fallback page size before the first list has been drawn.
+pub(crate) const DEFAULT_PAGE_ROWS: usize = 10;
 
 /// State of the currently held Up/Down key. `delta` is -1 for Up and 1 for Down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,8 +75,13 @@ pub(crate) fn next_pane_index(active: usize, len: usize) -> usize {
     }
 }
 
+/// Number of visible rows one PageUp/PageDown jumps, with a sane minimum for an undrawn list.
+pub(crate) fn page_step(visible_rows: usize, direction: isize) -> isize {
+    direction * visible_rows.max(1) as isize
+}
+
 /// Key events owned by file-list navigation. They must be removed before egui's focus pass,
-/// otherwise the sidebar buttons and scroll areas also react to Up/Down/Tab.
+/// otherwise the sidebar buttons and scroll areas also react to Up/Down/PageUp/PageDown/Tab.
 pub(crate) fn is_file_navigation_key(event: &egui::Event) -> bool {
     match event {
         egui::Event::Key {
@@ -83,7 +90,9 @@ pub(crate) fn is_file_navigation_key(event: &egui::Event) -> bool {
             modifiers,
             ..
         } if !modifiers.ctrl && !modifiers.alt => match key {
-            egui::Key::ArrowUp | egui::Key::ArrowDown => true,
+            egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::PageUp | egui::Key::PageDown => {
+                true
+            }
             egui::Key::Tab => !modifiers.shift,
             _ => false,
         },
@@ -253,6 +262,12 @@ impl FileExplorerApp {
         self.sync_preview_with_selection(pane, target);
     }
 
+    /// PageUp/PageDown jump by the number of rows currently visible in the active list.
+    pub(crate) fn move_selection_page(&mut self, direction: isize, shift: bool) {
+        let step = page_step(self.page_rows, direction);
+        self.move_selection(step, shift);
+    }
+
     /// Shared guard for keys that both file navigation and text widgets could claim.
     pub(crate) fn navigation_blocked(&self, filter_edit_focused: bool) -> bool {
         self.path_edit_focused
@@ -310,7 +325,7 @@ impl FileExplorerApp {
 mod tests {
     use super::{
         arrow_repeat_step, first_selected_visible, is_file_navigation_key, keyboard_selection,
-        next_pane_index, ARROW_REPEAT_DELAY, ARROW_REPEAT_INTERVAL,
+        next_pane_index, page_step, ARROW_REPEAT_DELAY, ARROW_REPEAT_INTERVAL,
     };
     use crate::prelude::*;
 
@@ -347,6 +362,13 @@ mod tests {
             arrow_repeat_step(Some(state), false, false, false, false, due + ARROW_REPEAT_INTERVAL);
         assert_eq!(delta, None);
         assert_eq!(cleared, None);
+    }
+
+    #[test]
+    fn page_step_moves_by_visible_rows() {
+        assert_eq!(page_step(12, 1), 12);
+        assert_eq!(page_step(12, -1), -12);
+        assert_eq!(page_step(0, 1), 1);
     }
 
     #[test]
@@ -428,6 +450,14 @@ mod tests {
         )));
         assert!(is_file_navigation_key(&event(
             egui::Key::ArrowDown,
+            egui::Modifiers::SHIFT
+        )));
+        assert!(is_file_navigation_key(&event(
+            egui::Key::PageUp,
+            egui::Modifiers::NONE
+        )));
+        assert!(is_file_navigation_key(&event(
+            egui::Key::PageDown,
             egui::Modifiers::SHIFT
         )));
         assert!(is_file_navigation_key(&event(

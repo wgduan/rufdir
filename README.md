@@ -39,6 +39,8 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 | `F2` | Rename the selected file/folder |
 | `Up` / `Down` | Move the selection one visible row in the active pane; hold to keep moving |
 | `Shift+Up` / `Shift+Down` | Extend or shrink the range selection from the current anchor |
+| `PageUp` / `PageDown` | Move the selection up/down by one visible page of rows |
+| `Shift+PageUp` / `Shift+PageDown` | Extend or shrink the range selection by one visible page |
 | `Backspace` | Go to the parent directory of the active pane |
 | `Tab` | Switch to the next pane, wrapping from the last one back to the first |
 | `Space` | Toggle a Quick Look preview of the selected file in the other pane |

@@ -17,8 +17,8 @@ impl eframe::App for FileExplorerApp {
         );
     }
 
-    /// Remove keys owned by file-list navigation before egui's focus pass. Otherwise Arrow Up/Down
-    /// also move focus through sidebar buttons and Tab walks widgets, visibly linking the sidebar.
+    /// Remove keys owned by file-list navigation before egui's focus pass. Otherwise Arrow Up/Down,
+    /// PageUp/PageDown and Tab also move focus through sidebar buttons, visibly linking the sidebar.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         if !raw_input.focused {
             return;

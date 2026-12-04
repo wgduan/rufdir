@@ -42,6 +42,7 @@ impl FileExplorerApp {
             _ => None,
         };
         let mut scrolled = false;
+        let mut visible_rows = 0usize;
         // Modifier keys on click: egui's modifier state in events is unreliable on Windows,
         // so read the physical keyboard state directly, consistent with the shortcuts.
         let (ctrl_click, shift_click) = ui.input(|input| {
@@ -144,6 +145,12 @@ impl FileExplorerApp {
                             Vec2::new(content_width, row_height),
                             egui::Sense::click_and_drag(),
                         );
+                        // PageUp/PageDown jump by the rows actually visible in the active list,
+                        // including partially shown rows at the edges of the scroll viewport.
+                        let clip = ui.clip_rect();
+                        if is_active && rect.top() < clip.bottom() && rect.bottom() > clip.top() {
+                            visible_rows += 1;
+                        }
                         if scroll_target == Some(index) {
                             ui.scroll_to_rect(rect, None);
                             scrolled = true;
@@ -353,6 +360,10 @@ impl FileExplorerApp {
                     }
                         });
                 });
+        }
+
+        if is_active {
+            self.page_rows = visible_rows.max(1);
         }
 
         if scrolled {

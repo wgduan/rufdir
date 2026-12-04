@@ -29,6 +29,8 @@ impl FileExplorerApp {
         const VK_RETURN: i32 = 0x0D;
         const VK_BACK: i32 = 0x08;
         const VK_TAB: i32 = 0x09;
+        const VK_PRIOR: i32 = 0x21; // PageUp
+        const VK_NEXT: i32 = 0x22; // PageDown
 
         // Polling needs continuous repaints (eframe repaints only on events by default).
         // 30ms is long enough to cover real key press durations without keeping the CPU busy when idle.
@@ -95,6 +97,8 @@ impl FileExplorerApp {
         let return_down = down(VK_RETURN);
         let backspace_down = down(VK_BACK);
         let tab_down = down(VK_TAB);
+        let page_up_down = down(VK_PRIOR);
+        let page_down_down = down(VK_NEXT);
 
         let delete_pressed = delete_down && !self.prev_delete_down;
         let copy_pressed = ctrl_c_down && !self.prev_ctrl_c_down;
@@ -109,12 +113,16 @@ impl FileExplorerApp {
         let return_pressed = return_down && !self.prev_return_down;
         let backspace_pressed = backspace_down && !self.prev_backspace_down;
         let tab_pressed = tab_down && !self.prev_tab_down;
+        let page_up_pressed = page_up_down && !self.prev_page_up_down;
+        let page_down_pressed = page_down_down && !self.prev_page_down_down;
         self.prev_f2_down = f2_down;
         self.prev_up_down = up_down;
         self.prev_down_down = down_down;
         self.prev_return_down = return_down;
         self.prev_backspace_down = backspace_down;
         self.prev_tab_down = tab_down;
+        self.prev_page_up_down = page_up_down;
+        self.prev_page_down_down = page_down_down;
         self.prev_delete_down = delete_down;
         self.prev_ctrl_c_down = ctrl_c_down;
         self.prev_ctrl_v_down = ctrl_v_down;
@@ -123,12 +131,12 @@ impl FileExplorerApp {
         self.prev_esc_down = esc_down;
         self.prev_space_down = space_down;
 
-        // Quick filter: only detect the "just pressed" rising edge of letter / digit keys (VK_0..9, VK_A..Z),
-        // polled with GetAsyncKeyState like the other shortcuts; Ctrl / Alt combinations do not trigger.
+        // Quick filter: only detect the "just pressed" rising edge of letter / digit keys,
+        // polled with GetAsyncKeyState like the other shortcuts.
         let alt_down = down(VK_MENU);
         // While the filter input is focused, file shortcuts yield to text editing (Ctrl+A / Ctrl/C etc.).
         let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
-        // Text inputs and dialogs own Backspace / Tab / arrow keys; drop any pending arrow repeat there.
+        // Text inputs and dialogs own navigation keys; drop any pending arrow repeat there.
         let navigation_blocked = self.navigation_blocked(filter_edit_focused);
         if navigation_blocked {
             self.arrow_repeat = None;
@@ -137,28 +145,7 @@ impl FileExplorerApp {
         if tab_pressed && !navigation_blocked && !ctrl_down && !alt_down && !shift_held {
             crate::app::navigation::consume_tab_focus(ctx);
         }
-        let mut typed: Option<char> = None;
-        for index in 0..36usize {
-            let virtual_key = if index < 10 {
-                0x30 + index as i32
-            } else {
-                0x41 + (index - 10) as i32
-            };
-            let pressed = down(virtual_key);
-            if pressed && !self.prev_alnum[index] && typed.is_none() {
-                typed = Some(if index < 10 {
-                    char::from(b'0' + index as u8)
-                } else {
-                    let letter = char::from(b'A' + (index - 10) as u8);
-                    if shift_held {
-                        letter
-                    } else {
-                        letter.to_ascii_lowercase()
-                    }
-                });
-            }
-            self.prev_alnum[index] = pressed;
-        }
+        let typed = self.poll_filter_keys(&down, shift_held);
 
         // Esc first closes the filter box and consumes this frame's Esc, so it does not also cancel cut / close a dialog.
         if esc_pressed && self.filter_open {
@@ -239,6 +226,13 @@ impl FileExplorerApp {
         // Tab moves to the next pane and wraps from the last one back to the first.
         if tab_pressed && !ctrl_down && !alt_down && !shift_held {
             self.focus_next_pane();
+            self.arrow_repeat = None;
+            return;
+        }
+
+        // PageUp/PageDown jump one visible page; Shift extends or shrinks the range selection.
+        if !ctrl_down && !alt_down && (page_up_pressed || page_down_pressed) {
+            self.move_selection_page(if page_up_pressed { -1 } else { 1 }, shift_held);
             self.arrow_repeat = None;
             return;
         }

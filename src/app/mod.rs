@@ -8,6 +8,7 @@ mod lifecycle;
 mod navigation;
 mod panes;
 mod preview;
+mod quick_filter;
 mod settings;
 mod shortcuts;
 mod sidebar;
@@ -121,10 +122,14 @@ pub(crate) struct FileExplorerApp {
     pub(crate) prev_return_down: bool,
     pub(crate) prev_backspace_down: bool,
     pub(crate) prev_tab_down: bool,
+    pub(crate) prev_page_up_down: bool,
+    pub(crate) prev_page_down_down: bool,
     /// Auto-repeat schedule while an arrow key is held down.
     pub(crate) arrow_repeat: Option<navigation::ArrowRepeat>,
     /// (pane, entry index) to scroll into view on the next draw after a keyboard selection change.
     pub(crate) scroll_to_selected: Option<(usize, usize)>,
+    /// Number of rows currently visible in the active file list, used by PageUp/PageDown.
+    pub(crate) page_rows: usize,
     /// Window position (outer top-left) and inner size, updated from the viewport each frame and written to config on exit.
     /// Keep the normal size from before maximizing, so unmaximizing on the next launch restores it.
     pub(crate) window_pos: Option<egui::Pos2>,

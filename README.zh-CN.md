@@ -39,6 +39,8 @@ English version: [README.md](README.md)　｜　帮助文档：[中文](HELP.zh-
 | `F2` | 重命名选中的文件 / 文件夹 |
 | `↑` / `↓` | 在当前栏按可见项上下移动选中项，按住可连续移动 |
 | `Shift+↑` / `Shift+↓` | 以当前锚点扩展或收缩连续选择 |
+| `PageUp` / `PageDown` | 在当前栏按可见行向上 / 向下翻一页 |
+| `Shift+PageUp` / `Shift+PageDown` | 以当前锚点按页扩展或收缩连续选择 |
 | `Backspace` | 当前栏返回上一级目录 |
 | `Tab` | 切换到右侧下一个文件列表栏，最后一栏回到第一栏 |
 | `Space` | 在另一栏切换选中文件的快速预览 |
