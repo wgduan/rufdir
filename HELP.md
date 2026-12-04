@@ -46,7 +46,7 @@ Highlights:
 
 ### 4.1 Browsing
 
-- **Double-click a folder** to enter it; **double-click a file** to open it with the default Windows application.
+- **Double-click a folder** to enter it; **double-click a file** to open it with the default Windows application. Pressing `Enter` on the selected item does the same.
 - **Address bar / breadcrumbs**: click a segment to navigate. Long paths are collapsed; click `…` to expand the hidden levels.
 - **Right-click a breadcrumb** to switch to an editable path field: type a full path and press `Enter` to navigate, or `Esc` to cancel.
 - Click a drive or favorite in the sidebar to jump there; when collapsed, pick one from the rail's popup menu.
@@ -110,10 +110,11 @@ Seven system folders are created on first launch; the six user folders follow Wi
 
 ### 4.10 Quick Look Preview
 
-1. Select a **file** (folders are skipped) in a pane and press `Space`. A preview tab opens in the other pane, which becomes active.
+1. Select a **file** (folders are skipped) in a pane and press `Space`. A preview tab opens in the other pane while the file list keeps the focus.
 2. Common text/source files are shown as selectable plain text; images and videos are rendered from a Windows Shell thumbnail (a first frame for videos). Other file types show a short "no preview" hint.
-3. Press `Space` again or `Esc` to close the preview and return to the original pane. Middle-clicking the preview tab closes it too.
-4. Only one preview tab is kept per pane; opening another file replaces it. Preview tabs are never saved to `config.ini`.
+3. With the preview open, `Up`/`Down` still change the selection in the file pane and the preview follows the focused item; `Enter` opens that item and `Space` toggles its preview.
+4. Press `Space` again or `Esc` to close the preview. Middle-clicking the preview tab closes it too.
+5. Only one preview tab is kept per pane; opening another file replaces it. Preview tabs are never saved to `config.ini`.
 
 ## 5. Personalization
 
@@ -159,7 +160,7 @@ Tick "Show hidden / system files" in the File list section at the bottom of the 
 | `Y` / `N` | Confirm / cancel in the permanent-delete dialog |
 | Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
 | `Esc` | Close the quick filter first; otherwise close a preview, cancel a drag, clear cut markers, or close/cancel dialogs |
-| `Enter` | Navigate from the address bar; equals "Copy" in the drag-and-drop dialog, or "Rename" when names collide |
+| `Enter` | Open the selected folder/file (same as double-click); navigate from the address bar; equals "Copy" in the drag-and-drop dialog, or "Rename" when names collide |
 | Double-click / middle-click / right-click | Enter or open / close a tab / context menu |
 
 File shortcuts are suspended while editing the address bar or filter box, and while a dialog is open.

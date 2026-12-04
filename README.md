@@ -14,7 +14,7 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 
 - **Multi-pane layout** — horizontal or vertical split; add/remove panes from the toolbar. Each pane has its own independent tabs.
 - **Tabs** — middle-click a tab to close it, double-click the empty tab-bar area to create a new one, right-click a tab to add its folder to favorites. Tab width is clamped so labels stay readable.
-- **Quick Look preview** — select a file and press `Space` to open a preview tab in the other pane. Text files are shown as selectable text; images and videos use the Windows Shell thumbnail provider (a first frame for videos). Press `Space` again or `Esc` to close the preview; middle-clicking the preview tab also closes it. Preview tabs are transient and are not saved in the config.
+- **Quick Look preview** — select a file and press `Space` to open a preview tab in the other pane while the file list keeps the focus. Text files are shown as selectable text; images and videos use the Windows Shell thumbnail provider (a first frame for videos). With the preview open, `Up`/`Down` change the selection in the file pane and the preview follows the focused item; `Enter` and `Space` still act on that item. Press `Space` again or `Esc` to close the preview; middle-clicking the preview tab also closes it. Preview tabs are transient and are not saved in the config.
 - **Collapsible sidebar** — drive list and favorites; collapse it into a narrow icon rail and open each as a popup menu. The collapsed state is remembered. Drag a favorite up or down in the expanded sidebar to reorder it; the new order is saved.
 - **Drag and drop** — drag files/folders onto another pane, onto a folder row, or onto a breadcrumb segment to drop into that subdirectory. A confirmation dialog offers **Copy / Move / Cancel** (Copy is the default, so Enter copies); when the destination already contains a name, it lists the conflicts and offers **Overwrite / Rename** instead, with Rename as the default. Press **Esc** mid-drag to cancel.
 - **Rename** — right-click a single file/folder and choose **Rename**, or press `F2`. An inline edit box appears on the selected item with the name preselected (extension kept); press `Enter` to apply or click **×** / press `Esc` to cancel. Open tabs, favorites and the current view follow the new name automatically.
@@ -35,6 +35,7 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 | `Ctrl+A` | Select all items in the active pane (only visible items while filtering) |
 | `Delete` | Move selection to the Recycle Bin |
 | `Shift+Delete` | Permanently delete selection (with confirmation) |
+| `Enter` | Open the selected folder/file, same as double-clicking it |
 | `F2` | Rename the selected file/folder |
 | `Up` / `Down` | Move the selection one visible row in the active pane |
 | `Shift+Up` / `Shift+Down` | Extend or shrink the range selection from the current anchor |

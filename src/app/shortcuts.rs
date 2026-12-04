@@ -75,6 +75,7 @@ impl FileExplorerApp {
         const VK_MENU: i32 = 0x12; // Alt
         const VK_UP: i32 = 0x26;
         const VK_DOWN: i32 = 0x28;
+        const VK_RETURN: i32 = 0x0D;
 
         // Polling needs continuous repaints (eframe repaints only on events by default).
         // 30ms is long enough to cover real key press durations without keeping the CPU busy when idle.
@@ -138,6 +139,7 @@ impl FileExplorerApp {
         let f2_down = down(VK_F2);
         let up_down = down(VK_UP);
         let down_down = down(VK_DOWN);
+        let return_down = down(VK_RETURN);
 
         let delete_pressed = delete_down && !self.prev_delete_down;
         let copy_pressed = ctrl_c_down && !self.prev_ctrl_c_down;
@@ -149,9 +151,11 @@ impl FileExplorerApp {
         let f2_pressed = f2_down && !self.prev_f2_down;
         let up_pressed = up_down && !self.prev_up_down;
         let down_pressed = down_down && !self.prev_down_down;
+        let return_pressed = return_down && !self.prev_return_down;
         self.prev_f2_down = f2_down;
         self.prev_up_down = up_down;
         self.prev_down_down = down_down;
+        self.prev_return_down = return_down;
         self.prev_delete_down = delete_down;
         self.prev_ctrl_c_down = ctrl_c_down;
         self.prev_ctrl_v_down = ctrl_v_down;
@@ -255,6 +259,12 @@ impl FileExplorerApp {
                 self.drag_payload = None;
                 self.set_info(crate::tr("Drag canceled (Esc)").to_string());
             }
+            return;
+        }
+
+        // Enter opens the selected row just like a double-click; the edit/dialog cases above yield first.
+        if return_pressed && !ctrl_down && !alt_down && !shift_held {
+            self.open_selected_item();
             return;
         }
 

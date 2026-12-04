@@ -111,10 +111,13 @@ pub(crate) struct FileExplorerApp {
     pub(crate) preview_textures: HashMap<PathBuf, egui::TextureHandle>,
     /// Pane to return to when the current preview tab is closed.
     pub(crate) preview_return_pane: Option<usize>,
+    /// Pane currently showing the preview tab; the originating file pane stays active.
+    pub(crate) preview_pane: Option<usize>,
     pub(crate) prev_space_down: bool,
     /// Rising-edge state of Up/Down, used for keyboard navigation of the active file list.
     pub(crate) prev_up_down: bool,
     pub(crate) prev_down_down: bool,
+    pub(crate) prev_return_down: bool,
     /// (pane, entry index) to scroll into view on the next draw after a keyboard selection change.
     pub(crate) scroll_to_selected: Option<(usize, usize)>,
     /// Window position (outer top-left) and inner size, updated from the viewport each frame and written to config on exit.

@@ -35,7 +35,9 @@ impl FileExplorerApp {
         if self.panes.len() < 2 {
             return;
         }
-        let target = 1 - source_pane;
+        let Some(target) = (0..self.panes.len()).find(|&index| index != source_pane) else {
+            return;
+        };
         // Space again on the same file closes the preview, matching QuickLook.
         if self.panes[target].active_tab().source == TabSource::Preview
             && self.panes[target].active_tab().path == file
@@ -60,7 +62,8 @@ impl FileExplorerApp {
         pane.tabs.push(Tab::preview(file));
         pane.active = pane.tabs.len() - 1;
         self.preview_return_pane = Some(source_pane);
-        self.active_pane = target;
+        // The file list keeps the focus: Enter, Space and Up/Down still act on the selected file.
+        self.preview_pane = Some(target);
     }
 
     /// Esc while any pane has an active preview: close it and restore the originating pane.
@@ -85,11 +88,56 @@ impl FileExplorerApp {
         }
         let was_active = self.panes[pane_index].active == index;
         self.panes[pane_index].close_tab(index);
+        self.preview_pane = None;
         if was_active {
             if let Some(return_pane) = self.preview_return_pane.take() {
                 self.active_pane = return_pane.min(self.panes.len() - 1);
             }
+        } else {
+            // The file pane already has the focus; just forget the closed preview.
+            self.preview_return_pane = None;
         }
+    }
+
+    /// While the preview is open, follow the keyboard focus in its originating file pane.
+    /// The file pane keeps the focus, so only the preview tab's target changes here.
+    pub(crate) fn sync_preview_with_selection(&mut self, source_pane: usize, focus_index: usize) {
+        if self.preview_return_pane != Some(source_pane) {
+            return;
+        }
+        let Some(target_pane) = self.preview_pane else {
+            return;
+        };
+        if target_pane >= self.panes.len()
+            || self.panes[target_pane].active_tab().source != TabSource::Preview
+        {
+            return;
+        }
+        let Some((path, is_dir)) = self.panes[source_pane]
+            .active_tab()
+            .entries
+            .get(focus_index)
+            .map(|entry| (entry.path.clone(), entry.is_dir))
+        else {
+            let index = self.panes[target_pane].active;
+            self.close_preview_tab(target_pane, index);
+            return;
+        };
+        if self.panes[target_pane].active_tab().path == path {
+            return;
+        }
+        if is_dir {
+            self.previews.insert(path.clone(), PreviewData::Unsupported);
+        } else if !self.previews.contains_key(&path) && self.preview_pending.insert(path.clone()) {
+            let _ = self.preview_req_tx.send(path.clone());
+            self.previews.insert(path.clone(), PreviewData::Loading);
+        }
+        let tab = self.panes[target_pane].active_mut();
+        tab.path = path.clone();
+        tab.path_input = path.to_string_lossy().into_owned();
+        tab.title = format!("{} - {}", crate::tr("Preview"), title_of(&path));
+        tab.history = vec![path];
+        tab.history_index = 0;
     }
 
     /// Draw the active preview tab's content in place of the file list.
@@ -123,10 +171,7 @@ impl FileExplorerApp {
             PreviewData::Image { .. } | PreviewData::Video { .. } => {
                 if !self.preview_textures.contains_key(&path) {
                     if let Some((rgba, width, height)) = data.image_bytes() {
-                        let image = egui::ColorImage::from_rgba_unmultiplied(
-                            [width, height],
-                            rgba,
-                        );
+                        let image = egui::ColorImage::from_rgba_unmultiplied([width, height], rgba);
                         let texture = ui.ctx().load_texture(
                             format!("preview://{}", path.to_string_lossy()),
                             image,
