@@ -15,6 +15,8 @@ impl FileExplorerApp {
             self.draw_preview(pane_index, ui);
             return FileListOutcome::default();
         }
+        // A keyboard action hides the hover fill under the stationary pointer until the mouse moves.
+        let suppress_hover = self.file_hover_suppressed;
         let mut open_path = None;
         let mut open_file = None;
         let mut context_target = None;
@@ -158,7 +160,7 @@ impl FileExplorerApp {
                         let visuals = ui.visuals();
                         let background = if selected {
                             visuals.selection.bg_fill
-                        } else if response.hovered() {
+                        } else if response.hovered() && !suppress_hover {
                             visuals.widgets.hovered.weak_bg_fill
                         } else if display_index % 2 == 1 {
                             visuals.faint_bg_color

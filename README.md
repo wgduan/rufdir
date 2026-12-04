@@ -47,7 +47,7 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 | Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
 | `Esc` | Close the quick filter; otherwise close a preview, cancel a drag, clear cut markers, or close/confirm dialogs |
 
-Shortcuts are ignored while the address bar or the quick-filter box is being edited, or a dialog is open.
+Shortcuts are ignored while the address bar or the quick-filter box is being edited, or a dialog is open. Row hover highlighting is hidden after keyboard navigation until the mouse moves again.
 
 ## Building
 

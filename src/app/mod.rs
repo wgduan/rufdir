@@ -132,6 +132,8 @@ pub(crate) struct FileExplorerApp {
     pub(crate) scroll_to_selected: Option<(usize, usize)>,
     /// Number of rows currently visible in the active file list, used by PageUp/PageDown.
     pub(crate) page_rows: usize,
+    /// Hide the stationary mouse's row hover highlight after keyboard navigation until the pointer moves again.
+    pub(crate) file_hover_suppressed: bool,
     /// Window position (outer top-left) and inner size, updated from the viewport each frame and written to config on exit.
     /// Keep the normal size from before maximizing, so unmaximizing on the next launch restores it.
     pub(crate) window_pos: Option<egui::Pos2>,

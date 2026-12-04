@@ -126,6 +126,7 @@ impl FileExplorerApp {
             arrow_repeat: None,
             scroll_to_selected: None,
             page_rows: crate::app::navigation::DEFAULT_PAGE_ROWS,
+            file_hover_suppressed: false,
             pending_permanent_delete: None,
             pending_transfer: None,
             pending_rename: None,

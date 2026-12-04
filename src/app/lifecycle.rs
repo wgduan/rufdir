@@ -17,15 +17,24 @@ impl eframe::App for FileExplorerApp {
         );
     }
 
-    /// Remove keys owned by file-list navigation before egui's focus pass. Otherwise Arrow Up/Down,
-    /// PageUp/PageDown and Tab also move focus through sidebar buttons, visibly linking the sidebar.
+    /// Hide the stationary mouse's hover highlight after keyboard file navigation, and remove keys
+    /// owned by file-list navigation before egui's focus pass. Otherwise Arrow Up/Down, PageUp/
+    /// PageDown and Tab also move focus through sidebar buttons, visibly linking the sidebar.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // Pointer movement always re-enables hover; a key press in the same frame wins because it
+        // is handled after this reset.
+        if crate::app::state::pointer_moved(raw_input) {
+            self.file_hover_suppressed = false;
+        }
         if !raw_input.focused {
             return;
         }
         let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
         if self.navigation_blocked(filter_edit_focused) {
             return;
+        }
+        if crate::app::state::key_pressed(raw_input) {
+            self.file_hover_suppressed = true;
         }
         raw_input
             .events

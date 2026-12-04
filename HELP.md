@@ -167,7 +167,7 @@ Tick "Show hidden / system files" in the File list section at the bottom of the 
 | `Enter` | Open the selected folder/file (same as double-click); navigate from the address bar; equals "Copy" in the drag-and-drop dialog, or "Rename" when names collide |
 | Double-click / middle-click / right-click | Enter or open / close a tab / context menu |
 
-File shortcuts are suspended while editing the address bar or filter box, and while a dialog is open.
+File shortcuts are suspended while editing the address bar or filter box, and while a dialog is open. After keyboard navigation, row hover highlighting stays hidden until the mouse moves again.
 
 ## 7. About Dialog
 

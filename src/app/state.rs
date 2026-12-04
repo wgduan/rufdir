@@ -1,6 +1,26 @@
 use crate::prelude::*;
 use crate::*;
 
+/// Whether the raw input contains an actual pointer movement. `MouseMoved` is optional in egui
+/// integrations, so accept both it and `PointerMoved`.
+pub(crate) fn pointer_moved(input: &egui::RawInput) -> bool {
+    input.events.iter().any(|event| {
+        matches!(
+            event,
+            egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)
+        )
+    })
+}
+
+/// Whether the raw input contains a key press. Key events arrive before egui's focus pass, so
+/// keyboard navigation can hide the row hover highlight before the file list is drawn.
+pub(crate) fn key_pressed(input: &egui::RawInput) -> bool {
+    input
+        .events
+        .iter()
+        .any(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
+}
+
 impl FileExplorerApp {
     /// Record an ordinary operation result: not shown in the bottom status bar, and clears the previous warning / error.
     pub(crate) fn set_info(&mut self, message: impl Into<String>) {
@@ -181,4 +201,43 @@ impl FileExplorerApp {
         }
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{key_pressed, pointer_moved};
+
+    #[test]
+    fn pointer_events_are_detected() {
+        let mut input = egui::RawInput::default();
+        assert!(!pointer_moved(&input));
+        input.events.push(egui::Event::PointerMoved(egui::pos2(1.0, 2.0)));
+        assert!(pointer_moved(&input));
+
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::MouseMoved(egui::vec2(1.0, 2.0)));
+        assert!(pointer_moved(&input));
+    }
+
+    #[test]
+    fn key_press_events_are_detected() {
+        let mut input = egui::RawInput::default();
+        assert!(!key_pressed(&input));
+        input.events.push(egui::Event::Key {
+            key: egui::Key::ArrowDown,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        assert!(!key_pressed(&input));
+        input.events.push(egui::Event::Key {
+            key: egui::Key::ArrowDown,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        assert!(key_pressed(&input));
+    }
 }
