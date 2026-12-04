@@ -18,9 +18,9 @@ fn format_time(seconds: f64) -> String {
     }
 }
 
-/// Fill the preview direction that matches the video's longer side, without cropping.
-/// Landscape videos fill the full width; portrait videos fill the full height. The shorter
-/// side stays fully visible, falling back to a plain contain fit when it would overflow.
+/// Always fill the preview direction matching the video's longer side.
+/// Landscape videos fill the full width; portrait videos fill the full height. When the shorter
+/// side overflows, the native playback window region crops it instead of shrinking the long side.
 fn fit_video_rect(area: egui::Rect, aspect: f32) -> egui::Rect {
     let aspect = if aspect.is_finite() && aspect > 0.0 {
         aspect.clamp(0.1, 10.0)
@@ -32,17 +32,9 @@ fn fit_video_rect(area: egui::Rect, aspect: f32) -> egui::Rect {
     if aspect >= 1.0 {
         size.x = area_size.x;
         size.y = size.x / aspect;
-        if size.y > area_size.y {
-            size.y = area_size.y;
-            size.x = size.y * aspect;
-        }
     } else {
         size.y = area_size.y;
         size.x = size.y * aspect;
-        if size.x > area_size.x {
-            size.x = area_size.x;
-            size.y = size.x / aspect;
-        }
     }
     let min = egui::pos2(
         area.left() + (area.width() - size.x) * 0.5,
@@ -265,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn video_rect_fills_long_side_without_cropping() {
+    fn video_rect_always_fills_long_side() {
         let tall_area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(100.0, 200.0));
         let landscape = fit_video_rect(tall_area, 16.0 / 9.0);
         assert!((landscape.width() - tall_area.width()).abs() < 0.001);
@@ -282,16 +274,16 @@ mod tests {
         assert!((portrait.center().x - wide_area.center().x).abs() < 0.001);
         assert!((portrait.center().y - wide_area.center().y).abs() < 0.001);
 
-        // A short/wide pane cannot fit a landscape frame by width, so fall back to contain.
-        let contained = fit_video_rect(wide_area, 16.0 / 9.0);
-        assert!((contained.height() - wide_area.height()).abs() < 0.001);
-        assert!(contained.width() < wide_area.width());
-        assert!((contained.width() / contained.height() - 16.0 / 9.0).abs() < 0.001);
+        // A short/wide pane still fills by width; the overflow is handled by the clip region.
+        let clipped = fit_video_rect(wide_area, 16.0 / 9.0);
+        assert!((clipped.width() - wide_area.width()).abs() < 0.001);
+        assert!(clipped.height() > wide_area.height());
+        assert!((clipped.width() / clipped.height() - 16.0 / 9.0).abs() < 0.001);
 
-        // A narrow/tall pane cannot fit a portrait frame by height, so fall back to contain.
-        let contained = fit_video_rect(tall_area, 9.0 / 16.0);
-        assert!((contained.width() - tall_area.width()).abs() < 0.001);
-        assert!(contained.height() < tall_area.height());
-        assert!((contained.width() / contained.height() - 9.0 / 16.0).abs() < 0.001);
+        // A narrow/tall pane still fills by height; the overflow is clipped the same way.
+        let clipped = fit_video_rect(tall_area, 9.0 / 16.0);
+        assert!((clipped.height() - tall_area.height()).abs() < 0.001);
+        assert!(clipped.width() > tall_area.width());
+        assert!((clipped.width() / clipped.height() - 9.0 / 16.0).abs() < 0.001);
     }
 }
