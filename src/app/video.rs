@@ -5,7 +5,40 @@ use crate::*;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 const CONTROLS_HEIGHT: f32 = 28.0;
-const VOLUME_GROUP_WIDTH: f32 = 96.0;
+const GAP: f32 = 5.0;
+const PLAY_WIDTH: f32 = 22.0;
+const PLAY_HEIGHT: f32 = 20.0;
+const SLIDER_HEIGHT: f32 = 18.0;
+const VOLUME_ICON_WIDTH: f32 = 18.0;
+const VOLUME_ICON_HEIGHT: f32 = 20.0;
+const VOLUME_SLIDER_WIDTH: f32 = 60.0;
+const VOLUME_INNER_GAP: f32 = 4.0;
+const VOLUME_GROUP_WIDTH: f32 = VOLUME_ICON_WIDTH + VOLUME_INNER_GAP + VOLUME_SLIDER_WIDTH;
+
+/// Split the control strip into exact rectangles: play on the left, volume on the right,
+/// seek slider filling everything between them. egui's `add_sized` cannot resize a Slider
+/// because the widget always uses `spacing.slider_width`, so the caller must size it too.
+fn control_rects(row: egui::Rect) -> (egui::Rect, egui::Rect, egui::Rect) {
+    let center_y = row.center().y;
+    let play = egui::Rect::from_min_size(
+        egui::pos2(row.left(), center_y - PLAY_HEIGHT * 0.5),
+        Vec2::new(PLAY_WIDTH, PLAY_HEIGHT),
+    );
+    let volume = egui::Rect::from_min_size(
+        egui::pos2(
+            row.right() - VOLUME_GROUP_WIDTH,
+            center_y - VOLUME_ICON_HEIGHT * 0.5,
+        ),
+        Vec2::new(VOLUME_GROUP_WIDTH, VOLUME_ICON_HEIGHT),
+    );
+    let seek_left = play.right() + GAP;
+    let seek_width = (volume.left() - GAP - seek_left).max(40.0);
+    let seek = egui::Rect::from_min_size(
+        egui::pos2(seek_left, center_y - SLIDER_HEIGHT * 0.5),
+        Vec2::new(seek_width, SLIDER_HEIGHT),
+    );
+    (play, seek, volume)
+}
 
 fn format_time(seconds: f64) -> String {
     let total = seconds.max(0.0) as u64;
@@ -228,7 +261,11 @@ impl FileExplorerApp {
     /// Draw the video at its native aspect ratio and put the controls at the very bottom.
     /// Returns the DirectShow failure reason so the caller can show the cached thumbnail and a
     /// precise hint. The controls are always drawn: disabled when no player is available.
-    pub(crate) fn draw_video_preview(&mut self, ui: &mut egui::Ui, path: &Path) -> Result<(), String> {
+    pub(crate) fn draw_video_preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        path: &Path,
+    ) -> Result<(), String> {
         self.poll_video();
         let fallback_aspect = self
             .previews
@@ -261,7 +298,11 @@ impl FileExplorerApp {
                 return Err(error);
             }
         };
-        if let Some(code) = self.video_player.as_ref().and_then(|player| player.failure()) {
+        if let Some(code) = self
+            .video_player
+            .as_ref()
+            .and_then(|player| player.failure())
+        {
             let error = format!("media engine error: {code}");
             self.close_video();
             self.draw_video_controls(ui, false);
@@ -303,69 +344,80 @@ impl FileExplorerApp {
             .video_player
             .as_ref()
             .map_or(false, |player| player.is_playing());
-        const GAP: f32 = 5.0;
-        ui.horizontal(|ui| {
-            let toggle = draw_play_pause_icon(ui, playing, enabled);
-            if toggle.clicked() {
-                if let Some(player) = self.video_player.as_mut() {
-                    if playing {
-                        let _ = player.pause();
-                    } else {
-                        let _ = player.play();
-                    }
+        let row_rect = ui.available_rect_before_wrap();
+        let (row_rect, _) = ui.allocate_exact_size(row_rect.size(), egui::Sense::hover());
+        let (play_rect, seek_rect, volume_rect) = control_rects(row_rect);
+
+        let toggle = ui
+            .allocate_new_ui(egui::UiBuilder::new().max_rect(play_rect), |ui| {
+                draw_play_pause_icon(ui, playing, enabled)
+            })
+            .inner;
+        if toggle.clicked() {
+            if let Some(player) = self.video_player.as_mut() {
+                if playing {
+                    let _ = player.pause();
+                } else {
+                    let _ = player.play();
                 }
             }
-            ui.add_space(GAP);
-            let seek_width = (ui.available_width() - VOLUME_GROUP_WIDTH - GAP).max(40.0);
-            let (position, duration) = self.video_player.as_ref().map_or((0.0, 0.0), |player| {
-                (player.position_secs(), player.duration_secs())
-            });
-            let mut seek = position;
-            let slider = egui::Slider::new(&mut seek, 0.0..=duration.max(1.0)).show_value(false);
-            let response = ui
-                .add_enabled_ui(enabled, |ui| {
-                    ui.add_sized(Vec2::new(seek_width, 18.0), slider)
-                })
-                .inner;
-            if response.changed() {
-                if let Some(player) = self.video_player.as_mut() {
-                    let _ = player.seek_secs(seek);
-                }
-            }
-            response.on_hover_text(format!("{} / {}", format_time(seek), format_time(duration)));
-            ui.add_space(GAP);
-            self.draw_volume_group(ui, enabled);
+        }
+
+        let (position, duration) = self.video_player.as_ref().map_or((0.0, 0.0), |player| {
+            (player.position_secs(), player.duration_secs())
         });
+        let mut seek = position;
+        let slider = egui::Slider::new(&mut seek, 0.0..=duration.max(1.0)).show_value(false);
+        let previous_width = ui.spacing().slider_width;
+        ui.spacing_mut().slider_width = seek_rect.width();
+        let response = ui
+            .add_enabled_ui(enabled, |ui| ui.put(seek_rect, slider))
+            .inner;
+        ui.spacing_mut().slider_width = previous_width;
+        if response.changed() {
+            if let Some(player) = self.video_player.as_mut() {
+                let _ = player.seek_secs(seek);
+            }
+        }
+        response.on_hover_text(format!("{} / {}", format_time(seek), format_time(duration)));
+
+        self.draw_volume_group(ui, volume_rect, enabled);
     }
 
     /// Right-aligned speaker icon plus a draggable 0..1 slider. The value only changes this
     /// preview's backend volume; it never writes the system mixer.
-    fn draw_volume_group(&mut self, ui: &mut egui::Ui, enabled: bool) {
-        const SLIDER_WIDTH: f32 = 60.0;
-        let (group_rect, _) = ui.allocate_exact_size(
-            Vec2::new(VOLUME_GROUP_WIDTH, 20.0),
-            egui::Sense::hover(),
-        );
+    fn draw_volume_group(&mut self, ui: &mut egui::Ui, group_rect: egui::Rect, enabled: bool) {
         let mut changed = None;
         let initial = self.video_volume;
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(group_rect), |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut volume = initial;
-                let slider = egui::Slider::new(&mut volume, 0.0..=1.0).show_value(false);
-                let response = ui
-                    .add_enabled_ui(enabled, |ui| {
-                        ui.add_sized(Vec2::new(SLIDER_WIDTH, 18.0), slider)
-                    })
-                    .inner;
-                if response.changed() {
-                    changed = Some(volume);
-                }
-                response.on_hover_text(format!("{}%", (volume * 100.0).round() as i32));
-                ui.add_space(4.0);
-                let (icon_rect, _) =
-                    ui.allocate_exact_size(Vec2::new(18.0, 20.0), egui::Sense::hover());
-                draw_volume_icon(ui, icon_rect, volume, enabled);
-            });
+            let center_y = group_rect.center().y;
+            let slider_rect = egui::Rect::from_min_size(
+                egui::pos2(
+                    group_rect.right() - VOLUME_SLIDER_WIDTH,
+                    center_y - SLIDER_HEIGHT * 0.5,
+                ),
+                Vec2::new(VOLUME_SLIDER_WIDTH, SLIDER_HEIGHT),
+            );
+            let icon_rect = egui::Rect::from_min_size(
+                egui::pos2(
+                    slider_rect.left() - VOLUME_INNER_GAP - VOLUME_ICON_WIDTH,
+                    center_y - VOLUME_ICON_HEIGHT * 0.5,
+                ),
+                Vec2::new(VOLUME_ICON_WIDTH, VOLUME_ICON_HEIGHT),
+            );
+            let mut volume = initial;
+            let slider = egui::Slider::new(&mut volume, 0.0..=1.0).show_value(false);
+            let previous_width = ui.spacing().slider_width;
+            ui.spacing_mut().slider_width = VOLUME_SLIDER_WIDTH;
+            let response = ui
+                .add_enabled_ui(enabled, |ui| ui.put(slider_rect, slider))
+                .inner;
+            ui.spacing_mut().slider_width = previous_width;
+            if response.changed() {
+                changed = Some(volume);
+            }
+            response.on_hover_text(format!("{}%", (volume * 100.0).round() as i32));
+            draw_volume_icon(ui, icon_rect, volume, enabled);
         });
         if let Some(volume) = changed {
             self.video_volume = volume.clamp(0.0, 1.0);
@@ -384,7 +436,7 @@ impl FileExplorerApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{fit_video_rect, format_time};
+    use super::{control_rects, fit_video_rect, format_time, GAP, PLAY_WIDTH, VOLUME_GROUP_WIDTH};
     use crate::prelude::Vec2;
 
     #[test]
@@ -393,6 +445,39 @@ mod tests {
         assert_eq!(format_time(9.9), "00:09");
         assert_eq!(format_time(65.0), "01:05");
         assert_eq!(format_time(3661.0), "01:01:01");
+    }
+
+    #[test]
+    fn controls_split_full_row_with_volume_right_aligned() {
+        let row = egui::Rect::from_min_size(egui::pos2(10.0, 100.0), Vec2::new(400.0, 28.0));
+        let (play, seek, volume) = control_rects(row);
+        assert!((play.width() - PLAY_WIDTH).abs() < 0.001);
+        assert!((play.left() - row.left()).abs() < 0.001);
+        assert!((volume.right() - row.right()).abs() < 0.001);
+        assert!((volume.width() - VOLUME_GROUP_WIDTH).abs() < 0.001);
+        assert!((seek.left() - play.right() - GAP).abs() < 0.001);
+        assert!((volume.left() - seek.right() - GAP).abs() < 0.001);
+        assert!(
+            (seek.width() - (row.width() - PLAY_WIDTH - VOLUME_GROUP_WIDTH - GAP * 2.0)).abs()
+                < 0.001
+        );
+    }
+
+    #[test]
+    fn slider_put_uses_configured_width() {
+        egui::__run_test_ui(|ui| {
+            let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(250.0, 18.0));
+            let mut value = 0.5_f64;
+            let previous = ui.spacing().slider_width;
+            ui.spacing_mut().slider_width = rect.width();
+            let response = ui.put(
+                rect,
+                egui::Slider::new(&mut value, 0.0..=1.0).show_value(false),
+            );
+            ui.spacing_mut().slider_width = previous;
+            assert!((response.rect.width() - rect.width()).abs() < 0.001);
+            assert!((response.rect.left() - rect.left()).abs() < 0.001);
+        });
     }
 
     #[test]
