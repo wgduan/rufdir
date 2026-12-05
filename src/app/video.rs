@@ -48,6 +48,24 @@ fn playback_finished(position: f64, duration: f64) -> bool {
     duration > 0.0 && position >= duration - 0.05
 }
 
+/// What a single play/pause toggle does. A finished video restarts from zero on the next play.
+#[derive(PartialEq, Eq, Debug)]
+enum ToggleAction {
+    Pause,
+    Restart,
+    Play,
+}
+
+fn toggle_action(playing: bool, at_end: bool) -> ToggleAction {
+    if playing && !at_end {
+        ToggleAction::Pause
+    } else if at_end {
+        ToggleAction::Restart
+    } else {
+        ToggleAction::Play
+    }
+}
+
 /// Returns the new volume and, when muting, the level to restore later.
 fn toggle_mute(volume: f32, last_volume: f32) -> (f32, Option<f32>) {
     if volume > 0.0 {
@@ -214,6 +232,7 @@ impl FileExplorerApp {
 
     /// Release the current video graph before switching preview file or closing the tab.
     pub(crate) fn close_video(&mut self) {
+        crate::platform::windows_video::take_video_clicks();
         if let Some(mut player) = self.video_player.take() {
             player.hide();
         }
@@ -221,6 +240,7 @@ impl FileExplorerApp {
     }
 
     pub(crate) fn hide_video(&mut self) {
+        crate::platform::windows_video::take_video_clicks();
         if let Some(player) = self.video_player.as_mut() {
             player.hide();
         }
@@ -389,16 +409,7 @@ impl FileExplorerApp {
             })
             .inner;
         if toggle.clicked() {
-            if let Some(player) = self.video_player.as_mut() {
-                if show_playing {
-                    let _ = player.pause();
-                } else {
-                    if at_end {
-                        let _ = player.seek_secs(0.0);
-                    }
-                    let _ = player.play();
-                }
-            }
+            self.toggle_playback();
         }
 
         let mut seek = position;
@@ -480,9 +491,38 @@ impl FileExplorerApp {
         }
     }
 
+    /// Toggle play/pause for the active player. At the end of playback, restart from zero.
+    /// Shared by the control-strip button and clicks on the native video surface.
+    fn toggle_playback(&mut self) {
+        let (playing, at_end) = self.video_player.as_ref().map_or((false, false), |player| {
+            (
+                player.is_playing(),
+                playback_finished(player.position_secs(), player.duration_secs()),
+            )
+        });
+        if let Some(player) = self.video_player.as_mut() {
+            match toggle_action(playing, at_end) {
+                ToggleAction::Pause => {
+                    let _ = player.pause();
+                }
+                ToggleAction::Restart => {
+                    let _ = player.seek_secs(0.0);
+                    let _ = player.play();
+                }
+                ToggleAction::Play => {
+                    let _ = player.play();
+                }
+            }
+        }
+    }
+
     fn poll_video(&mut self) {
         if let Some(player) = self.video_player.as_mut() {
             player.poll();
+        }
+        let clicks = crate::platform::windows_video::take_video_clicks();
+        for _ in 0..clicks {
+            self.toggle_playback();
         }
     }
 }
@@ -490,8 +530,8 @@ impl FileExplorerApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        control_rects, fit_video_rect, format_time, playback_finished, toggle_mute, GAP,
-        PLAY_WIDTH, VOLUME_GROUP_WIDTH, VOLUME_LEFT_GAP,
+        control_rects, fit_video_rect, format_time, playback_finished, toggle_action, toggle_mute,
+        ToggleAction, GAP, PLAY_WIDTH, VOLUME_GROUP_WIDTH, VOLUME_LEFT_GAP,
     };
     use crate::prelude::Vec2;
 
@@ -519,6 +559,14 @@ mod tests {
                 .abs()
                 < 0.001
         );
+    }
+
+    #[test]
+    fn toggle_action_pauses_plays_and_restarts() {
+        assert_eq!(toggle_action(true, false), ToggleAction::Pause);
+        assert_eq!(toggle_action(false, false), ToggleAction::Play);
+        assert_eq!(toggle_action(false, true), ToggleAction::Restart);
+        assert_eq!(toggle_action(true, true), ToggleAction::Restart);
     }
 
     #[test]

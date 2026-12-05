@@ -1,6 +1,7 @@
 #[cfg(windows)]
 mod imp {
     use std::os::windows::ffi::OsStrExt;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Once;
     use std::sync::OnceLock;
     use windows::core::{Error, PCWSTR};
@@ -13,7 +14,7 @@ mod imp {
         CreateWindowExW, DefWindowProcW, GetForegroundWindow, GetWindow, IsWindow, RegisterClassW,
         SetWindowPos, ShowWindow, HMENU, WNDCLASSW, SW_HIDE, SWP_NOACTIVATE,
         SWP_SHOWWINDOW, WS_CLIPSIBLINGS, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, GW_OWNER,
-        MA_NOACTIVATE, WM_MOUSEACTIVATE, WM_SETFOCUS,
+        MA_NOACTIVATE, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_SETFOCUS,
     };
 
     // windows-core 0.52 does not bind SetFocus(HWND); Media Foundation can move keyboard focus to
@@ -26,6 +27,9 @@ mod imp {
     static MF_INIT: Once = Once::new();
     static WINDOW_CLASS: Once = Once::new();
     static VIDEO_WINDOW: OnceLock<isize> = OnceLock::new();
+    // Clicks on the native video popup never reach egui. Count them here so the UI thread can
+    // drain them each frame and toggle play/pause, keeping the button icon in sync.
+    static VIDEO_CLICK_COUNT: AtomicU32 = AtomicU32::new(0);
 
     // Format the numeric HRESULT only. Displaying `windows::core::Error` can call `FormatMessageW`
     // and hit a null-buffer bug in windows-core 0.52 for some DirectShow/Media Foundation errors.
@@ -39,6 +43,10 @@ mod imp {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        if message == WM_LBUTTONDOWN {
+            VIDEO_CLICK_COUNT.fetch_add(1, Ordering::Relaxed);
+            return LRESULT(0);
+        }
         if message == WM_MOUSEACTIVATE {
             return LRESULT(MA_NOACTIVATE as isize);
         }
@@ -71,6 +79,12 @@ mod imp {
             }
         }
         false
+    }
+
+    /// Drain the clicks received on the native video popup since the last call. Each click is
+    /// paired with one play/pause toggle on the UI thread so the button icon stays in sync.
+    pub(crate) fn take_video_clicks() -> u32 {
+        VIDEO_CLICK_COUNT.swap(0, Ordering::Relaxed)
     }
 
     mod directshow;
@@ -242,6 +256,10 @@ mod imp {
 
     pub(crate) fn owns_foreground(_owner: isize) -> bool {
         false
+    }
+
+    pub(crate) fn take_video_clicks() -> u32 {
+        0
     }
 
     pub(crate) struct VideoPlayer;
