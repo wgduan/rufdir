@@ -28,6 +28,7 @@ pub(crate) mod svg_icon;
 mod util;
 mod preview;
 mod preview_document;
+mod document_model;
 mod platform;
 mod app;
 
@@ -45,6 +46,7 @@ pub(crate) use model::*;
 pub(crate) use pane::*;
 pub(crate) use preview::*;
 pub(crate) use preview_document::*;
+pub(crate) use document_model::*;
 pub(crate) use platform::*;
 pub(crate) use tab::*;
 pub(crate) use theme::*;

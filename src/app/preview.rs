@@ -216,16 +216,22 @@ impl FileExplorerApp {
                 truncated,
                 ..
             } => {
+                let font_size = f32::from(self.config_current.font_size);
                 ScrollArea::both()
                     .id_salt(("preview_document", pane_index))
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         for section in sections {
                             if !section.title.is_empty() {
-                                ui.label(egui::RichText::new(&section.title).strong());
+                                ui.label(
+                                    egui::RichText::new(&section.title)
+                                        .size(font_size * 1.44)
+                                        .strong(),
+                                );
+                                ui.add_space(font_size * 0.4);
                             }
-                            ui.add(egui::Label::new(section.text.as_str()).selectable(true));
-                            ui.add_space(8.0);
+                            draw_document_blocks(ui, &section.blocks, font_size);
+                            ui.add_space(font_size);
                         }
                         if *truncated {
                             ui.label(
@@ -349,6 +355,73 @@ fn draw_unsupported_preview(
             row("Modified", modified, ui);
         });
     });
+}
+
+/// Render document blocks with heading sizes, styled runs, indentation and tables. Font sizes
+/// scale from the configured UI size so the preview matches the rest of the app.
+fn draw_document_blocks(ui: &mut egui::Ui, blocks: &[DocBlock], font_size: f32) {
+    for block in blocks {
+        match block {
+            DocBlock::Heading { text, level } => {
+                let scale = match level {
+                    0 | 1 => 1.72,
+                    2 => 1.44,
+                    3 => 1.2,
+                    _ => 1.1,
+                };
+                ui.add_space(font_size * 0.6);
+                ui.label(
+                    egui::RichText::new(text)
+                        .size(font_size * scale)
+                        .strong(),
+                );
+            }
+            DocBlock::Paragraph { runs, indent } => {
+                let indent = (*indent as f32).min(8.0) * font_size * 1.5;
+                ui.horizontal(|ui| {
+                    ui.add_space(indent);
+                    let job = styled_layout(runs, font_size, ui);
+                    ui.add(egui::Label::new(job).selectable(true));
+                });
+            }
+            DocBlock::Table { rows } => draw_document_table(ui, rows, font_size),
+        }
+    }
+}
+
+/// Build a LayoutJob so bold / italic runs render inline within the same paragraph.
+fn styled_layout(runs: &[TextRun], font_size: f32, ui: &egui::Ui) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let color = ui.visuals().text_color();
+    for run in runs {
+        // egui 0.29 has no separate bold font id; a slightly larger size gives bold runs visual
+        // weight while keeping the configured proportional font.
+        let size = if run.bold { font_size * 1.06 } else { font_size };
+        let mut format =
+            egui::text::TextFormat::simple(egui::FontId::proportional(size), color);
+        format.italics = run.italic;
+        job.append(&run.text, 0.0, format);
+    }
+    job
+}
+
+fn draw_document_table(ui: &mut egui::Ui, rows: &[Vec<String>], font_size: f32) {
+    if rows.is_empty() {
+        return;
+    }
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0).min(32);
+    egui::Grid::new(("preview_table", rows.len(), columns))
+        .striped(true)
+        .spacing(Vec2::new(font_size, font_size * 0.4))
+        .show(ui, |ui| {
+            for row in rows {
+                for cell in row.iter().take(columns) {
+                    ui.add(egui::Label::new(cell.as_str()).selectable(true));
+                }
+                ui.end_row();
+            }
+        });
+    ui.add_space(font_size * 0.5);
 }
 
 fn centered_hint(ui: &mut egui::Ui, key: &str) {

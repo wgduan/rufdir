@@ -1,13 +1,15 @@
-//! Text extraction for PDF and office documents shown in the Quick Look preview.
+//! Text extraction for PDF and office documents shown in the Quick Look preview. Preserves
+//! headings, emphasis, indentation and tables so the preview resembles the source layout.
 
 use crate::prelude::*;
 use crate::*;
 use quick_xml::escape::unescape;
-use quick_xml::events::{BytesText, Event};
+use quick_xml::events::{BytesStart, BytesText, Event};
 use quick_xml::Reader;
-use quick_xml::XmlVersion;
 use std::io::Read;
 use zip::ZipArchive;
+
+mod office;
 
 const MAX_DOCUMENT_BYTES: usize = 4 * 1024 * 1024;
 
@@ -17,12 +19,6 @@ pub(crate) enum DocumentKind {
     Word,
     Excel,
     PowerPoint,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct DocumentSection {
-    pub(crate) title: String,
-    pub(crate) text: String,
 }
 
 fn extension(path: &Path) -> String {
@@ -39,46 +35,26 @@ pub(crate) fn is_pdf_file(path: &Path) -> bool {
 pub(crate) fn is_office_file(path: &Path) -> bool {
     matches!(
         extension(path).as_str(),
-        "doc"
-            | "docx"
-            | "docm"
-            | "xls"
-            | "xlsx"
-            | "xlsm"
-            | "ppt"
-            | "pptx"
-            | "pptm"
-            | "odt"
-            | "ods"
-            | "odp"
+        "doc" | "docx" | "docm" | "xls" | "xlsx" | "xlsm" | "ppt" | "pptx" | "pptm" | "odt"
+            | "ods" | "odp"
     )
 }
 
-fn truncate_at(text: &mut String, limit: usize) -> bool {
-    if text.len() <= limit {
-        return false;
-    }
-    let mut end = limit;
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text.truncate(end);
-    true
-}
-
-fn finish(sections: Vec<DocumentSection>) -> PreviewData {
-    let mut sections = sections;
+fn finish(mut sections: Vec<DocumentSection>) -> PreviewData {
     let mut budget = MAX_DOCUMENT_BYTES;
     let mut truncated = false;
     for section in &mut sections {
-        if truncated {
-            section.text.clear();
-            continue;
+        for block in &mut section.blocks {
+            if truncated {
+                block.clear();
+                continue;
+            }
+            let len = block.truncate_at(budget);
+            if len >= budget {
+                truncated = true;
+            }
+            budget = budget.saturating_sub(len);
         }
-        if truncate_at(&mut section.text, budget) {
-            truncated = true;
-        }
-        budget = budget.saturating_sub(section.text.len());
     }
     PreviewData::Document {
         kind: DocumentKind::Pdf,
@@ -100,55 +76,17 @@ fn decoded_text(event: &BytesText<'_>) -> Option<String> {
     unescape(&value).ok().map(|text| text.into_owned())
 }
 
-/// Collect text from elements with the given local name. A block-end local name flushes the
-/// current line, which preserves paragraphs in Word/PowerPoint XML.
-pub(crate) fn xml_text_lines(xml: &str, text_name: &[u8], block_end: &[u8]) -> Vec<String> {
-    let mut reader = Reader::from_str(xml);
-    let mut buf = Vec::new();
-    let mut in_text = false;
-    let mut line = String::new();
-    let mut lines = Vec::new();
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(event)) => {
-                let local = event.local_name();
-                let name = local.as_ref();
-                if name == text_name {
-                    in_text = true;
-                } else if name == b"tab" {
-                    line.push('\t');
-                } else if name == b"br" {
-                    line.push('\n');
-                }
-            }
-            Ok(Event::Text(event)) if in_text => {
-                if let Some(value) = decoded_text(&event) {
-                    line.push_str(&value);
-                }
-            }
-            Ok(Event::End(event)) => {
-                let local = event.local_name();
-                let name = local.as_ref();
-                if name == text_name {
-                    in_text = false;
-                } else if name == block_end {
-                    let value = line.trim().to_string();
-                    if !value.is_empty() {
-                        lines.push(value);
-                    }
-                    line.clear();
-                }
-            }
-            Ok(Event::Eof) | Err(_) => break,
-            _ => {}
+/// Read an attribute by local name, ignoring any namespace prefix (e.g. `w:val`).
+fn attribute(event: &BytesStart<'_>, name: &str) -> Option<String> {
+    for attr in event.attributes() {
+        let attr = attr.ok()?;
+        if attr.key.local_name().as_ref() == name.as_bytes() {
+            return std::str::from_utf8(&attr.value)
+                .ok()
+                .map(|value| value.trim().to_string());
         }
-        buf.clear();
     }
-    let value = line.trim().to_string();
-    if !value.is_empty() {
-        lines.push(value);
-    }
-    lines
+    None
 }
 
 fn archive_entry(archive: &mut ZipArchive<std::fs::File>, name: &str) -> Option<String> {
@@ -172,31 +110,51 @@ fn sorted_entries(archive: &ZipArchive<std::fs::File>, prefix: &str, ext: &str) 
     names
 }
 
+/// PDF text has no style metadata via pdf-extract; infer paragraphs from blank lines and short
+/// standalone lines as headings, which reads much closer to the original than one flat block.
 pub(crate) fn load_pdf(path: &Path) -> Option<PreviewData> {
     let text = pdf_extract::extract_text(path).ok()?;
-    if text.trim().is_empty() {
+    let mut section = DocumentSection::new(String::new());
+    let mut paragraph = String::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() {
+            if !paragraph.is_empty() {
+                section.push_paragraph(std::mem::take(&mut paragraph));
+            }
+            continue;
+        }
+        let chars = line.chars().count();
+        if chars <= 60 && !paragraph.is_empty() && line.ends_with(':') {
+            section.push_paragraph(std::mem::take(&mut paragraph));
+            section.blocks.push(DocBlock::Heading {
+                text: line.to_string(),
+                level: 2,
+            });
+        } else {
+            if !paragraph.is_empty() {
+                paragraph.push(' ');
+            }
+            paragraph.push_str(line);
+        }
+    }
+    if !paragraph.is_empty() {
+        section.push_paragraph(paragraph);
+    }
+    if section.is_empty() {
         return None;
     }
-    Some(finish_as(
-        DocumentKind::Pdf,
-        vec![DocumentSection {
-            title: String::new(),
-            text,
-        }],
-    ))
+    Some(finish_as(DocumentKind::Pdf, vec![section]))
 }
 
 pub(crate) fn load_office(path: &Path) -> Option<PreviewData> {
     match extension(path).as_str() {
         "docx" | "docm" => load_docx(path),
-        "xlsx" | "xlsm" => load_xlsx(path),
-        "pptx" | "pptm" => load_pptx(path),
-        "odt" => load_odf(path, DocumentKind::Word),
-        "ods" => load_odf(path, DocumentKind::Excel),
-        "odp" => load_odf(path, DocumentKind::PowerPoint),
-        // Legacy binary Office files have no small XML representation. Only accept a real
-        // thumbnail (first page/sheet/slide) when the format is registered; a small fallback
-        // icon is not a preview, so return None and let the caller show file details instead.
+        "xlsx" | "xlsm" => office::load_xlsx(path),
+        "pptx" | "pptm" => office::load_pptx(path),
+        "odt" => office::load_odf(path, DocumentKind::Word),
+        "ods" => office::load_odf(path, DocumentKind::Excel),
+        "odp" => office::load_odf(path, DocumentKind::PowerPoint),
         _ => windows_thumbnail::thumbnail_only_rgba(path, 1600)
             .map(|(rgba, width, height)| PreviewData::Image { rgba, width, height }),
     }
@@ -206,133 +164,103 @@ fn load_docx(path: &Path) -> Option<PreviewData> {
     let file = std::fs::File::open(path).ok()?;
     let mut archive = ZipArchive::new(file).ok()?;
     let xml = archive_entry(&mut archive, "word/document.xml")?;
-    let lines = xml_text_lines(&xml, b"t", b"p");
-    if lines.is_empty() {
+    let section = parse_docx(&xml);
+    if section.is_empty() {
         return None;
     }
-    Some(finish_as(
-        DocumentKind::Word,
-        vec![DocumentSection {
-            title: String::new(),
-            text: lines.join("\n"),
-        }],
-    ))
+    Some(finish_as(DocumentKind::Word, vec![section]))
 }
 
-pub(crate) fn shared_strings(xml: &str) -> Vec<String> {
+/// Parse WordprocessingML paragraphs: `w:pStyle` gives heading level, `w:b`/`w:i` mark runs,
+/// `w:numPr` marks a list item (one indentation level).
+fn parse_docx(xml: &str) -> DocumentSection {
     let mut reader = Reader::from_str(xml);
     let mut buf = Vec::new();
-    let mut in_item = false;
+    let mut section = DocumentSection::new(String::new());
+    let mut depth = 0usize;
+    let mut heading: Option<u8> = None;
+    let mut runs: Vec<TextRun> = Vec::new();
+    let mut bold = false;
+    let mut italic = false;
+    let mut list = false;
     let mut in_text = false;
-    let mut current = String::new();
-    let mut items = Vec::new();
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(event)) => match event.local_name().as_ref() {
-                b"si" => in_item = true,
-                b"t" if in_item => in_text = true,
+                b"p" => {
+                    depth = depth.saturating_add(1);
+                    heading = None;
+                    runs.clear();
+                    bold = false;
+                    italic = false;
+                    list = false;
+                }
+                b"pPr" if depth > 0 => {
+                    // Style info is collected while inside the paragraph properties.
+                }
+                b"pStyle" => {
+                    if let Some(style) = attribute(&event, "val") {
+                        heading = match style.as_str() {
+                            "Heading1" | "Title" => Some(1),
+                            "Heading2" => Some(2),
+                            "Heading3" => Some(3),
+                            "Heading4" => Some(4),
+                            _ => None,
+                        };
+                    }
+                }
+                b"numPr" => list = true,
+                b"b" => bold = true,
+                b"i" => italic = true,
+                b"t" => in_text = true,
+                b"tab" => runs.push(TextRun::plain("\t".to_string())),
+                b"br" => runs.push(TextRun::plain("\n".to_string())),
+                _ => {}
+            },
+            Ok(Event::Empty(event)) => match event.local_name().as_ref() {
+                b"pStyle" => {
+                    if let Some(style) = attribute(&event, "val") {
+                        heading = heading_level(&style);
+                    }
+                }
+                b"numPr" => list = true,
+                b"b" => bold = true,
+                b"i" => italic = true,
                 _ => {}
             },
             Ok(Event::Text(event)) if in_text => {
                 if let Some(value) = decoded_text(&event) {
-                    current.push_str(&value);
+                    runs.push(TextRun {
+                        text: value,
+                        bold,
+                        italic,
+                    });
                 }
             }
             Ok(Event::End(event)) => match event.local_name().as_ref() {
                 b"t" => in_text = false,
-                b"si" => {
-                    items.push(current.trim().to_string());
-                    current.clear();
-                    in_item = false;
+                // Self-closing <w:b/> has no End event; reset emphasis when the run ends.
+                b"r" => {
+                    bold = false;
+                    italic = false;
                 }
-                _ => {}
-            },
-            Ok(Event::Eof) | Err(_) => break,
-            _ => {}
-        }
-        buf.clear();
-    }
-    items
-}
-
-pub(crate) fn sheet_names(xml: &str) -> Vec<String> {
-    let mut reader = Reader::from_str(xml);
-    let mut buf = Vec::new();
-    let mut names = Vec::new();
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Empty(event)) | Ok(Event::Start(event))
-                if event.local_name().as_ref() == b"sheet" =>
-            {
-                if let Ok(Some(attribute)) = event.try_get_attribute("name") {
-                    if let Ok(name) = attribute.normalized_value(XmlVersion::Implicit1_0) {
-                        names.push(name.into_owned());
-                    }
-                }
-            }
-            Ok(Event::Eof) | Err(_) => break,
-            _ => {}
-        }
-        buf.clear();
-    }
-    names
-}
-
-/// Render a worksheet as tab-separated rows, resolving shared-string indices.
-pub(crate) fn sheet_rows(xml: &str, shared: &[String]) -> String {
-    let mut reader = Reader::from_str(xml);
-    let mut buf = Vec::new();
-    let mut rows = Vec::new();
-    let mut cells: Vec<String> = Vec::new();
-    let mut cell_type = String::new();
-    let mut current = String::new();
-    let mut in_value = false;
-    let mut in_inline = false;
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(event)) => match event.local_name().as_ref() {
-                b"c" => {
-                    cell_type.clear();
-                    current.clear();
-                    in_inline = false;
-                    if let Ok(Some(attribute)) = event.try_get_attribute("t") {
-                        if let Ok(value) = attribute.normalized_value(XmlVersion::Implicit1_0) {
-                            cell_type = value.into_owned();
+                b"p" => {
+                    let text: String = runs.iter().map(|run| run.text.as_str()).collect();
+                    if !text.trim().is_empty() {
+                        if let Some(level) = heading {
+                            section.blocks.push(DocBlock::Heading {
+                                text: text.trim().to_string(),
+                                level,
+                            });
+                        } else {
+                            section.blocks.push(DocBlock::Paragraph {
+                                runs,
+                                indent: if list { 1 } else { 0 },
+                            });
                         }
                     }
-                }
-                b"is" => in_inline = true,
-                b"v" => in_value = true,
-                b"t" if in_inline => in_value = true,
-                _ => {}
-            },
-            Ok(Event::Text(event)) if in_value => {
-                if let Some(value) = decoded_text(&event) {
-                    current.push_str(&value);
-                }
-            }
-            Ok(Event::End(event)) => match event.local_name().as_ref() {
-                b"v" | b"t" => in_value = false,
-                b"c" => {
-                    let displayed = if cell_type == "s" {
-                        current
-                            .parse::<usize>()
-                            .ok()
-                            .and_then(|index| shared.get(index))
-                            .cloned()
-                            .unwrap_or_default()
-                    } else {
-                        current.trim().to_string()
-                    };
-                    cells.push(displayed);
-                    current.clear();
-                }
-                b"row" => {
-                    let line = cells.join("\t").trim_end().to_string();
-                    if !line.is_empty() {
-                        rows.push(line);
-                    }
-                    cells.clear();
+                    depth = depth.saturating_sub(1);
+                    runs = Vec::new();
                 }
                 _ => {}
             },
@@ -341,130 +269,61 @@ pub(crate) fn sheet_rows(xml: &str, shared: &[String]) -> String {
         }
         buf.clear();
     }
-    rows.join("\n")
+    section
 }
 
-fn load_xlsx(path: &Path) -> Option<PreviewData> {
-    let file = std::fs::File::open(path).ok()?;
-    let mut archive = ZipArchive::new(file).ok()?;
-    let shared = archive_entry(&mut archive, "xl/sharedStrings.xml")
-        .map(|xml| shared_strings(&xml))
-        .unwrap_or_default();
-    let titles = archive_entry(&mut archive, "xl/workbook.xml")
-        .map(|xml| sheet_names(&xml))
-        .unwrap_or_default();
-    let sheets = sorted_entries(&mut archive, "xl/worksheets/sheet", ".xml");
-    let mut sections = Vec::new();
-    for (index, name) in sheets.iter().enumerate() {
-        let Some(xml) = archive_entry(&mut archive, name) else {
-            continue;
-        };
-        let text = sheet_rows(&xml, &shared);
-        if text.is_empty() {
-            continue;
-        }
-        sections.push(DocumentSection {
-            title: titles.get(index).cloned().unwrap_or_default(),
-            text,
-        });
+fn heading_level(style: &str) -> Option<u8> {
+    match style {
+        "Heading1" | "Title" => Some(1),
+        "Heading2" => Some(2),
+        "Heading3" => Some(3),
+        "Heading4" => Some(4),
+        _ => None,
     }
-    if sections.is_empty() {
-        return None;
-    }
-    Some(finish_as(DocumentKind::Excel, sections))
-}
-
-fn load_pptx(path: &Path) -> Option<PreviewData> {
-    let file = std::fs::File::open(path).ok()?;
-    let mut archive = ZipArchive::new(file).ok()?;
-    let slides = sorted_entries(&mut archive, "ppt/slides/slide", ".xml");
-    let mut sections = Vec::new();
-    for name in slides {
-        let Some(xml) = archive_entry(&mut archive, &name) else {
-            continue;
-        };
-        let lines = xml_text_lines(&xml, b"t", b"p");
-        if lines.is_empty() {
-            continue;
-        }
-        sections.push(DocumentSection {
-            title: String::new(),
-            text: lines.join("\n"),
-        });
-    }
-    if sections.is_empty() {
-        return None;
-    }
-    Some(finish_as(DocumentKind::PowerPoint, sections))
-}
-
-fn load_odf(path: &Path, kind: DocumentKind) -> Option<PreviewData> {
-    let file = std::fs::File::open(path).ok()?;
-    let mut archive = ZipArchive::new(file).ok()?;
-    let xml = archive_entry(&mut archive, "content.xml")?;
-    let mut reader = Reader::from_str(&xml);
-    let mut buf = Vec::new();
-    let mut in_text = false;
-    let mut line = String::new();
-    let mut lines = Vec::new();
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(event)) if matches!(event.local_name().as_ref(), b"p" | b"h") => {
-                in_text = true
-            }
-            Ok(Event::Text(event)) if in_text => {
-                if let Some(value) = decoded_text(&event) {
-                    line.push_str(&value);
-                }
-            }
-            Ok(Event::End(event)) if matches!(event.local_name().as_ref(), b"p" | b"h") => {
-                let value = line.trim().to_string();
-                if !value.is_empty() {
-                    lines.push(value);
-                }
-                line.clear();
-                in_text = false;
-            }
-            Ok(Event::Eof) | Err(_) => break,
-            _ => {}
-        }
-        buf.clear();
-    }
-    if lines.is_empty() {
-        return None;
-    }
-    Some(finish_as(
-        kind,
-        vec![DocumentSection {
-            title: String::new(),
-            text: lines.join("\n"),
-        }],
-    ))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{sheet_names, sheet_rows, shared_strings, xml_text_lines};
+    use super::*;
 
     #[test]
-    fn docx_paragraphs_preserve_text() {
-        let xml = r#"<w:document><w:body><w:p><w:r><w:t>Hello</w:t></w:r></w:p><w:p><w:r><w:t>World</w:t></w:r></w:p></w:body></w:document>"#;
-        assert_eq!(xml_text_lines(xml, b"t", b"p"), vec!["Hello", "World"]);
-    }
-
-    #[test]
-    fn xlsx_shared_strings_and_rows_are_resolved() {
-        let shared = shared_strings(
-            r#"<sst><si><t>Name</t></si><si><t>Ada</t></si></sst>"#,
+    fn docx_paragraphs_keep_headings_and_emphasis() {
+        let xml = concat!(
+            r#"<w:document><w:body>"#,
+            r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Title</w:t></w:r></w:p>"#,
+            r#"<w:p><w:r><w:b/><w:t>Bold</w:t></w:r><w:r><w:t> tail</w:t></w:r></w:p>"#,
+            r#"</w:body></w:document>"#,
         );
-        assert_eq!(shared, vec!["Name", "Ada"]);
-        let sheet = r#"<worksheet><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row><row><c><v>42</v></c></row></sheetData></worksheet>"#;
-        assert_eq!(sheet_rows(sheet, &shared), "Name\tAda\n42");
+        let section = parse_docx(xml);
+        assert_eq!(section.blocks.len(), 2);
+        match &section.blocks[0] {
+            DocBlock::Heading { text, level } => {
+                assert_eq!(text, "Title");
+                assert_eq!(*level, 1);
+            }
+            other => panic!("expected heading, got {:?}", other),
+        }
+        match &section.blocks[1] {
+            DocBlock::Paragraph { runs, .. } => {
+                assert_eq!(runs.len(), 2);
+                assert!(runs[0].bold);
+                assert!(!runs[1].bold);
+            }
+            other => panic!("expected paragraph, got {:?}", other),
+        }
     }
 
     #[test]
-    fn workbook_sheet_names_are_read() {
-        let xml = r#"<workbook><sheets><sheet name="First" sheetId="1"/><sheet name="Data" sheetId="2"/></sheets></workbook>"#;
-        assert_eq!(sheet_names(xml), vec!["First", "Data"]);
+    fn docx_list_item_gets_indent() {
+        let xml = concat!(
+            r#"<w:document><w:body>"#,
+            r#"<w:p><w:pPr><w:numPr/></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>"#,
+            r#"</w:body></w:document>"#,
+        );
+        let section = parse_docx(xml);
+        match &section.blocks[0] {
+            DocBlock::Paragraph { indent, .. } => assert_eq!(*indent, 1),
+            other => panic!("expected paragraph, got {:?}", other),
+        }
     }
 }

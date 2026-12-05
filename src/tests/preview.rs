@@ -37,6 +37,53 @@ fn preview_tabs_are_transient() {
 }
 
 #[test]
+fn document_layout_from_real_file() {
+    // Manual check: RUFDIR_DOC_TEST=<path to pdf/docx/xlsx/pptx>.
+    let Ok(raw) = std::env::var("RUFDIR_DOC_TEST") else {
+        return;
+    };
+    let path = PathBuf::from(&raw);
+    let is_pdf = path
+        .extension()
+        .map_or(false, |ext| ext.to_string_lossy().eq_ignore_ascii_case("pdf"));
+    let data = if is_pdf {
+        preview_document::load_pdf(&path)
+    } else {
+        preview_document::load_office(&path)
+    };
+    match data.expect("cannot load document") {
+        PreviewData::Document { sections, .. } => {
+            let mut headings = 0;
+            let mut paragraphs = 0;
+            let mut tables = 0;
+            let mut cells = 0;
+            for section in &sections {
+                for block in &section.blocks {
+                    match block {
+                        DocBlock::Heading { .. } => headings += 1,
+                        DocBlock::Paragraph { .. } => paragraphs += 1,
+                        DocBlock::Table { rows } => {
+                            tables += 1;
+                            cells += rows.iter().map(Vec::len).sum::<usize>();
+                        }
+                    }
+                }
+            }
+            eprintln!(
+                "sections={} headings={} paragraphs={} tables={} cells={}",
+                sections.len(),
+                headings,
+                paragraphs,
+                tables,
+                cells
+            );
+            assert!(headings + paragraphs + tables > 0, "no content blocks");
+        }
+        other => panic!("expected Document preview, got {}", other.status_key()),
+    }
+}
+
+#[test]
 fn preview_loads_plain_text() {
     let path = std::env::temp_dir().join("rufdir_preview_test.txt");
     fs::write(&path, b"hello preview").unwrap();
