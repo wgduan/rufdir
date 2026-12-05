@@ -11,6 +11,14 @@ const CRUMB_PADDING: f32 = 1.0;
 const CRUMB_SEPARATOR_WIDTH: f32 = 8.0;
 const ELLIPSIS_PADDING: f32 = 4.0;
 
+/// Full-text character selection for the address input (character count, not byte count).
+fn path_select_all(char_count: usize) -> egui::text::CCursorRange {
+    egui::text::CCursorRange::two(
+        egui::text::CCursor::new(0),
+        egui::text::CCursor::new(char_count),
+    )
+}
+
 impl FileExplorerApp {
     /// Level dropdown for the breadcrumb "...": lists each collapsed path level; clicking jumps to it.
     pub(crate) fn draw_crumb_menu(&mut self, ctx: &egui::Context) {
@@ -108,15 +116,33 @@ impl FileExplorerApp {
                     // Input mode: right-click a breadcrumb to enter, Enter to navigate, Esc or clicking elsewhere to cancel.
                     // Leave 8px on the right to match the breadcrumb mode's right inset.
                     let edit_width = (ui.available_width() - ADDRESS_BAR_RIGHT_GAP).max(120.0);
-                    let response = ui.add(
-                        TextEdit::singleline(&mut tab.path_input)
-                            .desired_width(edit_width)
-                            .hint_text(crate::tr("Enter a folder path and press Enter")),
-                    );
-                    if tab.path_edit_focus {
-                        response.request_focus();
+                    let text_edit_id = egui::Id::new(("address_path_edit", pane_index));
+                    let entering_edit = tab.path_edit_focus;
+                    if entering_edit {
+                        // Seed the cursor state before showing so the first frame already selects all.
+                        let char_count = tab.path_input.chars().count();
+                        let mut state = TextEdit::load_state(ui.ctx(), text_edit_id)
+                            .unwrap_or_default();
+                        state.cursor.set_char_range(Some(path_select_all(char_count)));
+                        TextEdit::store_state(ui.ctx(), text_edit_id, state);
+                    }
+                    let mut output = TextEdit::singleline(&mut tab.path_input)
+                        .id(text_edit_id)
+                        .desired_width(edit_width)
+                        .hint_text(crate::tr("Enter a folder path and press Enter"))
+                        .show(ui);
+                    let right_clicked = output.response.secondary_clicked();
+                    if entering_edit {
+                        output.response.request_focus();
                         tab.path_edit_focus = false;
                     }
+                    if right_clicked {
+                        // Right-clicking the input field also selects the whole path.
+                        let char_count = tab.path_input.chars().count();
+                        output.state.cursor.set_char_range(Some(path_select_all(char_count)));
+                        output.state.store(ui.ctx(), output.response.id);
+                    }
+                    let response = &output.response;
                     edit_focused = response.has_focus();
                     edit_id = Some(response.id);
                     edit_rect = Some(response.rect);
