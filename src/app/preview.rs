@@ -21,14 +21,13 @@ impl FileExplorerApp {
             return;
         }
 
-        let Some(file) = self.panes[source_pane]
+        let Some((file, is_dir)) = self.panes[source_pane]
             .active_tab()
             .selected
             .iter()
             .next()
             .and_then(|&index| self.panes[source_pane].active_tab().entries.get(index))
-            .filter(|entry| !entry.is_dir)
-            .map(|entry| entry.path.clone())
+            .map(|entry| (entry.path.clone(), entry.is_dir))
         else {
             return;
         };
@@ -48,7 +47,11 @@ impl FileExplorerApp {
 
         // A different preview file replaces the tab, so release any running video first.
         self.close_video();
-        if !self.previews.contains_key(&file) && self.preview_pending.insert(file.clone()) {
+        if is_dir {
+            // Folders have no inline preview; show the large-icon detail view directly.
+            self.previews
+                .insert(file.clone(), PreviewData::unsupported_for(&file));
+        } else if !self.previews.contains_key(&file) && self.preview_pending.insert(file.clone()) {
             let _ = self.preview_req_tx.send(file.clone());
             self.previews.insert(file.clone(), PreviewData::Loading);
         }
@@ -131,7 +134,8 @@ impl FileExplorerApp {
         }
         self.close_video();
         if is_dir {
-            self.previews.insert(path.clone(), PreviewData::Unsupported);
+            self.previews
+                .insert(path.clone(), PreviewData::unsupported_for(&path));
         } else if !self.previews.contains_key(&path) && self.preview_pending.insert(path.clone()) {
             let _ = self.preview_req_tx.send(path.clone());
             self.previews.insert(path.clone(), PreviewData::Loading);
@@ -159,8 +163,38 @@ impl FileExplorerApp {
 
         match data {
             PreviewData::Loading => centered_hint(ui, "Loading preview..."),
-            PreviewData::Unsupported => {
-                centered_hint(ui, "No preview available for this file type");
+            PreviewData::Unsupported {
+                name,
+                is_dir,
+                kind,
+                size,
+                modified,
+            } => {
+                // Request the large shell icon once per path; the result lands in self.icons.
+                let icon_key = format!("preview_icon:{}", path.to_string_lossy());
+                if !self.icons.contains_key(&icon_key)
+                    && self.preview_icon_requests.insert(path.clone())
+                {
+                    let _ = self
+                        .icon_request_tx
+                        .send((icon_key.clone(), path.clone(), true));
+                }
+                let icon = self.icons.get(&icon_key);
+                let font_size = f32::from(self.config_current.font_size);
+                let size_text = if *is_dir {
+                    "-".to_string()
+                } else {
+                    format_bytes(*size)
+                };
+                draw_unsupported_preview(
+                    ui,
+                    icon,
+                    name,
+                    kind,
+                    &size_text,
+                    &format_time(*modified),
+                    font_size,
+                );
             }
             PreviewData::Text { text, truncated } => {
                 ScrollArea::both()
@@ -262,6 +296,59 @@ fn draw_thumbnail(ui: &mut egui::Ui, pane_index: usize, texture: &egui::TextureH
                 ui.add(egui::Image::new(texture).max_size(max_size));
             });
         });
+}
+
+/// Centered fallback for folders and unsupported file types: a large icon plus file details.
+/// Text sizes follow the configured UI font size so it matches the rest of the system settings.
+fn draw_unsupported_preview(
+    ui: &mut egui::Ui,
+    icon: Option<&egui::TextureHandle>,
+    name: &str,
+    kind: &str,
+    size: &str,
+    modified: &str,
+    font_size: f32,
+) {
+    let icon_size = font_size * 6.0;
+    ui.centered_and_justified(|ui| {
+        ui.vertical_centered(|ui| {
+            if let Some(texture) = icon {
+                ui.add(
+                    egui::Image::new(texture)
+                        .fit_to_exact_size(Vec2::splat(icon_size))
+                        .texture_options(egui::TextureOptions::LINEAR),
+                );
+            } else {
+                ui.add_space(icon_size);
+            }
+            ui.add_space(font_size);
+            ui.label(
+                egui::RichText::new(name)
+                    .size(font_size * 1.44)
+                    .strong(),
+            );
+            ui.add_space(font_size * 0.4);
+            ui.label(
+                egui::RichText::new(crate::tr("No preview available for this file type"))
+                    .size(font_size * 0.85)
+                    .color(ui.visuals().weak_text_color()),
+            );
+            ui.add_space(font_size * 1.2);
+            let row = |label: &str, value: &str, ui: &mut egui::Ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(crate::tr(label))
+                            .size(font_size)
+                            .color(ui.visuals().weak_text_color()),
+                    );
+                    ui.label(egui::RichText::new(value).size(font_size));
+                });
+            };
+            row("Type", kind, ui);
+            row("Size", size, ui);
+            row("Modified", modified, ui);
+        });
+    });
 }
 
 fn centered_hint(ui: &mut egui::Ui, key: &str) {

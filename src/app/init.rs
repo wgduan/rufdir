@@ -3,11 +3,16 @@ use crate::*;
 
 impl FileExplorerApp {
     pub(crate) fn new(saved_window: Option<WindowState>, theme: Theme, system: SystemConfig) -> Self {
-        let (icon_request_tx, icon_request_rx) = mpsc::channel::<(String, PathBuf)>();
+        let (icon_request_tx, icon_request_rx) = mpsc::channel::<(String, PathBuf, bool)>();
         let (icon_result_tx, icon_result_rx) = mpsc::channel::<IconResult>();
         std::thread::spawn(move || {
-            for (key, path) in icon_request_rx {
-                match windows_icons::icon_rgba(&path) {
+            for (key, path, large) in icon_request_rx {
+                let extracted = if large {
+                    windows_icons::large_icon_rgba(&path)
+                } else {
+                    windows_icons::icon_rgba(&path)
+                };
+                match extracted {
                     Some((rgba, width, height)) => {
                         let _ = icon_result_tx.send(IconResult::Ready {
                             key,
@@ -98,6 +103,7 @@ impl FileExplorerApp {
             icon_result_rx,
             pending_icons: HashSet::new(),
             loaded_real_icons: HashSet::new(),
+            preview_icon_requests: HashSet::new(),
             icons_initialized: false,
             path_edit_focused: false,
             path_edit_id: None,

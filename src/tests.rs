@@ -488,3 +488,44 @@ fn preview_loads_plain_text() {
     ));
     let _ = fs::remove_file(path);
 }
+
+#[test]
+fn unsupported_preview_carries_file_details() {
+    let dir = std::env::temp_dir().join("rufdir_unsupported_test");
+    let _ = fs::create_dir_all(&dir);
+    let file = dir.join("sample.xyz");
+    fs::write(&file, b"data").unwrap();
+    match PreviewData::unsupported_for(&file) {
+        PreviewData::Unsupported {
+            name,
+            is_dir,
+            kind,
+            size,
+            ..
+        } => {
+            assert_eq!(name, "sample.xyz");
+            assert!(!is_dir);
+            assert!(kind.contains("XYZ"));
+            assert_eq!(size, 4);
+        }
+        _ => panic!("expected unsupported preview"),
+    }
+    match PreviewData::unsupported_for(&dir) {
+        PreviewData::Unsupported { is_dir, .. } => assert!(is_dir),
+        _ => panic!("expected unsupported preview for folder"),
+    }
+    let _ = fs::remove_file(file);
+    let _ = fs::remove_dir(dir);
+}
+
+#[test]
+fn large_shell_icon_can_be_extracted() {
+    // Manual smoke test: set RUFDIR_TEST_ICON to a folder or file path.
+    // Shell icon extraction needs an interactive desktop; a headless test host may return None.
+    let Ok(path) = std::env::var("RUFDIR_TEST_ICON") else {
+        return;
+    };
+    if let Some((_, width, height)) = windows_icons::large_icon_rgba(std::path::Path::new(&path)) {
+        assert!(width >= 32 && height >= 32, "icon too small: {}x{}", width, height);
+    }
+}

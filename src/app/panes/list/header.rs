@@ -94,7 +94,7 @@ impl FileExplorerApp {
                 continue;
             }
             self.pending_icons.insert(key.clone());
-            if self.icon_request_tx.send((key.clone(), path)).is_err() {
+            if self.icon_request_tx.send((key.clone(), path, false)).is_err() {
                 self.pending_icons.remove(&key);
             }
         }

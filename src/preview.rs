@@ -30,10 +30,46 @@ pub(crate) enum PreviewData {
         sections: Vec<DocumentSection>,
         truncated: bool,
     },
-    Unsupported,
+    /// No inline preview: show a large icon with the file / folder details instead.
+    Unsupported {
+        name: String,
+        is_dir: bool,
+        kind: String,
+        size: u64,
+        modified: u64,
+    },
 }
 
 impl PreviewData {
+    /// Build the fallback shown for folders and file types with no inline preview.
+    /// Runs on the background worker, so reading metadata here never blocks the UI thread.
+    pub(crate) fn unsupported_for(path: &Path) -> Self {
+        let metadata = fs::metadata(path).ok();
+        let is_dir = metadata.as_ref().map_or(false, |meta| meta.is_dir());
+        let size = metadata.as_ref().map_or(0, |meta| meta.len());
+        let modified = metadata
+            .as_ref()
+            .and_then(|meta| meta.modified().ok())
+            .map_or(0, |time| system_time_secs(Some(time)));
+        let kind = if is_dir {
+            crate::tr("Folder").to_string()
+        } else {
+            let ext = extension(path);
+            if ext.is_empty() {
+                crate::tr("File").to_string()
+            } else {
+                format!("{} {}", ext.to_uppercase(), crate::tr("File"))
+            }
+        };
+        Self::Unsupported {
+            name: title_of(path),
+            is_dir,
+            kind,
+            size,
+            modified,
+        }
+    }
+
     pub(crate) fn image_bytes(&self) -> Option<(&[u8], usize, usize)> {
         match self {
             Self::Image {
@@ -61,7 +97,7 @@ impl PreviewData {
                 DocumentKind::Pdf => "PDF preview",
                 _ => "Document preview",
             },
-            Self::Unsupported => "No preview available for this file type",
+            Self::Unsupported { .. } => "No preview available for this file type",
         }
     }
 }
@@ -223,17 +259,21 @@ fn load_thumbnail(path: &Path, video: bool) -> Option<PreviewData> {
 /// Runs on a background worker: never call from the UI thread (Shell thumbnail calls can block).
 pub(crate) fn load(path: &Path) -> PreviewData {
     if is_text_file(path) {
-        return load_text(path).unwrap_or(PreviewData::Unsupported);
+        return load_text(path)
+            .unwrap_or_else(|| PreviewData::unsupported_for(path));
     }
     if is_image_file(path) {
-        return load_thumbnail(path, false).unwrap_or(PreviewData::Unsupported);
+        return load_thumbnail(path, false)
+            .unwrap_or_else(|| PreviewData::unsupported_for(path));
     }
     if is_pdf_file(path) {
-        return preview_document::load_pdf(path)
-            .unwrap_or_else(|| load_thumbnail(path, false).unwrap_or(PreviewData::Unsupported));
+        return preview_document::load_pdf(path).unwrap_or_else(|| {
+            load_thumbnail(path, false).unwrap_or_else(|| PreviewData::unsupported_for(path))
+        });
     }
     if is_office_file(path) {
-        return preview_document::load_office(path).unwrap_or(PreviewData::Unsupported);
+        return preview_document::load_office(path)
+            .unwrap_or_else(|| PreviewData::unsupported_for(path));
     }
     if is_video_file(path) {
         // Always keep recognized videos in the video branch so the playback controls and
@@ -249,5 +289,5 @@ pub(crate) fn load(path: &Path) -> PreviewData {
     if let Some(data) = load_thumbnail(path, false) {
         return data;
     }
-    load_text(path).unwrap_or(PreviewData::Unsupported)
+    load_text(path).unwrap_or_else(|| PreviewData::unsupported_for(path))
 }

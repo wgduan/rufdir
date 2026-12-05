@@ -6,6 +6,7 @@ mod imp {
 
     const SHGFI_ICON: u32 = 0x0000_0100;
     const SHGFI_SMALLICON: u32 = 0x0000_0001;
+    const SHGFI_LARGEICON: u32 = 0x0000_0000;
 
     #[repr(C)]
     struct IconInfo {
@@ -155,7 +156,7 @@ mod imp {
         Some((rgba, width, height))
     }
 
-    pub fn icon_rgba(path: &Path) -> Option<(Vec<u8>, usize, usize)> {
+    fn icon_rgba_sized(path: &Path, size_flag: u32) -> Option<(Vec<u8>, usize, usize)> {
         let wide: Vec<u16> = path
             .as_os_str()
             .encode_wide()
@@ -168,7 +169,7 @@ mod imp {
                 0,
                 &mut shell_info,
                 std::mem::size_of::<ShellFileInfoW>() as u32,
-                SHGFI_ICON | SHGFI_SMALLICON,
+                SHGFI_ICON | size_flag,
             )
         };
         if result == 0 || shell_info.h_icon == 0 {
@@ -194,6 +195,15 @@ mod imp {
         }
         rgba
     }
+
+    /// 32x32 icon for a large, centered display (unsupported / folder previews).
+    pub fn large_icon_rgba(path: &Path) -> Option<(Vec<u8>, usize, usize)> {
+        icon_rgba_sized(path, SHGFI_LARGEICON)
+    }
+
+    pub fn icon_rgba(path: &Path) -> Option<(Vec<u8>, usize, usize)> {
+        icon_rgba_sized(path, SHGFI_SMALLICON)
+    }
 }
 
 #[cfg(not(windows))]
@@ -201,6 +211,10 @@ mod imp {
     use std::path::Path;
 
     pub fn icon_rgba(_path: &Path) -> Option<(Vec<u8>, usize, usize)> {
+        None
+    }
+
+    pub fn large_icon_rgba(_path: &Path) -> Option<(Vec<u8>, usize, usize)> {
         None
     }
 }

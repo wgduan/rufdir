@@ -43,10 +43,12 @@ pub(crate) struct FileExplorerApp {
     pub(crate) status_alert: bool,
     pub(crate) last_drive_refresh: Instant,
     pub(crate) icons: HashMap<String, egui::TextureHandle>,
-    pub(crate) icon_request_tx: Sender<(String, PathBuf)>,
+    pub(crate) icon_request_tx: Sender<(String, PathBuf, bool)>,
     pub(crate) icon_result_rx: Receiver<IconResult>,
     pub(crate) pending_icons: HashSet<String>,
     pub(crate) loaded_real_icons: HashSet<String>,
+    /// Paths whose large preview icon has been requested (once per path, even on failure).
+    pub(crate) preview_icon_requests: HashSet<PathBuf>,
     pub(crate) icons_initialized: bool,
     /// Whether the address bar input has focus (while focused, file shortcuts yield to text editing).
     pub(crate) path_edit_focused: bool,
