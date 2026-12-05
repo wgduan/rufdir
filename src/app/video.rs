@@ -12,7 +12,7 @@ const SLIDER_HEIGHT: f32 = 18.0;
 const VOLUME_ICON_WIDTH: f32 = 18.0;
 const VOLUME_ICON_HEIGHT: f32 = 20.0;
 const VOLUME_SLIDER_WIDTH: f32 = 60.0;
-const VOLUME_INNER_GAP: f32 = 4.0;
+const VOLUME_INNER_GAP: f32 = 1.0;
 const VOLUME_GROUP_WIDTH: f32 = VOLUME_ICON_WIDTH + VOLUME_INNER_GAP + VOLUME_SLIDER_WIDTH;
 
 /// Split the control strip into exact rectangles: play on the left, volume on the right,
@@ -122,8 +122,8 @@ fn draw_play_pause_icon(ui: &mut egui::Ui, playing: bool, enabled: bool) -> egui
     response
 }
 
-/// Common speaker glyph; the number of sound waves follows the current volume level.
-fn draw_volume_icon(ui: &mut egui::Ui, rect: egui::Rect, volume: f32, enabled: bool) {
+/// Common speaker glyph with two sound waves; it never changes with the volume value.
+fn draw_volume_icon(ui: &mut egui::Ui, rect: egui::Rect, enabled: bool) {
     let color = if enabled {
         ui.visuals().widgets.active.text_color()
     } else {
@@ -150,24 +150,20 @@ fn draw_volume_icon(ui: &mut egui::Ui, rect: egui::Rect, volume: f32, enabled: b
         egui::Stroke::NONE,
     ));
     let stroke = egui::Stroke::new(1.5_f32, color);
-    if volume > 0.0 {
-        painter.line_segment(
-            [
-                egui::pos2(center.x + 3.0, center.y - 2.5),
-                egui::pos2(center.x + 6.0, center.y - 5.5),
-            ],
-            stroke,
-        );
-    }
-    if volume > 0.5 {
-        painter.line_segment(
-            [
-                egui::pos2(center.x + 3.0, center.y + 2.5),
-                egui::pos2(center.x + 6.0, center.y + 5.5),
-            ],
-            stroke,
-        );
-    }
+    painter.line_segment(
+        [
+            egui::pos2(center.x + 3.0, center.y - 2.5),
+            egui::pos2(center.x + 6.0, center.y - 5.5),
+        ],
+        stroke,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(center.x + 3.0, center.y + 2.5),
+            egui::pos2(center.x + 6.0, center.y + 5.5),
+        ],
+        stroke,
+    );
 }
 
 impl FileExplorerApp {
@@ -417,7 +413,7 @@ impl FileExplorerApp {
                 changed = Some(volume);
             }
             response.on_hover_text(format!("{}%", (volume * 100.0).round() as i32));
-            draw_volume_icon(ui, icon_rect, volume, enabled);
+            draw_volume_icon(ui, icon_rect, enabled);
         });
         if let Some(volume) = changed {
             self.video_volume = volume.clamp(0.0, 1.0);
