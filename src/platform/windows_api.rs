@@ -37,6 +37,14 @@ mod imp {
             default_char: *const u8,
             used_default_char: *mut i32,
         ) -> i32;
+        fn MultiByteToWideChar(
+            code_page: u32,
+            flags: u32,
+            multi_byte_str: *const u8,
+            multi_byte_str_len: i32,
+            wide_char_str: *mut u16,
+            wide_char_str_len: i32,
+        ) -> i32;
         fn LCMapStringEx(
             locale_name: *const u16,
             map_flags: u32,
@@ -294,6 +302,43 @@ mod imp {
         None
     }
 
+    /// Decode an ANSI byte string with a Windows code page. Code page 0 means the system ANSI
+    /// code page, which is what legacy Office files use for compressed 8-bit text.
+    pub fn decode_code_page(code_page: u32, bytes: &[u8]) -> String {
+        if bytes.is_empty() {
+            return String::new();
+        }
+        let len = unsafe {
+            MultiByteToWideChar(
+                code_page,
+                0,
+                bytes.as_ptr(),
+                bytes.len() as i32,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if len <= 0 {
+            return String::from_utf8_lossy(bytes).into_owned();
+        }
+        let mut wide = vec![0u16; len as usize];
+        let written = unsafe {
+            MultiByteToWideChar(
+                code_page,
+                0,
+                bytes.as_ptr(),
+                bytes.len() as i32,
+                wide.as_mut_ptr(),
+                len,
+            )
+        };
+        if written <= 0 || written as usize > wide.len() {
+            return String::from_utf8_lossy(bytes).into_owned();
+        }
+        wide.truncate(written as usize);
+        String::from_utf16_lossy(&wide)
+    }
+
     /// Binary collation key for file/folder names. Windows' zh-CN collation sorts Han characters by pinyin,
     /// including multi-syllable words and case-insensitive Latin text, so the file list matches Explorer's
     /// natural order instead of raw Unicode code-point order. Computed once per sort, not per comparison.
@@ -373,6 +418,10 @@ mod imp {
 
     pub fn name_sort_key(name: &str) -> Vec<u8> {
         name.to_lowercase().into_bytes()
+    }
+
+    pub fn decode_code_page(_code_page: u32, bytes: &[u8]) -> String {
+        String::from_utf8_lossy(bytes).into_owned()
     }
 
     pub fn trim_working_set() {}

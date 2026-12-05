@@ -26,6 +26,7 @@ mod ui;
 mod icons;
 pub(crate) mod svg_icon;
 mod util;
+mod compound_file;
 mod preview;
 mod preview_document;
 mod document_model;

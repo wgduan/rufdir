@@ -9,6 +9,7 @@ use quick_xml::Reader;
 use std::io::Read;
 use zip::ZipArchive;
 
+mod legacy;
 mod office;
 
 const MAX_DOCUMENT_BYTES: usize = 4 * 1024 * 1024;
@@ -149,7 +150,10 @@ pub(crate) fn load_pdf(path: &Path) -> Option<PreviewData> {
 
 pub(crate) fn load_office(path: &Path) -> Option<PreviewData> {
     match extension(path).as_str() {
+        "doc" => legacy::load_doc(path),
         "docx" | "docm" => load_docx(path),
+        "xls" => legacy::load_xls(path),
+        "ppt" => legacy::load_ppt(path),
         "xlsx" | "xlsm" => office::load_xlsx(path),
         "pptx" | "pptm" => office::load_pptx(path),
         "odt" => office::load_odf(path, DocumentKind::Word),
