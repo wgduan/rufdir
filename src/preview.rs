@@ -227,6 +227,11 @@ pub(crate) fn is_video_file(path: &Path) -> bool {
 
 fn load_text(path: &Path) -> Option<PreviewData> {
     let bytes = fs::read(path).ok()?;
+    // A NUL byte in the first sample means a binary payload (DLL/EXE/...); decoding it as text
+    // would only produce replacement-character garbage.
+    if bytes[..bytes.len().min(4096)].contains(&0) {
+        return None;
+    }
     let truncated = bytes.len() > MAX_TEXT_BYTES;
     let slice = if truncated {
         &bytes[..MAX_TEXT_BYTES]
@@ -268,7 +273,13 @@ pub(crate) fn load(path: &Path) -> PreviewData {
     }
     if is_pdf_file(path) {
         return preview_document::load_pdf(path).unwrap_or_else(|| {
-            load_thumbnail(path, false).unwrap_or_else(|| PreviewData::unsupported_for(path))
+            windows_thumbnail::thumbnail_only_rgba(path, MAX_IMAGE_EDGE)
+                .map(|(rgba, width, height)| PreviewData::Image {
+                    rgba,
+                    width,
+                    height,
+                })
+                .unwrap_or_else(|| PreviewData::unsupported_for(path))
         });
     }
     if is_office_file(path) {
@@ -284,10 +295,17 @@ pub(crate) fn load(path: &Path) -> PreviewData {
             height: 0,
         });
     }
-    // Unknown extension: still try the Shell thumbnail provider, which recognizes more formats
-    // (RAW photos, PDFs, some documents) than the small lists above.
-    if let Some(data) = load_thumbnail(path, false) {
-        return data;
+    // Unknown extension: only a real shell thumbnail counts as a preview. The shell's small
+    // fallback icon (DLLs, executables, ...) is not content -- show the icon + file details
+    // instead. Binary payloads must not be decoded into text garbage either.
+    if let Some((rgba, width, height)) =
+        windows_thumbnail::thumbnail_only_rgba(path, MAX_IMAGE_EDGE)
+    {
+        return PreviewData::Image {
+            rgba,
+            width,
+            height,
+        };
     }
     load_text(path).unwrap_or_else(|| PreviewData::unsupported_for(path))
 }

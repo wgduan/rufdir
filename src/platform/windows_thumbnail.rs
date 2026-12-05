@@ -137,15 +137,29 @@ mod imp {
         windows_icons::bitmap_rgba(bitmap)
     }
 
-    /// Return a downscaled RGBA thumbnail for images and video files. The Shell provider picks
-    /// the right codec (including video first frames), so no extra decoders are bundled.
-    pub(crate) fn thumbnail_rgba(path: &Path, max_edge: u32) -> Option<(Vec<u8>, usize, usize)> {
+    /// Real shell thumbnail only. Returns None when the shell has no thumbnail provider for the
+    /// type, so callers can show an icon + file details instead of a 16x16 icon as a fake preview.
+    pub(crate) fn thumbnail_only_rgba(
+        path: &Path,
+        max_edge: u32,
+    ) -> Option<(Vec<u8>, usize, usize)> {
         let hr = unsafe { CoInitializeEx(null_mut(), 0x0000_0002) };
         if hr < 0 && hr != 0x8001_0106u32 as i32 {
             return None;
         }
         let _guard = ComGuard(hr == 0);
-        shell_thumbnail_rgba(path, max_edge).or_else(|| windows_icons::icon_rgba(path))
+        let result = shell_thumbnail_rgba(path, max_edge)?;
+        // Some shell extensions ignore THUMBNAILONLY and hand back a 16/32px icon. A real
+        // thumbnail is at least 64px on either edge; anything smaller is not usable content.
+        if result.1 < 64 && result.2 < 64 {
+            return None;
+        }
+        Some(result)
+    }
+
+    /// Thumbnail for recognized image/video files, falling back to the associated small icon.
+    pub(crate) fn thumbnail_rgba(path: &Path, max_edge: u32) -> Option<(Vec<u8>, usize, usize)> {
+        thumbnail_only_rgba(path, max_edge).or_else(|| windows_icons::icon_rgba(path))
     }
 }
 
@@ -154,6 +168,13 @@ mod imp {
     use std::path::Path;
 
     pub(crate) fn thumbnail_rgba(_path: &Path, _max_edge: u32) -> Option<(Vec<u8>, usize, usize)> {
+        None
+    }
+
+    pub(crate) fn thumbnail_only_rgba(
+        _path: &Path,
+        _max_edge: u32,
+    ) -> Option<(Vec<u8>, usize, usize)> {
         None
     }
 }

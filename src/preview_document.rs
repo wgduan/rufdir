@@ -194,9 +194,10 @@ pub(crate) fn load_office(path: &Path) -> Option<PreviewData> {
         "odt" => load_odf(path, DocumentKind::Word),
         "ods" => load_odf(path, DocumentKind::Excel),
         "odp" => load_odf(path, DocumentKind::PowerPoint),
-        // Legacy binary Office files have no small XML representation; the Shell thumbnail
-        // provider renders the first page/sheet/slide when the format is registered.
-        _ => windows_thumbnail::thumbnail_rgba(path, 1600)
+        // Legacy binary Office files have no small XML representation. Only accept a real
+        // thumbnail (first page/sheet/slide) when the format is registered; a small fallback
+        // icon is not a preview, so return None and let the caller show file details instead.
+        _ => windows_thumbnail::thumbnail_only_rgba(path, 1600)
             .map(|(rgba, width, height)| PreviewData::Image { rgba, width, height }),
     }
 }
