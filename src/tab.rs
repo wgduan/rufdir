@@ -194,6 +194,36 @@ impl Tab {
         self.apply_path(path)
     }
 
+    /// Address bar submission: a folder opens directly; a file opens its parent folder
+    /// and selects that file. Returns the selected row index so the list can reveal it.
+    pub(crate) fn navigate_address(&mut self, path: PathBuf) -> io::Result<Option<usize>> {
+        if !path.is_file() {
+            self.navigate(path)?;
+            return Ok(None);
+        }
+        let parent = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map(PathBuf::from);
+        let Some(parent) = parent else {
+            self.navigate(path)?;
+            return Ok(None);
+        };
+        self.navigate(parent)?;
+        self.selected.clear();
+        self.selection_anchor = None;
+        let file_name = path.file_name();
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.path.file_name() == file_name);
+        if let Some(index) = index {
+            self.selected.insert(index);
+            self.selection_anchor = Some(index);
+        }
+        Ok(index)
+    }
+
     pub(crate) fn back(&mut self) -> io::Result<()> {
         if self.history_index == 0 {
             return Ok(());

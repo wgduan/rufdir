@@ -48,7 +48,7 @@ Highlights:
 
 - **Double-click a folder** to enter it; **double-click a file** to open it with the default Windows application. Pressing `Enter` on the selected item does the same.
 - **Address bar / breadcrumbs**: click a segment to navigate. Long paths are collapsed; click `…` to expand the hidden levels.
-- **Right-click a breadcrumb** to switch to an editable path field: type a full path and press `Enter` to navigate, or `Esc` to cancel.
+- **Right-click a breadcrumb** to switch to an editable path field: type a folder path and press `Enter` to navigate, or `Esc` to cancel. Typing a **file path** jumps to the file's parent folder and selects/scrolls to that file.
 - Click a drive or favorite in the sidebar to jump there; when collapsed, pick one from the rail's popup menu.
 - Use the sidebar's refresh button to re-enumerate drives.
 
@@ -164,7 +164,7 @@ Tick "Show hidden / system files" in the File list section at the bottom of the 
 | `Y` / `N` | Confirm / cancel in the permanent-delete dialog |
 | Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
 | `Esc` | Close the quick filter first; otherwise close a preview, cancel a drag, clear cut markers, or close/cancel dialogs |
-| `Enter` | Open the selected folder/file (same as double-click); navigate from the address bar; equals "Copy" in the drag-and-drop dialog, or "Rename" when names collide |
+| `Enter` | Open the selected folder/file (same as double-click); navigate from the address bar (a file path opens its parent folder and selects the file); equals "Copy" in the drag-and-drop dialog, or "Rename" when names collide |
 | Double-click / middle-click / right-click | Enter or open / close a tab / context menu |
 
 File shortcuts are suspended while editing the address bar or filter box, and while a dialog is open. After keyboard navigation, row hover highlighting stays hidden until the mouse moves again.

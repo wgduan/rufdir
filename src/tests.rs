@@ -477,5 +477,6 @@ fn paste_conflict_detection_reports_only_colliding_names() {
     let _ = fs::remove_dir_all(&base);
 }
 
+mod address;
 mod legacy;
 mod preview;

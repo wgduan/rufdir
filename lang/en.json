@@ -65,7 +65,7 @@
   "Drop onto a file list to copy or move": "Drop onto a file list to copy or move",
   "Dropping into {}: choose copy or move": "Dropping into {}: choose copy or move",
   "Enter": "Enter",
-  "Enter a folder path and press Enter": "Enter a folder path and press Enter",
+  "Enter a folder or file path and press Enter": "Enter a folder or file path and press Enter",
   "Enter a name": "Enter a name",
   "Error code {}": "Error code {}",
   "Expand sidebar": "Expand sidebar",

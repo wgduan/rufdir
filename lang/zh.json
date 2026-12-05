@@ -65,7 +65,7 @@
   "Drop onto a file list to copy or move": "请拖到文件列表中以复制或移动",
   "Dropping into {}: choose copy or move": "拖拽到 {}：请选择复制还是移动",
   "Enter": "回车",
-  "Enter a folder path and press Enter": "输入文件夹路径，回车跳转",
+  "Enter a folder or file path and press Enter": "输入文件夹或文件路径，回车跳转",
   "Enter a name": "请输入名称",
   "Error code {}": "错误码 {}",
   "Expand sidebar": "展开侧栏",

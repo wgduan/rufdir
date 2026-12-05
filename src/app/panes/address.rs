@@ -74,6 +74,7 @@ impl FileExplorerApp {
     ) -> AddressOutcome {
         let mut message = None;
         let mut activate = false;
+        let mut scroll_to = None;
         let mut edit_focused = false;
         let mut edit_id = None;
         let mut edit_rect = None;
@@ -129,7 +130,7 @@ impl FileExplorerApp {
                     let mut output = TextEdit::singleline(&mut tab.path_input)
                         .id(text_edit_id)
                         .desired_width(edit_width)
-                        .hint_text(crate::tr("Enter a folder path and press Enter"))
+                        .hint_text(crate::tr("Enter a folder or file path and press Enter"))
                         .show(ui);
                     let right_clicked = output.response.secondary_clicked();
                     if entering_edit {
@@ -151,8 +152,11 @@ impl FileExplorerApp {
                     let escape = ui.input(|input| input.key_pressed(egui::Key::Escape));
                     if enter {
                         let path = resolve_path(&tab.path_input, &tab.path);
-                        match tab.navigate(path) {
-                            Ok(()) => tab.path_editing = false,
+                        match tab.navigate_address(path) {
+                            Ok(index) => {
+                                tab.path_editing = false;
+                                scroll_to = index;
+                            }
                             Err(error) => message = Some(error.to_string()),
                         }
                         activate = true;
@@ -321,6 +325,9 @@ impl FileExplorerApp {
         self.path_edit_focused = edit_focused;
         self.path_edit_id = edit_id;
         self.path_edit_rect = edit_rect;
+        if let Some(index) = scroll_to {
+            self.scroll_to_selected = Some((pane_index, index));
+        }
         if let Some((anchor, items)) = crumb_request {
             self.crumb_menu = Some(CrumbMenu {
                 pane: pane_index,
