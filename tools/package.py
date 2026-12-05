@@ -15,8 +15,8 @@ A lowered or unchanged major/minor does not trigger a reset.
 
 The version state is stored in package.version at the repository root.
 
-On success the zip is copied to website/downloads and both home pages are
-updated to link to that exact version.
+On success both home pages are updated to link to that exact version's
+GitHub Release asset; the zip stays in publish/ and is not copied into website/.
 """
 
 from __future__ import annotations
@@ -41,7 +41,6 @@ EXE = RELEASE_DIR / "rufdir.exe"
 CONFIG_TEMPLATE = RELEASE_DIR / "config.ini"
 CONFIG_TEMPLATE_ZIP_NAME = "rufdir/config.default.ini"
 WEBSITE_DIR = ROOT / "website"
-DOWNLOADS_DIR = WEBSITE_DIR / "downloads"
 PAGES = (WEBSITE_DIR / "index.html", WEBSITE_DIR / "index.zh-CN.html")
 RELEASE_URL_BASE = "https://github.com/wgduan/rufdir/releases/download"
 DOWNLOAD_LINK_RE = re.compile(
@@ -227,17 +226,9 @@ def save_version(version: list[int]) -> None:
         handle.write(text)
 
 
-def publish_download(zip_path: Path, version: list[int]) -> None:
-    """Keep a local copy of the release zip and point both pages at its GitHub Release asset."""
+def publish_download(version: list[int]) -> None:
+    """Point both home pages at the GitHub Release asset; keep the zip only in publish/."""
     label = ".".join(str(part) for part in version)
-    DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    for old in DOWNLOADS_DIR.glob("Rufdir.*.zip"):
-        old.unlink()
-    target = DOWNLOADS_DIR / zip_path.name
-    shutil.copy2(zip_path, target)
-    if target.read_bytes() != zip_path.read_bytes():
-        fail(f"download copy does not match {zip_path}")
-
     href = f'href="{RELEASE_URL_BASE}/v{label}/Rufdir.{label}.zip"'
     for page in PAGES:
         text = page.read_text(encoding="utf-8")
@@ -246,7 +237,7 @@ def publish_download(zip_path: Path, version: list[int]) -> None:
             fail(f"{page}: expected {EXPECTED_LINK_COUNT} download links, found {count}")
         with page.open("w", encoding="utf-8", newline="\n") as handle:
             handle.write(updated)
-    print(f"website download: {href} ({EXPECTED_LINK_COUNT} links per page)")
+    print(f"website links: {href} ({EXPECTED_LINK_COUNT} links per page)")
 
 
 def main() -> None:
@@ -282,7 +273,7 @@ def main() -> None:
     verify_zip(zip_path, items)
     extract_and_verify(zip_path, items)
     save_version(version)
-    publish_download(zip_path, version)
+    publish_download(version)
 
     print(f"package: {zip_path}")
     print(f"version: {label}")
