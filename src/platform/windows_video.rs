@@ -14,7 +14,7 @@ mod imp {
         CreateWindowExW, DefWindowProcW, GetForegroundWindow, GetWindow, IsWindow, RegisterClassW,
         SetWindowPos, ShowWindow, HMENU, WNDCLASSW, SW_HIDE, SWP_NOACTIVATE,
         SWP_SHOWWINDOW, WS_CLIPSIBLINGS, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, GW_OWNER,
-        MA_NOACTIVATE, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_SETFOCUS,
+        MA_NOACTIVATE, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_PARENTNOTIFY, WM_SETFOCUS,
     };
 
     // windows-core 0.52 does not bind SetFocus(HWND); Media Foundation can move keyboard focus to
@@ -44,6 +44,12 @@ mod imp {
         lparam: LPARAM,
     ) -> LRESULT {
         if message == WM_LBUTTONDOWN {
+            VIDEO_CLICK_COUNT.fetch_add(1, Ordering::Relaxed);
+            return LRESULT(0);
+        }
+        // DirectShow's renderer is a WS_CHILD window: its clicks go to the child, not this popup.
+        // Windows forwards them here as WM_PARENTNOTIFY (low word = the child's message).
+        if message == WM_PARENTNOTIFY && (wparam.0 as u32 & 0xFFFF) == WM_LBUTTONDOWN {
             VIDEO_CLICK_COUNT.fetch_add(1, Ordering::Relaxed);
             return LRESULT(0);
         }
@@ -85,6 +91,24 @@ mod imp {
     /// paired with one play/pause toggle on the UI thread so the button icon stays in sync.
     pub(crate) fn take_video_clicks() -> u32 {
         VIDEO_CLICK_COUNT.swap(0, Ordering::Relaxed)
+    }
+
+    #[cfg(test)]
+    mod click_tests {
+        use super::*;
+
+        #[test]
+        fn video_clicks_count_direct_and_child_messages() {
+            let _ = take_video_clicks();
+            unsafe {
+                video_wnd_proc(HWND(0), WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
+                // WM_PARENTNOTIFY carries the child's message in the low word of wParam.
+                let wp = WPARAM(WM_LBUTTONDOWN as usize);
+                video_wnd_proc(HWND(0), WM_PARENTNOTIFY, wp, LPARAM(0));
+            }
+            assert_eq!(take_video_clicks(), 2);
+            assert_eq!(take_video_clicks(), 0);
+        }
     }
 
     mod directshow;
