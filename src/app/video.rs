@@ -190,8 +190,8 @@ fn draw_volume_icon(
     if muted {
         painter.line_segment(
             [
-                egui::pos2(center.x - 8.0, center.y + 7.0),
-                egui::pos2(center.x + 8.0, center.y - 7.0),
+                egui::pos2(center.x - 5.0, center.y + 5.0),
+                egui::pos2(center.x + 5.0, center.y - 5.0),
             ],
             egui::Stroke::new(2.0, color),
         );
