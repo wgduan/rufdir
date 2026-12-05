@@ -268,6 +268,24 @@ impl FileExplorerApp {
                     }
                 }
             }
+            PreviewData::Audio => {
+                // Same large-shell-icon channel as unsupported previews, requested once per path.
+                let icon_key = format!("preview_icon:{}", path.to_string_lossy());
+                if !self.icons.contains_key(&icon_key)
+                    && self.preview_icon_requests.insert(path.clone())
+                {
+                    let _ = self
+                        .icon_request_tx
+                        .send((icon_key.clone(), path.clone(), true));
+                }
+                let icon = self.icons.get(&icon_key).cloned();
+                if let Err(error) = self.draw_audio_preview(ui, &path, icon.as_ref()) {
+                    centered_hint_text(
+                        ui,
+                        &format!("{}: {}", crate::tr("Audio playback unavailable"), error),
+                    );
+                }
+            }
         }
     }
 }

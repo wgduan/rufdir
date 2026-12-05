@@ -25,6 +25,9 @@ pub(crate) enum PreviewData {
         width: usize,
         height: usize,
     },
+    /// Audio files use the same playback engine and controls as video, but show an icon instead
+    /// of a video surface.
+    Audio,
     Document {
         kind: DocumentKind,
         sections: Vec<DocumentSection>,
@@ -93,6 +96,7 @@ impl PreviewData {
             Self::Text { .. } => "Text preview",
             Self::Image { .. } => "Image preview",
             Self::Video { .. } => "Video preview",
+            Self::Audio => "Audio preview",
             Self::Document { kind, .. } => match kind {
                 DocumentKind::Pdf => "PDF preview",
                 _ => "Document preview",
@@ -225,6 +229,38 @@ pub(crate) fn is_video_file(path: &Path) -> bool {
     )
 }
 
+/// Common audio formats handled by the bundled LAV filters (with Media Foundation as fallback).
+pub(crate) fn is_audio_file(path: &Path) -> bool {
+    let ext = extension(path);
+    matches!(
+        ext.as_str(),
+        "mp3"
+            | "mp2"
+            | "mp1"
+            | "wav"
+            | "wave"
+            | "flac"
+            | "aac"
+            | "m4a"
+            | "wma"
+            | "ogg"
+            | "oga"
+            | "opus"
+            | "aiff"
+            | "aif"
+            | "aifc"
+            | "ape"
+            | "mid"
+            | "midi"
+            | "amr"
+            | "au"
+            | "caf"
+            | "wv"
+            | "dsf"
+            | "dff"
+    )
+}
+
 fn load_text(path: &Path) -> Option<PreviewData> {
     let bytes = fs::read(path).ok()?;
     // A NUL byte in the first sample means a binary payload (DLL/EXE/...); decoding it as text
@@ -294,6 +330,11 @@ pub(crate) fn load(path: &Path) -> PreviewData {
             width: 0,
             height: 0,
         });
+    }
+    if is_audio_file(path) {
+        // Audio has no still frame to show; the preview pane draws the shell icon and lets the
+        // shared playback controls drive the same engine used by video.
+        return PreviewData::Audio;
     }
     // Unknown extension: only a real shell thumbnail counts as a preview. The shell's small
     // fallback icon (DLLs, executables, ...) is not content -- show the icon + file details

@@ -164,6 +164,28 @@ fn lav_source_pins_from_env() {
 }
 
 #[test]
+fn lav_directshow_audio_from_env() {
+    let Ok(path) = std::env::var("RUFDIR_TEST_AUDIO") else {
+        return;
+    };
+    use super::directshow::DshowPlayer;
+    super::init_com();
+    let owner = unsafe { GetDesktopWindow() }.0 as isize;
+    let rect = egui::Rect::from_min_size(
+        egui::pos2(0.0, 0.0),
+        egui::Vec2::new(320.0, 240.0),
+    );
+    let mut player = DshowPlayer::open(Path::new(&path), owner, rect, rect, 1.0)
+        .unwrap_or_else(|error| panic!("lav audio open failed: {error}"));
+    assert!(player.is_audio_only(), "audio graph must not create a video renderer");
+    assert!(player.duration_secs() > 0.0, "audio duration is zero");
+    assert!(player.set_volume(0.5), "audio graph has no volume control");
+    assert!(player.play(), "lav audio play failed");
+    player.poll();
+    player.hide();
+}
+
+#[test]
 fn lav_directshow_from_env() {
     if std::env::var("RUFDIR_TEST_LAV_DS").is_err() {
         return;

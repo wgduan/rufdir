@@ -389,6 +389,90 @@ impl FileExplorerApp {
         result
     }
 
+    /// Draw the audio icon above the same control strip used by video. Playback still goes
+    /// through the shared player abstraction so play/pause, seeking and volume stay identical.
+    pub(crate) fn draw_audio_preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        path: &Path,
+        icon: Option<&egui::TextureHandle>,
+    ) -> Result<(), String> {
+        self.poll_video();
+        let font_size = f32::from(self.config_current.font_size);
+        let mut available = ui.available_rect_before_wrap();
+        available.set_bottom((available.bottom() - CONTROLS_HEIGHT).max(available.top() + 1.0));
+        let area_size = available.size().max(Vec2::splat(1.0));
+        let (area_rect, _) = ui.allocate_exact_size(area_size, egui::Sense::hover());
+        let icon_size = (font_size * 6.0)
+            .min(area_rect.width().max(1.0))
+            .min(area_rect.height().max(1.0));
+        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(area_rect), |ui| {
+            ui.centered_and_justified(|ui| {
+                ui.vertical_centered(|ui| {
+                    if let Some(texture) = icon {
+                        ui.add(
+                            egui::Image::new(texture)
+                                .fit_to_exact_size(Vec2::splat(icon_size))
+                                .texture_options(egui::TextureOptions::LINEAR),
+                        );
+                    } else {
+                        ui.add_space(icon_size);
+                    }
+                });
+            });
+        });
+        let scale = ui.ctx().pixels_per_point();
+        let owner = self.host_hwnd.unwrap_or(0);
+        self.retry_video_with_lav(path, area_rect, area_rect, scale, owner)?;
+        let opened = match self.ensure_video(path, area_rect, area_rect, scale) {
+            Ok(opened) => opened,
+            Err(error) => {
+                self.draw_video_controls(ui, false);
+                return Err(error);
+            }
+        };
+        // LAV audio graphs have no renderer surface; a Media Foundation fallback still needs its
+        // popup hidden so it cannot cover the icon.
+        let hide_native = self
+            .video_player
+            .as_ref()
+            .map_or(true, |player| !player.is_audio_only());
+        if hide_native {
+            if let Some(player) = self.video_player.as_mut() {
+                player.hide();
+            }
+        }
+        if let Some(code) = self
+            .video_player
+            .as_ref()
+            .and_then(|player| player.failure())
+        {
+            let error = format!("media engine error: {code}");
+            self.close_video();
+            self.draw_video_controls(ui, false);
+            return Err(error);
+        }
+        let result = if opened {
+            self.video_player
+                .as_mut()
+                .map_or(false, |player| player.play())
+                .then_some(())
+                .ok_or_else(|| "audio playback failed".to_string())
+        } else {
+            Ok(())
+        };
+        if hide_native {
+            if let Some(player) = self.video_player.as_mut() {
+                player.hide();
+            }
+        }
+        if result.is_err() {
+            self.close_video();
+        }
+        self.draw_video_controls(ui, result.is_ok());
+        result
+    }
+
     fn draw_video_controls(&mut self, ui: &mut egui::Ui, enabled: bool) {
         let playing = self
             .video_player

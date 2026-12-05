@@ -61,6 +61,14 @@ impl VideoPlayer {
         }
     }
 
+    /// Audio-only LAV graphs have no renderer window to place over the preview icon.
+    pub(crate) fn is_audio_only(&self) -> bool {
+        match self {
+            Self::MediaFoundation(_) => false,
+            Self::DirectShow(player) => player.is_audio_only(),
+        }
+    }
+
     pub(crate) fn is_playing(&self) -> bool {
         match self {
             Self::MediaFoundation(player) => player.is_playing(),

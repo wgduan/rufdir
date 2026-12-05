@@ -139,9 +139,9 @@ pub(crate) struct DshowPlayer {
     _graph: IGraphBuilder,
     control: IMediaControl,
     seek: IMediaSeeking,
-    basic: IBasicVideo,
+    basic: Option<IBasicVideo>,
     audio: Option<IBasicAudio>,
-    video_window: IVideoWindow,
+    video_window: Option<IVideoWindow>,
     window: HWND,
     duration: f64,
     aspect: f32,
@@ -208,6 +208,7 @@ impl DshowPlayer {
             .map_err(|error| format!("load media file: {}", hresult(&error)))?;
 
         let mut video_connected = false;
+        let mut audio_connected = false;
         for pin in pin_ids(&source)? {
             let name = pin_name(&pin)?;
             if name.eq_ignore_ascii_case("video") {
@@ -216,25 +217,31 @@ impl DshowPlayer {
                 video_connected = true;
             } else if name.eq_ignore_ascii_case("audio") {
                 // A missing or unsupported audio track must not prevent video preview.
-                if connect_decoder(&graph, &pin, &audio).is_ok() {
-                    let _ = render_outputs(&graph, &audio);
+                if connect_decoder(&graph, &pin, &audio).is_ok()
+                    && render_outputs(&graph, &audio).is_ok()
+                {
+                    audio_connected = true;
                 }
             }
         }
-        if !video_connected {
-            return Err("LAV source has no video stream".to_string());
+        // Audio-only files have no video stream to render; keep their graph alive so the shared
+        // play/pause/seek/volume controls work with the same LAV filters.
+        if !video_connected && !audio_connected {
+            return Err("LAV source has no audio or video stream".to_string());
         }
 
-        let video_window = configure_video_window(&graph, window, rect, scale)?;
+        let video_window = if video_connected {
+            Some(configure_video_window(&graph, window, rect, scale)?)
+        } else {
+            None
+        };
         let control: IMediaControl = graph
             .cast()
             .map_err(|error| format!("query media control: {}", hresult(&error)))?;
         let seek: IMediaSeeking = graph
             .cast()
             .map_err(|error| format!("query media seeking: {}", hresult(&error)))?;
-        let basic: IBasicVideo = graph
-            .cast()
-            .map_err(|error| format!("query basic video: {}", hresult(&error)))?;
+        let basic: Option<IBasicVideo> = if video_connected { graph.cast().ok() } else { None };
         // A silent file still has a graph; IBasicAudio simply has no renderer to control then.
         let audio: Option<IBasicAudio> = graph.cast().ok();
         let mut player = Self {
@@ -251,6 +258,9 @@ impl DshowPlayer {
             wants_play: false,
         };
         player.refresh_info();
+        if !video_connected {
+            unsafe { ShowWindow(window, SW_HIDE) };
+        }
         Ok(player)
     }
 
@@ -261,9 +271,11 @@ impl DshowPlayer {
                     self.duration = duration as f64 / UNITS_PER_SECOND;
                 }
             }
-            if let (Ok(width), Ok(height)) = (self.basic.VideoWidth(), self.basic.VideoHeight()) {
-                if width > 0 && height > 0 {
-                    self.aspect = width as f32 / height as f32;
+            if let Some(basic) = &self.basic {
+                if let (Ok(width), Ok(height)) = (basic.VideoWidth(), basic.VideoHeight()) {
+                    if width > 0 && height > 0 {
+                        self.aspect = width as f32 / height as f32;
+                    }
                 }
             }
         }
@@ -271,6 +283,11 @@ impl DshowPlayer {
 
     pub(crate) fn is_playing(&self) -> bool {
         self.playing
+    }
+
+    /// True for audio-only graphs: no video renderer window should ever be placed or shown.
+    pub(crate) fn is_audio_only(&self) -> bool {
+        self.video_window.is_none()
     }
 
     pub(crate) fn duration_secs(&self) -> f64 {
@@ -307,7 +324,9 @@ impl DshowPlayer {
         self.wants_play = true;
         let ok = unsafe { self.control.Run().is_ok() || self.control.GetState(0).is_ok() };
         if ok {
-            unsafe { let _ = self.video_window.SetVisible(1); }
+            if let Some(video) = &self.video_window {
+                unsafe { let _ = video.SetVisible(1); }
+            }
         }
         self.playing = ok;
         ok
@@ -354,20 +373,25 @@ impl DshowPlayer {
         scale: f32,
         owner: isize,
     ) -> Result<(), String> {
+        let Some(video) = &self.video_window else {
+            // An audio-only graph has no renderer to place; keep the shared popup hidden.
+            unsafe { ShowWindow(self.window, SW_HIDE) };
+            return Ok(());
+        };
         super::place_window(self.window, rect, clip, scale, owner)?;
         let (width, height) = window_size(rect, scale);
         unsafe {
-            self.video_window
+            video
                 .SetWindowPosition(0, 0, width, height)
                 .map_err(|error| format!("place video renderer: {}", hresult(&error)))
         }
     }
 
     pub(crate) fn hide(&mut self) {
-        unsafe {
-            let _ = self.video_window.SetVisible(0);
-            ShowWindow(self.window, SW_HIDE);
+        if let Some(video) = &self.video_window {
+            unsafe { let _ = video.SetVisible(0); }
         }
+        unsafe { ShowWindow(self.window, SW_HIDE) };
     }
 }
 
@@ -375,7 +399,9 @@ impl Drop for DshowPlayer {
     fn drop(&mut self) {
         unsafe {
             let _ = self.control.Stop();
-            let _ = self.video_window.SetVisible(0);
+            if let Some(video) = &self.video_window {
+                let _ = video.SetVisible(0);
+            }
             ShowWindow(self.window, SW_HIDE);
         }
     }

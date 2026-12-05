@@ -14,10 +14,20 @@ fn preview_file_types_are_classified() {
     assert!(preview::is_video_file(&path("movie.MP4")));
     assert!(preview::is_video_file(&path("clip.mkv")));
     assert!(!preview::is_video_file(&path("notes.md")));
+    assert!(preview::is_audio_file(&path("song.MP3")));
+    assert!(preview::is_audio_file(&path("voice.flac")));
+    assert!(preview::is_audio_file(&path("tone.m4a")));
+    assert!(!preview::is_audio_file(&path("movie.mp4")));
     assert!(is_pdf_file(&path("manual.PDF")));
     assert!(is_office_file(&path("report.DOCX")));
     assert!(is_office_file(&path("sheet.xlsx")));
     assert!(is_office_file(&path("slides.pptx")));
+}
+
+#[test]
+fn audio_preview_uses_audio_status() {
+    assert_eq!(PreviewData::Audio.status_key(), "Audio preview");
+    assert!(PreviewData::Audio.image_bytes().is_none());
 }
 
 #[test]

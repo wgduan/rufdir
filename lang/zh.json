@@ -157,6 +157,8 @@
   "This folder is already in favorites": "该文件夹已在收藏栏中",
   "This will not move the item to the Recycle Bin and cannot be undone.": "此操作不会移入回收站，且无法撤销。",
   "Type": "类型",
+  "Audio playback unavailable": "无法播放此音频",
+  "Audio preview": "音频预览",
   "UI font": "界面字体",
   "Version": "版本",
   "Video preview": "视频预览",
