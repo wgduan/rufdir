@@ -140,7 +140,10 @@ pub(crate) struct FileExplorerApp {
     pub(crate) video_player: Option<crate::platform::windows_video::VideoPlayer>,
     pub(crate) video_path: Option<PathBuf>,
     /// Preview volume for the current video only, seeded from the system mix when it opens.
+    /// 0.0 means muted; the last non-zero level is kept for the mute button to restore.
     pub(crate) video_volume: f32,
+    /// Volume to restore when the mute button is clicked while the preview is muted.
+    pub(crate) video_volume_before_mute: f32,
     /// Window position (outer top-left) and inner size, updated from the viewport each frame and written to config on exit.
     /// Keep the normal size from before maximizing, so unmaximizing on the next launch restores it.
     pub(crate) window_pos: Option<egui::Pos2>,

@@ -131,6 +131,7 @@ impl FileExplorerApp {
             video_player: None,
             video_path: None,
             video_volume: crate::platform::windows_video::system_volume(),
+            video_volume_before_mute: crate::platform::windows_video::system_volume(),
             pending_permanent_delete: None,
             pending_transfer: None,
             pending_rename: None,

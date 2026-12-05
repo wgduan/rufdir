@@ -40,6 +40,21 @@ fn control_rects(row: egui::Rect) -> (egui::Rect, egui::Rect, egui::Rect) {
     (play, seek, volume)
 }
 
+/// A tiny tolerance avoids showing "pause" on the last fraction of a second when the
+/// backend has already stopped but still reports a position just below the duration.
+fn playback_finished(position: f64, duration: f64) -> bool {
+    duration > 0.0 && position >= duration - 0.05
+}
+
+/// Returns the new volume and, when muting, the level to restore later.
+fn toggle_mute(volume: f32, last_volume: f32) -> (f32, Option<f32>) {
+    if volume > 0.0 {
+        (0.0, Some(volume))
+    } else {
+        (last_volume.max(0.01), None)
+    }
+}
+
 fn format_time(seconds: f64) -> String {
     let total = seconds.max(0.0) as u64;
     let hours = total / 3600;
@@ -122,15 +137,36 @@ fn draw_play_pause_icon(ui: &mut egui::Ui, playing: bool, enabled: bool) -> egui
     response
 }
 
-/// Common speaker glyph with two sound waves; it never changes with the volume value.
-fn draw_volume_icon(ui: &mut egui::Ui, rect: egui::Rect, enabled: bool) {
+/// Clickable speaker button. It shows a slash when muted and never draws sound waves.
+fn draw_volume_icon(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    muted: bool,
+    enabled: bool,
+) -> egui::Response {
+    let response = ui.interact(
+        rect,
+        ui.id().with("volume_mute_button"),
+        egui::Sense::click(),
+    );
+    let visuals = ui.style().interact(&response);
     let color = if enabled {
         ui.visuals().widgets.active.text_color()
     } else {
         ui.visuals().widgets.inactive.text_color()
     };
-    let center = rect.center();
+    let fill = if !enabled {
+        ui.visuals().widgets.inactive.bg_fill
+    } else if response.hovered() || response.has_focus() {
+        visuals.bg_fill
+    } else {
+        egui::Color32::TRANSPARENT
+    };
     let painter = ui.painter();
+    if fill != egui::Color32::TRANSPARENT {
+        painter.rect_filled(rect, 4.0, fill);
+    }
+    let center = rect.center();
     painter.rect_filled(
         egui::Rect::from_min_size(
             egui::pos2(center.x - 8.0, center.y - 3.0),
@@ -149,21 +185,16 @@ fn draw_volume_icon(ui: &mut egui::Ui, rect: egui::Rect, enabled: bool) {
         color,
         egui::Stroke::NONE,
     ));
-    let stroke = egui::Stroke::new(1.5_f32, color);
-    painter.line_segment(
-        [
-            egui::pos2(center.x + 3.0, center.y - 2.5),
-            egui::pos2(center.x + 6.0, center.y - 5.5),
-        ],
-        stroke,
-    );
-    painter.line_segment(
-        [
-            egui::pos2(center.x + 3.0, center.y + 2.5),
-            egui::pos2(center.x + 6.0, center.y + 5.5),
-        ],
-        stroke,
-    );
+    if muted {
+        painter.line_segment(
+            [
+                egui::pos2(center.x - 8.0, center.y + 7.0),
+                egui::pos2(center.x + 8.0, center.y - 7.0),
+            ],
+            egui::Stroke::new(2.0, color),
+        );
+    }
+    response
 }
 
 impl FileExplorerApp {
@@ -218,6 +249,7 @@ impl FileExplorerApp {
         let volume = crate::platform::windows_video::system_volume();
         let _ = player.set_volume(volume);
         self.video_volume = volume;
+        self.video_volume_before_mute = if volume > 0.0 { volume } else { 1.0 };
         self.video_player = Some(player);
         self.video_path = Some(path.to_path_buf());
         Ok(true)
@@ -340,28 +372,33 @@ impl FileExplorerApp {
             .video_player
             .as_ref()
             .map_or(false, |player| player.is_playing());
+        let (position, duration) = self.video_player.as_ref().map_or((0.0, 0.0), |player| {
+            (player.position_secs(), player.duration_secs())
+        });
+        let at_end = playback_finished(position, duration);
+        let show_playing = playing && !at_end;
         let row_rect = ui.available_rect_before_wrap();
         let (row_rect, _) = ui.allocate_exact_size(row_rect.size(), egui::Sense::hover());
         let (play_rect, seek_rect, volume_rect) = control_rects(row_rect);
 
         let toggle = ui
             .allocate_new_ui(egui::UiBuilder::new().max_rect(play_rect), |ui| {
-                draw_play_pause_icon(ui, playing, enabled)
+                draw_play_pause_icon(ui, show_playing, enabled)
             })
             .inner;
         if toggle.clicked() {
             if let Some(player) = self.video_player.as_mut() {
-                if playing {
+                if show_playing {
                     let _ = player.pause();
                 } else {
+                    if at_end {
+                        let _ = player.seek_secs(0.0);
+                    }
                     let _ = player.play();
                 }
             }
         }
 
-        let (position, duration) = self.video_player.as_ref().map_or((0.0, 0.0), |player| {
-            (player.position_secs(), player.duration_secs())
-        });
         let mut seek = position;
         let slider = egui::Slider::new(&mut seek, 0.0..=duration.max(1.0)).show_value(false);
         let previous_width = ui.spacing().slider_width;
@@ -380,11 +417,13 @@ impl FileExplorerApp {
         self.draw_volume_group(ui, volume_rect, enabled);
     }
 
-    /// Right-aligned speaker icon plus a draggable 0..1 slider. The value only changes this
-    /// preview's backend volume; it never writes the system mixer.
+    /// Right-aligned speaker mute button plus a draggable 0..1 slider. Clicking the button
+    /// toggles silence and restores the previous level; nothing here writes the system mixer.
     fn draw_volume_group(&mut self, ui: &mut egui::Ui, group_rect: egui::Rect, enabled: bool) {
         let mut changed = None;
+        let mut restore = None;
         let initial = self.video_volume;
+        let last_volume = self.video_volume_before_mute;
         ui.allocate_new_ui(egui::UiBuilder::new().max_rect(group_rect), |ui| {
             let center_y = group_rect.center().y;
             let slider_rect = egui::Rect::from_min_size(
@@ -411,10 +450,26 @@ impl FileExplorerApp {
             ui.spacing_mut().slider_width = previous_width;
             if response.changed() {
                 changed = Some(volume);
+                if volume > 0.0 {
+                    restore = Some(volume);
+                }
             }
             response.on_hover_text(format!("{}%", (volume * 100.0).round() as i32));
-            draw_volume_icon(ui, icon_rect, enabled);
+            let muted = initial <= 0.0;
+            let icon_response = draw_volume_icon(ui, icon_rect, muted, enabled);
+            let icon_clicked = enabled && icon_response.clicked();
+            icon_response.on_hover_text(if muted { "Unmute" } else { "Mute" });
+            if icon_clicked {
+                let (target, saved) = toggle_mute(initial, last_volume);
+                changed = Some(target);
+                if let Some(value) = saved {
+                    restore = Some(value);
+                }
+            }
         });
+        if let Some(value) = restore {
+            self.video_volume_before_mute = value.clamp(0.0, 1.0);
+        }
         if let Some(volume) = changed {
             self.video_volume = volume.clamp(0.0, 1.0);
             if let Some(player) = self.video_player.as_mut() {
@@ -432,7 +487,10 @@ impl FileExplorerApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{control_rects, fit_video_rect, format_time, GAP, PLAY_WIDTH, VOLUME_GROUP_WIDTH};
+    use super::{
+        control_rects, fit_video_rect, format_time, playback_finished, toggle_mute, GAP,
+        PLAY_WIDTH, VOLUME_GROUP_WIDTH,
+    };
     use crate::prelude::Vec2;
 
     #[test]
@@ -457,6 +515,23 @@ mod tests {
             (seek.width() - (row.width() - PLAY_WIDTH - VOLUME_GROUP_WIDTH - GAP * 2.0)).abs()
                 < 0.001
         );
+    }
+
+    #[test]
+    fn playback_finished_only_near_the_end() {
+        assert!(!playback_finished(0.0, 0.0));
+        assert!(!playback_finished(10.0, 20.0));
+        assert!(!playback_finished(19.0, 20.0));
+        assert!(playback_finished(19.96, 20.0));
+        assert!(playback_finished(20.0, 20.0));
+        assert!(playback_finished(21.0, 20.0));
+    }
+
+    #[test]
+    fn mute_toggle_restores_last_volume() {
+        assert_eq!(toggle_mute(0.5, 0.3), (0.0, Some(0.5)));
+        assert_eq!(toggle_mute(0.0, 0.3), (0.3, None));
+        assert_eq!(toggle_mute(0.0, 0.0), (0.01, None));
     }
 
     #[test]
