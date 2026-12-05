@@ -149,6 +149,18 @@ pub(crate) struct DshowPlayer {
     wants_play: bool,
 }
 
+/// Map the UI's 0..1 volume to DirectShow's 1/100 dB scale. `IBasicAudio` is logarithmic, so a
+/// naive linear 0.5 maps to -50 dB (inaudible). `20*log10` keeps the perceived level in step with
+/// the slider and with Media Foundation: 50% becomes roughly -6 dB instead of near silence.
+pub(crate) fn volume_to_directshow(volume: f32) -> i32 {
+    let level = volume.clamp(0.0, 1.0);
+    if level <= 0.0 {
+        return -10_000;
+    }
+    let db = 20.0 * level.log10();
+    (db * 100.0).round().clamp(-10_000.0, 0.0) as i32
+}
+
 impl DshowPlayer {
     pub(crate) fn open(
         path: &Path,
@@ -326,10 +338,10 @@ impl DshowPlayer {
         }
     }
 
-    /// DirectShow expresses volume as -10000 (silence) .. 0 (full). Convert the UI's 0..1
-    /// scalar and set only this graph's renderer, leaving the system mix untouched.
+    /// DirectShow expresses volume as -10000 (silence) .. 0 (full) in 1/100 dB, i.e. a
+    /// logarithmic scale. Set only this graph's renderer, leaving the system mix untouched.
     pub(crate) fn set_volume(&mut self, volume: f32) -> bool {
-        let value = (volume.clamp(0.0, 1.0) * 10_000.0).round() as i32 - 10_000;
+        let value = volume_to_directshow(volume);
         self.audio.as_ref().map_or(false, |audio| unsafe {
             audio.SetVolume(value).is_ok()
         })

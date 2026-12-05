@@ -247,3 +247,24 @@ fn system_volume_is_in_range() {
     let volume = super::system_volume();
     assert!((0.0..=1.0).contains(&volume));
 }
+
+#[test]
+fn directshow_volume_uses_logarithmic_db_scale() {
+    // IBasicAudio is 1/100 dB: full volume is 0, silence is -10000. A linear mapping would
+    // turn a 50% slider into -50 dB (inaudible); 20*log10 keeps 50% near -6 dB.
+    let full = super::directshow::volume_to_directshow(1.0);
+    let half = super::directshow::volume_to_directshow(0.5);
+    let silent = super::directshow::volume_to_directshow(0.0);
+    assert_eq!(full, 0, "full volume must be 0 dB");
+    assert_eq!(silent, -10_000, "zero volume must be silence");
+    assert!(
+        (-700..=-550).contains(&half),
+        "50% should map to about -6 dB (1/100 dB), got {half}"
+    );
+    assert!(half > -10_000 + 9_000, "50% must not be near silence");
+    assert!(
+        super::directshow::volume_to_directshow(0.25) < half
+            && half < super::directshow::volume_to_directshow(0.75),
+        "volume must increase monotonically"
+    );
+}
