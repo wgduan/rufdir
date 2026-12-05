@@ -41,7 +41,7 @@ English version: [README.md](README.md)　｜　帮助文档：[中文](HELP.zh-
 | `Shift+↑` / `Shift+↓` | 以当前锚点扩展或收缩连续选择 |
 | `PageUp` / `PageDown` | 在当前栏按可见行向上 / 向下翻一页 |
 | `Shift+PageUp` / `Shift+PageDown` | 以当前锚点按页扩展或收缩连续选择 |
-| `Backspace` | 当前栏返回上一级目录 |
+| `Backspace` | 当前栏返回上一级目录（路径栏输入状态下只删除输入框里的字符） |
 | `Tab` | 切换到右侧下一个文件列表栏，最后一栏回到第一栏 |
 | `Space` | 在另一栏切换选中文件的快速预览 |
 | 字母 / 数字 | 在当前栏打开快速过滤，该键成为首个过滤字符 |

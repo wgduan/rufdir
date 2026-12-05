@@ -138,6 +138,8 @@ impl FileExplorerApp {
         // While the filter input is focused, file shortcuts yield to text editing (Ctrl+A / Ctrl/C etc.).
         let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
         // Text inputs and dialogs own navigation keys; drop any pending arrow repeat there.
+        // Use the tab's immediate edit flag so Backspace in the address bar never also goes up.
+        let address_editing = Self::address_bar_editing(&self.panes);
         let navigation_blocked = self.navigation_blocked(filter_edit_focused);
         if navigation_blocked {
             self.arrow_repeat = None;
@@ -167,9 +169,6 @@ impl FileExplorerApp {
             self.filter_query.clear();
             return;
         }
-
-        // The focus flag is set while drawing (after this), so read the tab's immediate state instead.
-        let address_editing = self.panes.iter().any(|pane| pane.active_tab().path_editing);
 
         // When the address bar starts editing, exit filtering so the two inputs do not steal each other's characters.
         if (self.path_edit_focused || address_editing) && self.filter_open {

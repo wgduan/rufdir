@@ -38,6 +38,14 @@ fn active_preview_tab_is_found_without_file_selection() {
     assert_eq!(active_preview_tab(&panes), Some((1, 1)));
 }
 
+#[test]
+fn address_bar_editing_is_detected_from_tab_state() {
+    let mut panes = vec![FilePane::drives(), FilePane::drives()];
+    assert!(!FileExplorerApp::address_bar_editing(&panes));
+    panes[1].active_mut().path_editing = true;
+    assert!(FileExplorerApp::address_bar_editing(&panes));
+}
+
 #[cfg(windows)]
 #[test]
 fn filter_matches_chinese_pinyin_initials() {

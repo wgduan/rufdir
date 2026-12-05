@@ -307,9 +307,16 @@ impl FileExplorerApp {
         self.move_selection(step, shift);
     }
 
+    /// Whether any pane's address bar is in text-entry mode. The tab flag is set on the same frame
+    /// as the right-click that opens the editor, unlike the focus flag stored after drawing.
+    pub(crate) fn address_bar_editing(panes: &[FilePane]) -> bool {
+        panes.iter().any(|pane| pane.active_tab().path_editing)
+    }
+
     /// Shared guard for keys that both file navigation and text widgets could claim.
     pub(crate) fn navigation_blocked(&self, filter_edit_focused: bool) -> bool {
         self.path_edit_focused
+            || Self::address_bar_editing(&self.panes)
             || self.pending_permanent_delete.is_some()
             || self.pending_transfer.is_some()
             || self.pending_rename.is_some()

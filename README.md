@@ -41,7 +41,7 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 | `Shift+Up` / `Shift+Down` | Extend or shrink the range selection from the current anchor |
 | `PageUp` / `PageDown` | Move the selection up/down by one visible page of rows |
 | `Shift+PageUp` / `Shift+PageDown` | Extend or shrink the range selection by one visible page |
-| `Backspace` | Go to the parent directory of the active pane |
+| `Backspace` | Go to the parent directory of the active pane (while the address bar is editing text, it only deletes that character) |
 | `Tab` | Switch to the next pane, wrapping from the last one back to the first |
 | `Space` | Toggle a Quick Look preview of the selected file in the other pane |
 | Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
