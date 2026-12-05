@@ -7,6 +7,8 @@
 # tools/ 下只保留 make_icon.py；其余都是开发期的 UI 测试脚本与历史截图
 /tools/*.ps1
 /tools/*.png
+__pycache__/
+*.pyc
 
 # 编辑器本地配置（与项目无关）
 /.vscode/
