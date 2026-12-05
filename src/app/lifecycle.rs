@@ -117,6 +117,15 @@ impl eframe::App for FileExplorerApp {
                     self.layout = PaneLayout::Vertical;
                 }
                 ui.separator();
+                // Same action as Space; stays pressed while the preview tab is visible.
+                let preview_open = preview_visible(&self.panes);
+                if svg_icon_button(ui, &mut self.ui_icons, "preview", preview_open)
+                    .on_hover_text(crate::tr("Preview"))
+                    .clicked()
+                {
+                    self.toggle_preview();
+                }
+                ui.separator();
                 // Theme: click the button to open a menu (Light / Dark / Rust); a menu item switches directly.
                 // The active theme is shown as "… (current)" and stays clickable.
                 let theme_id = ui.make_persistent_id("theme_popup");

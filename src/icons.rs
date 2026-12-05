@@ -57,6 +57,7 @@ pub(crate) fn load_icon_svg(name: &str) -> String {
         "bw" => include_str!("../resources/icons/bw.svg").to_string(),
         "left-right" => include_str!("../resources/icons/left-right.svg").to_string(),
         "up-down" => include_str!("../resources/icons/up-down.svg").to_string(),
+        "preview" => include_str!("../resources/icons/preview.svg").to_string(),
         "add-panel" => include_str!("../resources/icons/add-panel.svg").to_string(),
         "remove-panel" => include_str!("../resources/icons/remove-panel.svg").to_string(),
         "refresh" => include_str!("../resources/icons/refresh.svg").to_string(),

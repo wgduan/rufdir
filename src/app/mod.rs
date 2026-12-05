@@ -15,6 +15,8 @@ mod video;
 mod sidebar;
 mod state;
 
+pub(crate) use preview::preview_visible;
+
 use crate::prelude::*;
 use crate::*;
 use std::sync::atomic::AtomicU64;

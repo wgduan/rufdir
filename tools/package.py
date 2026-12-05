@@ -51,7 +51,7 @@ DOWNLOAD_LINK_RE = re.compile(
 EXPECTED_LINK_COUNT = 3
 
 CLEAN_CONFIG_SIZE = 1575
-EXPECTED_ENTRY_COUNT = 33
+EXPECTED_ENTRY_COUNT = 34
 LANG_NAMES = ["en.json", "zh.json"]
 LAV_NAMES = [
     "IntelQuickSyncDecoder.dll",
@@ -76,6 +76,7 @@ ICON_NAMES = [
     "favorites.svg",
     "folder.svg",
     "left-right.svg",
+    "preview.svg",
     "refresh.svg",
     "remove-panel.svg",
     "setting.svg",

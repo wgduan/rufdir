@@ -14,6 +14,19 @@ fn filter_matches_plain_substring_case_insensitive() {
     assert!(!filter_matches(&key, "zzz"));
 }
 
+#[test]
+fn preview_visible_tracks_active_preview_tab() {
+    let mut panes = vec![FilePane::drives(), FilePane::drives()];
+    assert!(!preview_visible(&panes));
+    panes[1]
+        .tabs
+        .push(Tab::preview(PathBuf::from("sample.txt")));
+    panes[1].active = 1;
+    assert!(preview_visible(&panes));
+    panes[1].active = 0;
+    assert!(!preview_visible(&panes));
+}
+
 #[cfg(windows)]
 #[test]
 fn filter_matches_chinese_pinyin_initials() {

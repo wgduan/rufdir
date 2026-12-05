@@ -3,6 +3,13 @@
 use crate::prelude::*;
 use crate::*;
 
+/// Whether a preview tab is currently visible in any pane; drives the toolbar button state.
+pub(crate) fn preview_visible(panes: &[FilePane]) -> bool {
+    panes
+        .iter()
+        .any(|pane| pane.active_tab().source == TabSource::Preview)
+}
+
 impl FileExplorerApp {
     /// Pick up finished preview loads without blocking the UI thread.
     pub(crate) fn poll_previews(&mut self, ctx: &egui::Context) {
