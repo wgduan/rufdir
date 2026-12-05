@@ -168,14 +168,18 @@ impl FileExplorerApp {
             return;
         }
 
+        // The focus flag is set while drawing (after this), so read the tab's immediate state instead.
+        let address_editing = self.panes.iter().any(|pane| pane.active_tab().path_editing);
+
         // When the address bar starts editing, exit filtering so the two inputs do not steal each other's characters.
-        if self.path_edit_focused && self.filter_open {
+        if (self.path_edit_focused || address_editing) && self.filter_open {
             self.filter_open = false;
             self.filter_query.clear();
         }
 
         // No new filter input while a dialog / confirmation / drag is active.
         let filter_blocked = self.path_edit_focused
+            || address_editing
             || self.pending_permanent_delete.is_some()
             || self.pending_transfer.is_some()
             || self.pending_rename.is_some()
