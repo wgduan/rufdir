@@ -204,10 +204,16 @@ def verify_zip(zip_path: Path, items: list[tuple[Path, str]]) -> None:
 
 
 def extract_and_verify(zip_path: Path, items: list[tuple[Path, str]]) -> None:
+    # config.ini in the extract dir is a local runtime config, not a shipped file
+    # (the zip only carries config.default.ini). Keep it across refreshes.
+    user_config = EXTRACT_DIR / "config.ini"
+    saved_config = user_config.read_bytes() if user_config.is_file() else None
     if EXTRACT_DIR.exists():
         shutil.rmtree(EXTRACT_DIR)
     with zipfile.ZipFile(zip_path) as archive:
         archive.extractall(PUBLISH_DIR)
+    if saved_config is not None:
+        user_config.write_bytes(saved_config)
     for source, name in items:
         extracted = PUBLISH_DIR / name
         if not extracted.is_file() or extracted.read_bytes() != source.read_bytes():
