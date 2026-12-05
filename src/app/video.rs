@@ -6,6 +6,8 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 const CONTROLS_HEIGHT: f32 = 28.0;
 const GAP: f32 = 5.0;
+/// Extra space between the seek bar and the volume group (the icon sits on the group's left).
+const VOLUME_LEFT_GAP: f32 = 16.0;
 const PLAY_WIDTH: f32 = 22.0;
 const PLAY_HEIGHT: f32 = 20.0;
 const SLIDER_HEIGHT: f32 = 18.0;
@@ -32,7 +34,7 @@ fn control_rects(row: egui::Rect) -> (egui::Rect, egui::Rect, egui::Rect) {
         Vec2::new(VOLUME_GROUP_WIDTH, VOLUME_ICON_HEIGHT),
     );
     let seek_left = play.right() + GAP;
-    let seek_width = (volume.left() - GAP - seek_left).max(40.0);
+    let seek_width = (volume.left() - VOLUME_LEFT_GAP - seek_left).max(40.0);
     let seek = egui::Rect::from_min_size(
         egui::pos2(seek_left, center_y - SLIDER_HEIGHT * 0.5),
         Vec2::new(seek_width, SLIDER_HEIGHT),
@@ -489,7 +491,7 @@ impl FileExplorerApp {
 mod tests {
     use super::{
         control_rects, fit_video_rect, format_time, playback_finished, toggle_mute, GAP,
-        PLAY_WIDTH, VOLUME_GROUP_WIDTH,
+        PLAY_WIDTH, VOLUME_GROUP_WIDTH, VOLUME_LEFT_GAP,
     };
     use crate::prelude::Vec2;
 
@@ -510,9 +512,11 @@ mod tests {
         assert!((volume.right() - row.right()).abs() < 0.001);
         assert!((volume.width() - VOLUME_GROUP_WIDTH).abs() < 0.001);
         assert!((seek.left() - play.right() - GAP).abs() < 0.001);
-        assert!((volume.left() - seek.right() - GAP).abs() < 0.001);
+        assert!((volume.left() - seek.right() - VOLUME_LEFT_GAP).abs() < 0.001);
         assert!(
-            (seek.width() - (row.width() - PLAY_WIDTH - VOLUME_GROUP_WIDTH - GAP * 2.0)).abs()
+            (seek.width()
+                - (row.width() - PLAY_WIDTH - VOLUME_GROUP_WIDTH - GAP - VOLUME_LEFT_GAP))
+                .abs()
                 < 0.001
         );
     }
