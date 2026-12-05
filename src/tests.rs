@@ -27,6 +27,17 @@ fn preview_visible_tracks_active_preview_tab() {
     assert!(!preview_visible(&panes));
 }
 
+#[test]
+fn active_preview_tab_is_found_without_file_selection() {
+    let mut panes = vec![FilePane::drives(), FilePane::drives()];
+    assert!(panes[0].active_tab().selected.is_empty());
+    panes[1]
+        .tabs
+        .push(Tab::preview(PathBuf::from("sample.txt")));
+    panes[1].active = 1;
+    assert_eq!(active_preview_tab(&panes), Some((1, 1)));
+}
+
 #[cfg(windows)]
 #[test]
 fn filter_matches_chinese_pinyin_initials() {

@@ -3,11 +3,21 @@
 use crate::prelude::*;
 use crate::*;
 
+/// Active preview tab, if any. Used both by the toolbar state and by the toggle action.
+pub(crate) fn active_preview_tab(panes: &[FilePane]) -> Option<(usize, usize)> {
+    panes.iter().enumerate().find_map(|(pane_index, pane)| {
+        let index = pane.active;
+        (pane
+            .tabs
+            .get(index)
+            .map_or(false, |tab| tab.source == TabSource::Preview))
+        .then_some((pane_index, index))
+    })
+}
+
 /// Whether a preview tab is currently visible in any pane; drives the toolbar button state.
 pub(crate) fn preview_visible(panes: &[FilePane]) -> bool {
-    panes
-        .iter()
-        .any(|pane| pane.active_tab().source == TabSource::Preview)
+    active_preview_tab(panes).is_some()
 }
 
 impl FileExplorerApp {
@@ -20,14 +30,15 @@ impl FileExplorerApp {
         }
     }
 
-    /// Space: toggle a preview of the first selected file in the other pane.
+    /// Space or the toolbar button: close the visible preview, or preview the selected file.
     pub(crate) fn toggle_preview(&mut self) {
-        let source_pane = self.active_pane;
-        if self.panes[source_pane].active_tab().source == TabSource::Preview {
-            self.close_preview_tab(source_pane, self.panes[source_pane].active);
+        // A visible preview is a toggle target by itself, even when the file list has no selection.
+        if active_preview_tab(&self.panes).is_some() {
+            self.close_active_preview();
             return;
         }
 
+        let source_pane = self.active_pane;
         let Some((file, is_dir)) = self.panes[source_pane]
             .active_tab()
             .selected
@@ -44,15 +55,7 @@ impl FileExplorerApp {
         let Some(target) = (0..self.panes.len()).find(|&index| index != source_pane) else {
             return;
         };
-        // Space again on the same file closes the preview, matching QuickLook.
-        if self.panes[target].active_tab().source == TabSource::Preview
-            && self.panes[target].active_tab().path == file
-        {
-            self.close_preview_tab(target, self.panes[target].active);
-            return;
-        }
-
-        // A different preview file replaces the tab, so release any running video first.
+        // No visible preview here, so this opens a new one (replacing any hidden preview tab).
         self.close_video();
         if is_dir {
             // Folders have no inline preview; show the large-icon detail view directly.
@@ -80,18 +83,11 @@ impl FileExplorerApp {
 
     /// Esc while any pane has an active preview: close it and restore the originating pane.
     pub(crate) fn close_active_preview(&mut self) -> bool {
-        for pane in 0..self.panes.len() {
-            let index = self.panes[pane].active;
-            if self.panes[pane]
-                .tabs
-                .get(index)
-                .map_or(false, |tab| tab.source == TabSource::Preview)
-            {
-                self.close_preview_tab(pane, index);
-                return true;
-            }
-        }
-        false
+        let Some((pane, index)) = active_preview_tab(&self.panes) else {
+            return false;
+        };
+        self.close_preview_tab(pane, index);
+        true
     }
 
     pub(crate) fn close_preview_tab(&mut self, pane_index: usize, index: usize) {

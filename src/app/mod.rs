@@ -15,6 +15,8 @@ mod video;
 mod sidebar;
 mod state;
 
+#[cfg(test)]
+pub(crate) use preview::active_preview_tab;
 pub(crate) use preview::preview_visible;
 
 use crate::prelude::*;
