@@ -44,6 +44,7 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 | `Backspace` | Go to the parent directory of the active pane (while the address bar is editing text, it only deletes that character) |
 | `Tab` | Switch to the next pane, wrapping from the last one back to the first |
 | `Space` | Toggle a Quick Look preview of the selected file in the other pane |
+| `Left` / `Right` | Seek back/forward 5 seconds in a video or audio preview; hold to keep seeking |
 | Letters / digits | Open the quick filter in the active pane; the key becomes the first filter character |
 | `Esc` | Close the quick filter; otherwise close a preview, cancel a drag, clear cut markers, or close/confirm dialogs |
 
@@ -68,7 +69,7 @@ The `[patch.crates-io]` entry in `Cargo.toml` points to `vendor/epaint`, a local
 | Path | Responsibility |
 | --- | --- |
 | `src/platform/` | Win32 bindings — `windows_api` (drives, key state, pinyin initials), `windows_shell` (open with the default app), `windows_fileops` (Recycle Bin, `CF_HDROP` clipboard), `windows_menu` (Explorer context menu), `windows_icons` (shell icons). Each file keeps its non-Windows stub in a `#[cfg]`-gated sibling. |
-| `src/app/` | `FileExplorerApp` — `mod.rs` (state, frame loop, toolbar/status bar), `sidebar.rs` (expanded and rail sidebar), `panes/` (see below), `dialogs.rs` (delete / drag / transfer / about / system settings), `settings.rs` (applying and rolling back configuration), `shortcuts.rs` (key polling and icon requests). |
+| `src/app/` | `FileExplorerApp` — `mod.rs` (state, frame loop, toolbar/status bar), `sidebar.rs` (expanded and rail sidebar), `panes/` (see below), `dialogs.rs` (delete / drag / transfer / about / system settings), `settings.rs` (applying and rolling back configuration), `shortcuts.rs` (key polling and icon requests), `seek.rs` (media preview seeking). |
 | `src/app/panes/` | `mod.rs` orchestrates one frame; `tabs.rs` (tab strip), `address.rs` (address bar, breadcrumbs and their menu), `list.rs` (sort headers, icon requests, status bar, file rows and their interactions), `layout.rs` (horizontal / vertical split layout). `draw_pane` delegates to these methods and passes per-frame results through `AddressOutcome` / `FileListOutcome`. |
 | `src/tab.rs`, `src/pane.rs`, `src/model.rs` | Tab state with history and row cache, pane = tabs + active tab, shared data types (entries, rows, drag targets, breadcrumb menu). |
 | `src/fonts.rs`, `src/theme.rs`, `src/i18n.rs`, `src/filter.rs` | System font catalog and size, color schemes loaded from `themes/*.json`, language selection from `lang/*.json` with `tr()` / `tf!`, quick-filter matching (substring + pinyin initials). |

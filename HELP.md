@@ -159,6 +159,7 @@ Tick "Show hidden / system files" in the File list section at the bottom of the 
 | `Backspace` | Go to the parent directory of the active pane (while the address bar is editing text, it only deletes that character) |
 | `Tab` | Switch to the next pane, wrapping from the last one back to the first |
 | `Space` | Toggle a Quick Look preview of the selected file in the other pane |
+| `Left` / `Right` | Seek back/forward 5 seconds in a video or audio preview; hold to keep seeking |
 | `Delete` | Move selection to the Recycle Bin |
 | `Shift+Delete` | Permanently delete (with confirmation) |
 | `Y` / `N` | Confirm / cancel in the permanent-delete dialog |

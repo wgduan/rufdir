@@ -44,6 +44,7 @@ English version: [README.md](README.md)　｜　帮助文档：[中文](HELP.zh-
 | `Backspace` | 当前栏返回上一级目录（路径栏输入状态下只删除输入框里的字符） |
 | `Tab` | 切换到右侧下一个文件列表栏，最后一栏回到第一栏 |
 | `Space` | 在另一栏切换选中文件的快速预览 |
+| `←` / `→` | 视频或音频预览时快退 / 快进 5 秒，按住可连续快退 / 快进 |
 | 字母 / 数字 | 在当前栏打开快速过滤，该键成为首个过滤字符 |
 | `Esc` | 关闭快速过滤；否则关闭预览、取消拖动、清除剪切标记或关闭 / 确认对话框 |
 
@@ -68,7 +69,7 @@ cargo build --release
 | 路径 | 职责 |
 | --- | --- |
 | `src/platform/` | Win32 封装 —— `windows_api`（驱动器、按键状态、拼音首字母）、`windows_shell`（用默认程序打开）、`windows_fileops`（回收站、`CF_HDROP` 剪贴板）、`windows_menu`（资源管理器右键菜单）、`windows_icons`（Shell 图标）。每个文件都在 `#[cfg]` 隔离的兄弟模块里保留非 Windows 桩实现。 |
-| `src/app/` | `FileExplorerApp` —— `mod.rs`（状态、帧循环、工具栏 / 状态栏）、`sidebar.rs`（展开与收起两种侧栏）、`panes/`（见下）、`dialogs.rs`（删除 / 拖动 / 传输 / 关于 / 系统配置）、`settings.rs`（配置应用与回滚）、`shortcuts.rs`（按键轮询与图标请求）。 |
+| `src/app/` | `FileExplorerApp` —— `mod.rs`（状态、帧循环、工具栏 / 状态栏）、`sidebar.rs`（展开与收起两种侧栏）、`panes/`（见下）、`dialogs.rs`（删除 / 拖动 / 传输 / 关于 / 系统配置）、`settings.rs`（配置应用与回滚）、`shortcuts.rs`（按键轮询与图标请求）、`seek.rs`（媒体预览快进 / 快退）。 |
 | `src/app/panes/` | `mod.rs` 编排一帧；`tabs.rs`（标签栏）、`address.rs`（地址栏、面包屑及其菜单）、`list.rs`（排序表头、图标请求、状态栏、文件行及其交互）、`layout.rs`（左右 / 上下分栏）。`draw_pane` 调用这些方法，并通过 `AddressOutcome` / `FileListOutcome` 在阶段之间传递结果。 |
 | `src/tab.rs`、`src/pane.rs`、`src/model.rs` | 标签状态（含历史与行缓存）、分栏（标签集合 + 当前标签）、共享数据类型（条目、行、拖放目标、面包屑菜单）。 |
 | `src/fonts.rs`、`src/theme.rs`、`src/i18n.rs`、`src/filter.rs` | 系统字体目录与字号、从 `themes/*.json` 加载的配色方案、从 `lang/*.json` 加载的语言选择与 `tr()` / `tf!`、快速过滤匹配（子串 + 拼音首字母）。 |

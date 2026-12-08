@@ -9,6 +9,7 @@ mod navigation;
 mod panes;
 mod preview;
 mod quick_filter;
+mod seek;
 mod settings;
 mod shortcuts;
 mod video;
@@ -135,6 +136,10 @@ pub(crate) struct FileExplorerApp {
     pub(crate) prev_page_down_down: bool,
     /// Auto-repeat schedule while an arrow key is held down.
     pub(crate) arrow_repeat: Option<navigation::ArrowRepeat>,
+    /// Previous-frame state and repeat schedule for Left/Right media seeking.
+    pub(crate) prev_left_down: bool,
+    pub(crate) prev_right_down: bool,
+    pub(crate) seek_repeat: Option<seek::SeekRepeat>,
     /// (pane, entry index) to scroll into view on the next draw after a keyboard selection change.
     pub(crate) scroll_to_selected: Option<(usize, usize)>,
     /// Number of rows currently visible in the active file list, used by PageUp/PageDown.

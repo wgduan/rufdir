@@ -132,13 +132,10 @@ impl FileExplorerApp {
         self.prev_esc_down = esc_down;
         self.prev_space_down = space_down;
 
-        // Quick filter: only detect the "just pressed" rising edge of letter / digit keys,
-        // polled with GetAsyncKeyState like the other shortcuts.
+        // Quick filter: rising letter/digit keys; file shortcuts yield while its input is focused.
         let alt_down = down(VK_MENU);
-        // While the filter input is focused, file shortcuts yield to text editing (Ctrl+A / Ctrl/C etc.).
         let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
-        // Text inputs and dialogs own navigation keys; drop any pending arrow repeat there.
-        // Use the tab's immediate edit flag so Backspace in the address bar never also goes up.
+        // Text inputs and dialogs own navigation keys; use the tab's immediate edit flag so Backspace in the address bar never also goes up.
         let address_editing = Self::address_bar_editing(&self.panes);
         let navigation_blocked = self.navigation_blocked(filter_edit_focused);
         if navigation_blocked {
@@ -198,13 +195,12 @@ impl FileExplorerApp {
                     self.filter_query.push(character);
                     self.filter_focus_pending = true;
                 }
-                // When the input is already focused, let TextEdit handle it to avoid duplicate characters.
             }
         }
 
-        // While the address bar is editing, a confirmation dialog is open, or system settings / About is open,
-        // shortcuts do not trigger file operations.
+        // While editing or a dialog is open, shortcuts do not trigger file operations.
         if navigation_blocked {
+            self.clear_media_seek_state();
             return;
         }
 
@@ -214,6 +210,9 @@ impl FileExplorerApp {
         }
         if space_pressed && !ctrl_down && !alt_down && !shift_held && !self.filter_open {
             self.toggle_preview();
+            return;
+        }
+        if self.handle_media_seek_keys(&down, navigation_blocked, ctrl_down, alt_down, shift_held) {
             return;
         }
 
