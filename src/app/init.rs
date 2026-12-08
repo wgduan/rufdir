@@ -150,6 +150,7 @@ impl FileExplorerApp {
             pending_permanent_delete: None,
             pending_transfer: None,
             pending_rename: None,
+            favorite_rename: None,
             drag_payload: None,
             native_drag_rx: None,
             native_drop_on_self: None,

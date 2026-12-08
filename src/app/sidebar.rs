@@ -130,6 +130,15 @@ impl FileExplorerApp {
 
         let mut favorite_path = None;
         let mut remove_favorite = None;
+        let mut rename_request: Option<(usize, PathBuf, String)> = None;
+        // The editor's text and focus request are kept locally while the favorites list is borrowed.
+        let mut rename_edit = self.favorite_rename.as_ref().map(|rename| {
+            (
+                rename.path.clone(),
+                rename.name.clone(),
+                rename.focus_pending,
+            )
+        });
         // Clone a copy to avoid mutually borrowing while iterating favorites and writing the shell_icons cache.
         let favorites = self.favorites.clone();
         // Reordering is driven by the raw pointer position so that the drop slot can be computed
@@ -157,6 +166,38 @@ impl FileExplorerApp {
                 for (index, (label, path)) in favorites.iter().enumerate() {
                     // Item buttons fill the sidebar width; the remove entry is kept only in the title bar as "-".
                     let row_width = ui.available_width();
+                    // In-place editor replaces the original row while renaming this favorite.
+                    if rename_edit
+                        .as_ref()
+                        .map_or(false, |(target, _, _)| target == path)
+                    {
+                        let (_, edit, focus_pending) = rename_edit
+                            .as_mut()
+                            .expect("rename target was checked above");
+                        let field = ui.add(
+                            egui::TextEdit::singleline(edit)
+                                .id(egui::Id::new(("favorite_rename", path)))
+                                .desired_width(row_width)
+                                .margin(egui::vec2(4.0, 2.0)),
+                        );
+                        favorite_rects.push(field.rect);
+                        if *focus_pending {
+                            field.request_focus();
+                            if let Some(mut state) =
+                                egui::text_edit::TextEditState::load(ui.ctx(), field.id)
+                            {
+                                state
+                                    .cursor
+                                    .set_char_range(Some(egui::text::CCursorRange::two(
+                                        egui::text::CCursor::new(0),
+                                        egui::text::CCursor::new(edit.chars().count()),
+                                    )));
+                                state.store(ui.ctx(), field.id);
+                            }
+                            *focus_pending = false;
+                        }
+                        continue;
+                    }
                     let image = match self.shell_icon(ui.ctx(), path) {
                         // System icons are already colored, so display them as-is.
                         Some(texture) => egui::Image::new(&texture),
@@ -191,8 +232,12 @@ impl FileExplorerApp {
                             self.set_alert(crate::tf!("Favorite folder no longer exists: {}", path.display()));
                         }
                     }
-                    // Context menu: remove this favorite item.
+                    // Context menu: rename or remove this favorite item.
                     response.context_menu(|ui| {
+                        if ui.button(crate::tr("Rename")).clicked() {
+                            rename_request = Some((index, path.clone(), label.clone()));
+                            ui.close_menu();
+                        }
                         if ui.button(crate::tr("Remove")).clicked() {
                             remove_favorite = Some(path.clone());
                             ui.close_menu();
@@ -219,6 +264,15 @@ impl FileExplorerApp {
                     }
                 }
             });
+        if let Some((_, name, focus_pending)) = rename_edit {
+            if let Some(state) = self.favorite_rename.as_mut() {
+                state.name = name;
+                state.focus_pending = focus_pending;
+            }
+        }
+        if let Some((index, path, label)) = rename_request {
+            self.begin_favorite_rename(index, path, label);
+        }
         if pointer_released {
             if let (Some(from), Some(pos)) = (self.favorite_drag_from.take(), pointer_pos) {
                 let insert = favorite_insert_at(&favorite_rects, pos);

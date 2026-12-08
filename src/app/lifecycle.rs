@@ -298,6 +298,7 @@ impl eframe::App for FileExplorerApp {
         self.draw_drag_feedback(ctx);
         self.draw_transfer_confirm(ctx);
         self.draw_rename(ctx);
+        self.finish_favorite_rename(ctx);
         self.draw_system_config(ctx);
         self.draw_about(ctx);
     }

@@ -89,6 +89,21 @@ pub(crate) struct PendingRename {
     pub(crate) cancel_requested: bool,
 }
 
+/// Inline rename of a favorite's display label, drawn over the original sidebar row.
+#[derive(Clone)]
+pub(crate) struct FavoriteRename {
+    /// Path of the favorite being renamed; used to find the row again if the list changes.
+    pub(crate) path: PathBuf,
+    /// Editable display label.
+    pub(crate) name: String,
+    /// Index captured when editing started, used only as a fallback lookup.
+    pub(crate) index: usize,
+    /// Request keyboard focus and select the whole label on the next frame.
+    pub(crate) focus_pending: bool,
+    /// Set by the editor's cancel button; consumed on the same frame.
+    pub(crate) cancel_requested: bool,
+}
+
 /// Drag in progress: paths to move and the floating label text following the cursor.
 #[derive(Clone)]
 pub(crate) struct DragPayload {

@@ -22,6 +22,7 @@ impl FileExplorerApp {
         if dropped.is_empty()
             || self.pending_transfer.is_some()
             || self.pending_rename.is_some()
+            || self.favorite_rename.is_some()
             || self.pending_permanent_delete.is_some()
             || self.config_open
             || self.about_open

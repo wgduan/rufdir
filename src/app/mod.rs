@@ -3,6 +3,7 @@
 mod dialogs;
 mod dragdrop;
 mod edge_nav;
+mod favorite_rename;
 mod icons;
 mod init;
 mod lifecycle;
@@ -72,6 +73,8 @@ pub(crate) struct FileExplorerApp {
     pub(crate) pending_transfer: Option<PendingTransfer>,
     /// Rename dialog opened from the file/folder context menu (single item only).
     pub(crate) pending_rename: Option<PendingRename>,
+    /// Inline rename of a favorite's display label in the sidebar.
+    pub(crate) favorite_rename: Option<FavoriteRename>,
     /// Entries currently being dragged (source paths and floating label text), cleared on release.
     pub(crate) drag_payload: Option<DragPayload>,
     /// Native OLE drag handed off to Windows when an in-app drag crosses the window boundary;

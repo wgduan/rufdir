@@ -133,6 +133,7 @@ impl FileExplorerApp {
             && self.pending_permanent_delete.is_none()
             && self.pending_transfer.is_none()
             && self.pending_rename.is_none()
+            && self.favorite_rename.is_none()
             && !self.config_open
             && !self.about_open
             && self.drag_payload.is_none()
@@ -162,6 +163,7 @@ impl FileExplorerApp {
             || self.pending_permanent_delete.is_some()
             || self.pending_transfer.is_some()
             || self.pending_rename.is_some()
+            || self.favorite_rename.is_some()
             || self.config_open
             || self.about_open
             || self.drag_payload.is_some()
