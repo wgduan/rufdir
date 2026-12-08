@@ -3,6 +3,7 @@ use super::MenuResult;
 use crate::prelude::*;
 use std::ffi::c_char;
 use std::mem::size_of;
+use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr::null;
 
@@ -16,7 +17,13 @@ use std::ptr::null_mut;
         pos: egui::Pos2,
         hwnd: *mut c_void,
         rename_target: Option<&Path>,
+        add_new_menu: bool,
+        new_menu_folder: Option<&Path>,
     ) -> Result<MenuResult, String> {
+        const MAIN_FIRST: u32 = 1;
+        const MAIN_LAST: u32 = 0x3fff;
+        const NEW_FIRST: u32 = 0x4000;
+        const NEW_LAST: u32 = 0x7ffe;
         let cm_vtbl = unsafe { &**(cm as *const *const IContextMenuVtbl) };
         let mut cm2: *mut c_void = null_mut();
         let mut cm3: *mut c_void = null_mut();
@@ -35,9 +42,8 @@ use std::ptr::null_mut;
             return Err(crate::tr("Could not create the menu").to_string());
         }
 
-        let first_cmd = 1u32;
         let hr = unsafe {
-            (cm_vtbl.query_context_menu)(cm, menu, 0, first_cmd, 0x7fff, 0)
+            (cm_vtbl.query_context_menu)(cm, menu, 0, MAIN_FIRST, MAIN_LAST, 0)
         };
         if hr < 0 {
             unsafe {
@@ -47,6 +53,74 @@ use std::ptr::null_mut;
                 release_com(cm);
             }
             return Err(hresult_message(hr));
+        }
+
+        let count = (hr as u32) & 0xffff;
+        // Append the Shell's own "New" submenu (New folder and file templates). Both the folder
+        // item menu and the folder background menu need it to create entries inside that folder.
+        let mut cm_new: *mut c_void = null_mut();
+        let mut new_first = 0u32;
+        let mut new_count = 0u32;
+        if add_new_menu {
+            let hr = unsafe {
+                CoCreateInstance(
+                    &CLSID_NEW_MENU,
+                    null_mut(),
+                    CLSCTX_INPROC_SERVER,
+                    &IID_ICONTEXTMENU,
+                    &mut cm_new,
+                )
+            };
+            if hr >= 0 && !cm_new.is_null() {
+                let new_vtbl = unsafe { &**(cm_new as *const *const IContextMenuVtbl) };
+                // The Shell extension needs the target folder via IShellExtInit, otherwise the
+                // items it creates would land in the wrong directory.
+                if let Some(folder) = new_menu_folder {
+                    let mut ext: *mut c_void = null_mut();
+                    let qi = unsafe {
+                        (new_vtbl.query_interface)(cm_new, &IID_ISHELLEXTINIT, &mut ext)
+                    };
+                    if qi >= 0 && !ext.is_null() {
+                        let wide: Vec<u16> = folder
+                            .as_os_str()
+                            .encode_wide()
+                            .chain(std::iter::once(0))
+                            .collect();
+                        let mut pidl: *mut c_void = null_mut();
+                        let hr = unsafe {
+                            SHParseDisplayName(
+                                wide.as_ptr(),
+                                null_mut(),
+                                &mut pidl,
+                                0,
+                                null_mut(),
+                            )
+                        };
+                        if hr >= 0 && !pidl.is_null() {
+                            let ext_vtbl =
+                                unsafe { &**(ext as *const *const IShellExtInitVtbl) };
+                            unsafe {
+                                (ext_vtbl.initialize)(ext, pidl, null_mut(), 0);
+                                CoTaskMemFree(pidl);
+                            }
+                        }
+                        unsafe { release_com(ext) };
+                    }
+                }
+                let hr = unsafe {
+                    (new_vtbl.query_context_menu)(cm_new, menu, count, NEW_FIRST, NEW_LAST, 0)
+                };
+                if hr >= 0 {
+                    new_first = NEW_FIRST;
+                    new_count = (hr as u32) & 0xffff;
+                } else {
+                    unsafe { release_com(cm_new) };
+                    cm_new = null_mut();
+                }
+            } else if !cm_new.is_null() {
+                unsafe { release_com(cm_new) };
+                cm_new = null_mut();
+            }
         }
 
         // Shell's IContextMenu obtained from a shell item does not expose a working Rename verb:
@@ -103,14 +177,21 @@ use std::ptr::null_mut;
         if command as usize == CUSTOM_RENAME_ID {
             rename_request = rename_target.map(Path::to_path_buf);
         } else if command > 0 {
-            let cmd = (command as u32) - first_cmd;
+            let command = command as u32;
+            let (active_cm, active_vtbl, cmd) =
+                if new_first != 0 && command >= new_first && command < new_first + new_count {
+                    let vtbl = unsafe { &**(cm_new as *const *const IContextMenuVtbl) };
+                    (cm_new, vtbl, command - new_first)
+                } else {
+                    (cm, cm_vtbl, command - MAIN_FIRST)
+                };
             // Get the Unicode verb for the chosen menu item (e.g. open / delete / rename / properties).
             // This Shell implementation does not accept integer or ANSI verbs; CMINVOKECOMMANDINFOEX with a Unicode verb is required.
             let mut verb_buf_w = [0u16; 128];
             let mut reserved: u32 = 0;
             let gcs_w_hr = unsafe {
-                (cm_vtbl.get_command_string)(
-                    cm,
+                (active_vtbl.get_command_string)(
+                    active_cm,
                     cmd,
                     GCS_VERBW,
                     &mut reserved,
@@ -142,8 +223,8 @@ use std::ptr::null_mut;
                     pt_invoke_y: 0,
                 };
                 hr = unsafe {
-                    (cm_vtbl.invoke_command)(
-                        cm,
+                    (active_vtbl.invoke_command)(
+                        active_cm,
                         &info_ex as *const CminvokeCommandInfoEx as *const CminvokeCommandInfo,
                     )
                 };
@@ -164,6 +245,9 @@ use std::ptr::null_mut;
             release_com(menu_ctx.cm3);
             release_com(menu_ctx.cm2);
             release_com(cm);
+            if !cm_new.is_null() {
+                release_com(cm_new);
+            }
         }
         match (rename_request, invoke_error) {
             (_, Some(error)) => Err(error),

@@ -18,6 +18,12 @@ use std::ffi::{c_char, c_void};
         data3: 0x0000,
         data4: [0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46],
     };
+    pub(super) const IID_ISHELLEXTINIT: Guid = Guid {
+        data1: 0x0002_14e8,
+        data2: 0x0000,
+        data3: 0x0000,
+        data4: [0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46],
+    };
     pub(super) const IID_ICONTEXTMENU: Guid = Guid {
         data1: 0x0002_14e4,
         data2: 0x0000,
@@ -36,6 +42,15 @@ use std::ffi::{c_char, c_void};
         data3: 0x11d0,
         data4: [0x8d, 0x10, 0x00, 0xa0, 0xc9, 0x0f, 0x27, 0x19],
     };
+
+    /// Shell's "New" submenu extension (HKCR\\Directory\\Background\\shellex\\ContextMenuHandlers\\New).
+    pub(super) const CLSID_NEW_MENU: Guid = Guid {
+        data1: 0xd969_a300,
+        data2: 0xe7ff,
+        data3: 0x11d0,
+        data4: [0xa9, 0x3b, 0x00, 0xa0, 0xc9, 0x0f, 0x27, 0x19],
+    };
+    pub(super) const CLSCTX_INPROC_SERVER: u32 = 0x01;
 
     pub(super) const WM_INITMENUPOPUP: u32 = 0x0117;
     pub(super) const WM_MENUCHAR: u32 = 0x0120;
@@ -100,6 +115,19 @@ use std::ffi::{c_char, c_void};
         pub(super) lp_title_w: *const u16,
         pub(super) pt_invoke_x: i32,
         pub(super) pt_invoke_y: i32,
+    }
+
+    #[repr(C)]
+    pub(super) struct IShellExtInitVtbl {
+        pub(super) query_interface: unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32,
+        pub(super) add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
+        pub(super) release: unsafe extern "system" fn(*mut c_void) -> u32,
+        pub(super) initialize: unsafe extern "system" fn(
+            *mut c_void,
+            *const c_void,
+            *mut c_void,
+            isize,
+        ) -> i32,
     }
 
     #[repr(C)]
@@ -214,6 +242,13 @@ use std::ffi::{c_char, c_void};
         pub(super) fn CoInitializeEx(reserved: *mut c_void, co_init: u32) -> i32;
         pub(super) fn CoUninitialize();
         pub(super) fn CoTaskMemFree(ptr: *mut c_void);
+        pub(super) fn CoCreateInstance(
+            class_id: *const Guid,
+            outer: *mut c_void,
+            context: u32,
+            interface_id: *const Guid,
+            object: *mut *mut c_void,
+        ) -> i32;
     }
 
     #[link(name = "user32")]

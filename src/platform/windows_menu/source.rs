@@ -41,10 +41,24 @@ use std::ffi::c_void;
         } else {
             None
         };
-        let result = if paths.len() == 1 {
-            show_one(ctx, &paths[0], pos, hwnd, rename_target.as_deref())
+        let add_new_menu = paths.len() == 1 && paths[0].is_dir();
+        let new_menu_folder = if add_new_menu {
+            Some(paths[0].as_path())
         } else {
-            show_array(ctx, paths, pos, hwnd)
+            None
+        };
+        let result = if paths.len() == 1 {
+            show_one(
+                ctx,
+                &paths[0],
+                pos,
+                hwnd,
+                rename_target.as_deref(),
+                add_new_menu,
+                new_menu_folder,
+            )
+        } else {
+            show_array(ctx, paths, pos, hwnd, add_new_menu, new_menu_folder)
         };
         unsafe { CoUninitialize() };
         result
@@ -134,12 +148,80 @@ use std::ffi::c_void;
             }
             return Err(hresult_message(hr));
         }
-        let result = run_popup_menu(ctx, cm, pos, hwnd, None);
+        let result = run_popup_menu(ctx, cm, pos, hwnd, None, true, Some(path));
         unsafe {
             (folder_vtbl.release)(folder);
             (desktop_vtbl.release)(desktop);
         }
         result
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn shell_new_menu_extension_is_available() {
+            unsafe {
+                assert!(CoInitializeEx(null_mut(), 0x02 | 0x04) >= 0);
+                let mut cm: *mut c_void = null_mut();
+                let hr = CoCreateInstance(
+                    &CLSID_NEW_MENU,
+                    null_mut(),
+                    CLSCTX_INPROC_SERVER,
+                    &IID_ICONTEXTMENU,
+                    &mut cm,
+                );
+                assert!(hr >= 0, "New menu CLSID failed: {:x}", hr as u32);
+                assert!(!cm.is_null());
+                release_com(cm);
+                CoUninitialize();
+            }
+        }
+
+        #[test]
+        fn shell_new_menu_provides_items_after_initialization() {
+            unsafe {
+                assert!(CoInitializeEx(null_mut(), 0x02 | 0x04) >= 0);
+                let mut cm: *mut c_void = null_mut();
+                assert!(
+                    CoCreateInstance(
+                        &CLSID_NEW_MENU,
+                        null_mut(),
+                        CLSCTX_INPROC_SERVER,
+                        &IID_ICONTEXTMENU,
+                        &mut cm,
+                    ) >= 0
+                );
+                let cm_vtbl = &**(cm as *const *const IContextMenuVtbl);
+                let mut ext: *mut c_void = null_mut();
+                assert!((cm_vtbl.query_interface)(cm, &IID_ISHELLEXTINIT, &mut ext) >= 0);
+                let folder = std::env::temp_dir();
+                let wide: Vec<u16> = folder
+                    .as_os_str()
+                    .encode_wide()
+                    .chain(std::iter::once(0))
+                    .collect();
+                let mut pidl: *mut c_void = null_mut();
+                assert!(
+                    SHParseDisplayName(wide.as_ptr(), null_mut(), &mut pidl, 0, null_mut()) >= 0
+                );
+                let ext_vtbl = &**(ext as *const *const IShellExtInitVtbl);
+                assert!((ext_vtbl.initialize)(ext, pidl, null_mut(), 0) >= 0);
+                CoTaskMemFree(pidl);
+                release_com(ext);
+                let menu = CreatePopupMenu();
+                let hr = (cm_vtbl.query_context_menu)(cm, menu, 0, 1, 0x7fff, 0);
+                assert!(
+                    (hr as u32 & 0xffff) > 0,
+                    "New menu has no items: {:x}",
+                    hr as u32
+                );
+                DestroyMenu(menu);
+                release_com(cm);
+                CoUninitialize();
+            }
+        }
     }
 
     /// Multi-item menu: convert each path to an absolute PIDL, build an IShellItemArray and then get IContextMenu.
@@ -148,6 +230,8 @@ use std::ffi::c_void;
         paths: &[PathBuf],
         pos: egui::Pos2,
         hwnd: *mut c_void,
+        add_new_menu: bool,
+        new_menu_folder: Option<&Path>,
     ) -> Result<MenuResult, String> {
         let mut pidls: Vec<*mut c_void> = Vec::with_capacity(paths.len());
         for path in paths {
@@ -197,7 +281,7 @@ use std::ffi::c_void;
             unsafe { (array_vtbl.release)(array) };
             return Err(hresult_message(hr));
         }
-        let result = run_popup_menu(ctx, cm, pos, hwnd, None);
+        let result = run_popup_menu(ctx, cm, pos, hwnd, None, add_new_menu, new_menu_folder);
         unsafe { (array_vtbl.release)(array) };
         result
     }
@@ -207,6 +291,8 @@ use std::ffi::c_void;
         pos: egui::Pos2,
         hwnd: *mut c_void,
         rename_target: Option<&Path>,
+        add_new_menu: bool,
+        new_menu_folder: Option<&Path>,
     ) -> Result<MenuResult, String> {
         let wide: Vec<u16> = path
             .as_os_str()
@@ -244,7 +330,15 @@ use std::ffi::c_void;
             return Err(hresult_message(hr));
         }
 
-        let result = run_popup_menu(ctx, cm, pos, hwnd, rename_target);
+        let result = run_popup_menu(
+            ctx,
+            cm,
+            pos,
+            hwnd,
+            rename_target,
+            add_new_menu,
+            new_menu_folder,
+        );
         unsafe { (shell_vtbl.release)(shell_item) };
         result
     }
