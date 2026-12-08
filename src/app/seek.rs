@@ -137,8 +137,17 @@ impl FileExplorerApp {
             (player.position_secs(), player.duration_secs())
         });
         let target = (position + delta).min(duration.max(0.0)).max(0.0);
+        crate::debug_log!(
+            "media seek: {:.2}s + {:.2}s -> {:.2}s (duration {:.2}s)",
+            position,
+            delta,
+            target,
+            duration
+        );
         if let Some(player) = self.video_player.as_mut() {
-            let _ = player.seek_secs(target);
+            if !player.seek_secs(target) {
+                crate::error_log!("media seek to {:.2}s failed", target);
+            }
         }
         true
     }

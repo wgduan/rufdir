@@ -24,17 +24,24 @@ pub(crate) fn key_pressed(input: &egui::RawInput) -> bool {
 impl FileExplorerApp {
     /// Record an ordinary operation result: not shown in the bottom status bar, and clears the previous warning / error.
     pub(crate) fn set_info(&mut self, message: impl Into<String>) {
-        self.status = message.into();
+        let message = message.into();
+        if !message.is_empty() {
+            crate::debug_log!(" {}", message);
+        }
+        self.status = message;
         self.status_alert = false;
     }
 
-    /// Record a warning / error: shown in orange in the bottom status bar.
+    /// Record a warning / error: shown in orange in the bottom status bar and kept in all builds.
     pub(crate) fn set_alert(&mut self, message: impl Into<String>) {
-        self.status = message.into();
+        let message = message.into();
+        crate::error_log!(" {}", message);
+        self.status = message;
         self.status_alert = true;
     }
 
     pub(crate) fn navigate_active(&mut self, path: PathBuf) {
+        crate::debug_log!("navigate: pane {} -> {}", self.active_pane, path.display());
         let mut message = None;
         {
             let pane = &mut self.panes[self.active_pane];

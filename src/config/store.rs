@@ -15,13 +15,17 @@ pub(crate) fn write_config(
     system: SystemConfig,
 ) -> io::Result<()> {
     let Some(path) = config_path() else {
+        crate::error_log!("config write failed: no writable config directory");
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
             crate::tr("Could not find a writable config directory"),
         ));
     };
     if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
+        if let Err(error) = fs::create_dir_all(dir) {
+            crate::error_log!("config directory {} unavailable: {}", dir.display(), error);
+            return Err(error);
+        }
     }
     let mut text = String::from(
         "# Rufdir configuration\n\
@@ -110,10 +114,19 @@ pub(crate) fn write_config(
         text.push_str(&format!("Maximized={}\n", u8::from(window.maximized)));
     }
     let temp = path.with_extension("ini.tmp");
-    fs::write(&temp, text)?;
-    if let Err(error) = fs::rename(&temp, &path) {
-        let _ = fs::remove_file(&temp);
+    if let Err(error) = fs::write(&temp, text) {
+        crate::error_log!(
+            "config temp file {} not writable: {}",
+            temp.display(),
+            error
+        );
         return Err(error);
     }
+    if let Err(error) = fs::rename(&temp, &path) {
+        let _ = fs::remove_file(&temp);
+        crate::error_log!("config replace {} failed: {}", path.display(), error);
+        return Err(error);
+    }
+    crate::debug_log!("config written: {}", path.display());
     Ok(())
 }

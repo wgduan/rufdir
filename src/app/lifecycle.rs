@@ -5,8 +5,9 @@ impl eframe::App for FileExplorerApp {
     /// Before closing, write favorites, each pane's paths and window position/size back to the config file.
     /// Note: this is not reached when killed by Task Manager (nothing can be done about a forced kill).
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        crate::debug_log!("exit: closing video and saving settings");
         self.close_video();
-        let _ = write_config(
+        if let Err(error) = write_config(
             &self.favorites,
             self.layout,
             &self.panes,
@@ -16,7 +17,9 @@ impl eframe::App for FileExplorerApp {
             self.theme,
             self.window_state(),
             self.config_saved.clone(),
-        );
+        ) {
+            crate::error_log!("exit: could not save settings: {}", error);
+        }
     }
 
     /// Hide the stationary mouse's hover highlight after keyboard navigation, and remove keys
@@ -96,6 +99,7 @@ impl eframe::App for FileExplorerApp {
                     .clicked()
                 {
                     self.sidebar_collapsed = !self.sidebar_collapsed;
+                    crate::debug_log!("sidebar collapsed={}", self.sidebar_collapsed);
                     // Persist immediately: the collapsed state is a "set it once and keep it" preference,
                     // no need to wait for the next clean close (and it survives a forced kill).
                     self.persist_config();
@@ -174,6 +178,7 @@ impl eframe::App for FileExplorerApp {
                     },
                 );
                 if let Some(theme) = picked_theme {
+                    crate::debug_log!("theme switched to {}", theme.config_value());
                     self.theme = theme;
                     // Persist immediately so even a forced kill next time remembers the chosen theme.
                     self.persist_config();

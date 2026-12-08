@@ -13,6 +13,8 @@
 
 mod prelude;
 
+mod logging;
+
 mod i18n;
 mod filter;
 mod fonts;
@@ -57,6 +59,9 @@ pub(crate) use util::*;
 use crate::prelude::*;
 
 fn main() -> eframe::Result<()> {
+    // Logging must be alive before any repair, COM or config step can fail.
+    crate::logging::init();
+    crate::logging::install_panic_hook();
     // Media Foundation video playback needs a COM apartment on the UI thread.
     crate::platform::windows_video::init_com();
     // Seed config.ini from the shipped config.default.ini (or migrate an older APPDATA config).
@@ -117,6 +122,15 @@ fn main() -> eframe::Result<()> {
     let title = format!("Rufdir {}", env!("RUFDIR_VERSION"));
     // Theme is resolved once: command line > last used from config > default Rust.
     let theme = resolve_theme();
+    crate::debug_log!(
+        "startup: language={} theme={} font={} font_size={} hidden_system={} maximized={}",
+        system.language.config_value(),
+        theme.config_value(),
+        system.font,
+        system.font_size,
+        system.show_hidden_system,
+        saved_window.map_or(false, |state| state.maximized)
+    );
     eframe::run_native(
         &title,
         options,

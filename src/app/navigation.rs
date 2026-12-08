@@ -268,6 +268,7 @@ impl FileExplorerApp {
         let Some((path, is_dir)) = target else {
             return;
         };
+        crate::debug_log!("open selected: {} (dir={})", path.display(), is_dir);
         if is_dir {
             if let Err(error) = self.panes[pane].active_mut().navigate(path) {
                 self.set_alert(error.to_string());
@@ -303,6 +304,13 @@ impl FileExplorerApp {
             focus
         };
         // The file list draws after shortcut handling; ask it to scroll this row into view.
+        crate::debug_log!(
+            "select: pane {} row {} delta {} shift {}",
+            pane,
+            target,
+            delta,
+            shift
+        );
         self.scroll_to_selected = Some((pane, target));
         // QuickLook follows the keyboard focus, except while Up/Down is held: one load per
         // repeated row wastes resources, so the final row is loaded on key release instead.
@@ -362,6 +370,13 @@ impl FileExplorerApp {
             tab.selection_anchor = next_anchor;
             focus
         };
+        crate::debug_log!(
+            "select edge: pane {} row {} start {} shift {}",
+            pane,
+            target,
+            to_start,
+            shift
+        );
         self.scroll_to_selected = Some((pane, target));
         self.arrow_repeat = None;
         if !self.preview_arrow_held {
@@ -393,6 +408,7 @@ impl FileExplorerApp {
         if self.panes[pane].active_tab().source == TabSource::Preview {
             return;
         }
+        crate::debug_log!("go up: pane {}", pane);
         let mut error = None;
         {
             let tab = self.panes[pane].active_mut();

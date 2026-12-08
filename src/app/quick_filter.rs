@@ -91,6 +91,9 @@ impl FileExplorerApp {
 
     /// Drop filter state without touching egui focus.
     pub(crate) fn clear_filter_state(&mut self) {
+        if self.filter_open {
+            crate::debug_log!("filter: close (query={:?})", self.filter_query);
+        }
         self.filter_open = false;
         self.filter_query.clear();
         self.filter_dir = None;
@@ -115,6 +118,7 @@ impl FileExplorerApp {
         }
         let path = self.panes[self.active_pane].active_tab().path.clone();
         if filter_dir_changed(self.filter_dir.as_ref(), &path) {
+            crate::debug_log!("filter: directory changed to {}, clearing", path.display());
             self.close_filter(ctx);
         }
     }
@@ -170,11 +174,13 @@ impl FileExplorerApp {
                     self.filter_query.clear();
                     self.filter_query.push(character);
                     self.filter_focus_pending = true;
+                    crate::debug_log!("filter: opened in pane {}", self.active_pane);
                 } else if !filter_edit_focused {
                     // Clicking the file list drops focus; keep appending and refocus the input.
                     self.filter_query.push(character);
                     self.filter_focus_pending = true;
                 }
+                crate::debug_log!("filter query: {:?}", self.filter_query);
             }
         }
         false

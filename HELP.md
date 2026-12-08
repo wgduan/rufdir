@@ -186,3 +186,4 @@ Click the rightmost About button on the toolbar to see the app version, platform
 - **Can I switch languages without restarting?** Yes — Apply or Save refreshes the whole interface immediately.
 - **Why can't I find `msyh` in the drop-down?** Fonts are listed by full name (for example `Microsoft YaHei`); look for the name instead.
 - **Any macOS / Linux build?** Not yet.
+- **Where are the logs?** `rufdir.log` is written next to `rufdir.exe` (falling back to `%APPDATA%\Rufdir` if that folder is read-only) and rotates to `rufdir.1.log` after 2 MiB. Released builds record errors only; a locally compiled debug build records navigation, previews, transfers, settings and other operations in detail.

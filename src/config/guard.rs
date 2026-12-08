@@ -141,12 +141,16 @@ pub(crate) fn set_config_value(text: &mut String, section: &str, key: &str, valu
 /// - Damaged config (binary / no recognizable section): back it up as `config.corrupt.<time>.ini`,
 ///   rebuild from the template, and re-apply every recognizable line from the old file.
 pub(crate) fn ensure_config_file() {
-    let Some(path) = config_path() else { return };
+    let Some(path) = config_path() else {
+        crate::error_log!("config path unavailable; running with defaults");
+        return;
+    };
     if let Ok(bytes) = fs::read(&path) {
         if std::str::from_utf8(&bytes)
             .map(config_text_is_usable)
             .unwrap_or(false)
         {
+            crate::debug_log!("config healthy: {}", path.display());
             return;
         }
         let stamp = SystemTime::now()
@@ -154,7 +158,14 @@ pub(crate) fn ensure_config_file() {
             .map(|elapsed| elapsed.as_secs())
             .unwrap_or_default();
         let backup = path.with_file_name(format!("config.corrupt.{stamp}.ini"));
-        let _ = fs::write(&backup, &bytes);
+        crate::error_log!(
+            "damaged config {}; backing up to {}",
+            path.display(),
+            backup.display()
+        );
+        if let Err(error) = fs::write(&backup, &bytes) {
+            crate::error_log!("could not back up damaged config: {}", error);
+        }
         let salvaged = salvage_config(&String::from_utf8_lossy(&bytes));
         let mut rebuilt = config_template_path()
             .and_then(|template| fs::read(&template).ok())
@@ -163,7 +174,11 @@ pub(crate) fn ensure_config_file() {
         for (section, key, value) in salvaged {
             set_config_value(&mut rebuilt, section, &key, &value);
         }
-        let _ = fs::write(&path, rebuilt);
+        if let Err(error) = fs::write(&path, rebuilt) {
+            crate::error_log!("could not rebuild damaged config: {}", error);
+        } else {
+            crate::info_log!("config rebuilt from template with salvaged values");
+        }
         CONFIG_REBUILT.store(true, Ordering::Relaxed);
         return;
     }
@@ -174,14 +189,26 @@ pub(crate) fn ensure_config_file() {
                 .map(config_text_is_usable)
                 .unwrap_or(false)
             {
-                let _ = fs::write(&path, bytes);
+                if let Err(error) = fs::write(&path, bytes) {
+                    crate::error_log!("could not migrate legacy config: {}", error);
+                } else {
+                    crate::info_log!("config migrated from {}", legacy.display());
+                }
                 return;
             }
         }
     }
     if let Some(template) = config_template_path() {
         if let Ok(bytes) = fs::read(&template) {
-            let _ = fs::write(&path, bytes);
+            if let Err(error) = fs::write(&path, bytes) {
+                crate::error_log!("could not seed config from template: {}", error);
+            } else {
+                crate::info_log!("config seeded from {}", template.display());
+            }
+        } else {
+            crate::error_log!("config template unreadable: {}", template.display());
         }
+    } else {
+        crate::error_log!("config template not found next to executable");
     }
 }

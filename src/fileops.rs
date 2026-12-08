@@ -123,6 +123,13 @@ pub(crate) fn transfer_paths(
     is_move: bool,
     overwrite: bool,
 ) -> (usize, Vec<String>) {
+    crate::debug_log!(
+        "transfer start: {} source(s) -> {} (move={} overwrite={})",
+        sources.len(),
+        dest_dir.display(),
+        is_move,
+        overwrite
+    );
     let mut done = 0usize;
     let mut failures: Vec<String> = Vec::new();
     for source in sources {
@@ -155,9 +162,25 @@ pub(crate) fn transfer_paths(
             fs::copy(source, &dest).map(|_| ())
         };
         match result {
-            Ok(()) => done += 1,
-            Err(error) => failures.push(crate::tf!("{}: {}", name, error)),
+            Ok(()) => {
+                crate::debug_log!("transfer ok: {} -> {}", source.display(), dest.display());
+                done += 1;
+            }
+            Err(error) => {
+                crate::error_log!(
+                    "transfer failed: {} -> {}: {}",
+                    source.display(),
+                    dest.display(),
+                    error
+                );
+                failures.push(crate::tf!("{}: {}", name, error));
+            }
         }
     }
+    crate::debug_log!(
+        "transfer done: {} succeeded, {} failed",
+        done,
+        failures.len()
+    );
     (done, failures)
 }

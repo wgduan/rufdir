@@ -197,6 +197,7 @@ impl Tab {
     /// Address bar submission: a folder opens directly; a file opens its parent folder
     /// and selects that file. Returns the selected row index so the list can reveal it.
     pub(crate) fn navigate_address(&mut self, path: PathBuf) -> io::Result<Option<usize>> {
+        crate::debug_log!("address submit: {}", path.display());
         if !path.is_file() {
             self.navigate(path)?;
             return Ok(None);
@@ -221,6 +222,7 @@ impl Tab {
             self.selected.insert(index);
             self.selection_anchor = Some(index);
         }
+        crate::debug_log!("address selected row: {:?}", index);
         Ok(index)
     }
 
@@ -230,6 +232,7 @@ impl Tab {
         }
         self.history_index -= 1;
         let path = self.history[self.history_index].clone();
+        crate::debug_log!("history back: {}", path.display());
         self.apply_path(path)
     }
 
@@ -239,6 +242,7 @@ impl Tab {
         }
         self.history_index += 1;
         let path = self.history[self.history_index].clone();
+        crate::debug_log!("history forward: {}", path.display());
         self.apply_path(path)
     }
 

@@ -34,6 +34,7 @@ impl FileExplorerApp {
     pub(crate) fn toggle_preview(&mut self) {
         // A visible preview is a toggle target by itself, even when the file list has no selection.
         if active_preview_tab(&self.panes).is_some() {
+            crate::debug_log!("preview: close via toggle");
             self.close_active_preview();
             return;
         }
@@ -66,6 +67,12 @@ impl FileExplorerApp {
             self.previews.insert(file.clone(), PreviewData::Loading);
         }
 
+        crate::debug_log!(
+            "preview: open {} in pane {} (dir={})",
+            file.display(),
+            target,
+            is_dir
+        );
         // Keep at most one preview per pane so repeated spaces do not pile up tabs.
         let pane = &mut self.panes[target];
         let kept: Vec<Tab> = pane
@@ -94,6 +101,7 @@ impl FileExplorerApp {
         if pane_index >= self.panes.len() {
             return;
         }
+        crate::debug_log!("preview: close tab pane {} index {}", pane_index, index);
         self.close_video();
         let was_active = self.panes[pane_index].active == index;
         self.panes[pane_index].close_tab(index);
@@ -135,6 +143,7 @@ impl FileExplorerApp {
         if self.panes[target_pane].active_tab().path == path {
             return;
         }
+        crate::debug_log!("preview: follow selection -> {}", path.display());
         self.close_video();
         if is_dir {
             self.previews
@@ -257,6 +266,7 @@ impl FileExplorerApp {
                 ensure_preview_texture(ui.ctx(), &mut self.preview_textures, &path, data);
                 let texture = self.preview_textures.get(&path).cloned();
                 if let Err(error) = self.draw_video_preview(ui, &path) {
+                    crate::error_log!("video preview {}: {}", path.display(), error);
                     if let Some(texture) = texture {
                         draw_thumbnail(ui, pane_index, &texture);
                         centered_hint_text(
@@ -280,6 +290,7 @@ impl FileExplorerApp {
                 }
                 let icon = self.icons.get(&icon_key).cloned();
                 if let Err(error) = self.draw_audio_preview(ui, &path, icon.as_ref()) {
+                    crate::error_log!("audio preview {}: {}", path.display(), error);
                     centered_hint_text(
                         ui,
                         &format!("{}: {}", crate::tr("Audio playback unavailable"), error),

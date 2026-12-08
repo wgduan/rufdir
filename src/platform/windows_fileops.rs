@@ -74,6 +74,11 @@ mod imp {
         if paths.is_empty() {
             return Ok(());
         }
+        crate::debug_log!(
+            "delete: {} path(s), recycle_bin={}",
+            paths.len(),
+            to_recycle_bin
+        );
         let from = paths_to_wide(paths);
         let mut operation = ShFileOpStructW {
             hwnd: std::ptr::null_mut(),
@@ -91,11 +96,18 @@ mod imp {
         };
         let code = unsafe { SHFileOperationW(&mut operation) };
         if code != 0 {
+            crate::error_log!(
+                "shell delete failed with code {}: first path {}",
+                code,
+                paths[0].display()
+            );
             return Err(crate::tf!("Error code {}", code));
         }
         if operation.any_operations_aborted != 0 {
+            crate::error_log!("shell delete was canceled");
             return Err(crate::tr("The operation was canceled").to_string());
         }
+        crate::debug_log!("delete ok: {} path(s)", paths.len());
         Ok(())
     }
 
