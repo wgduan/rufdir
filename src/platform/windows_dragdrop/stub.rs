@@ -2,7 +2,6 @@
     use std::sync::mpsc::{self, Receiver};
 
     pub(crate) const DROPEFFECT_NONE: u32 = 0;
-    pub(crate) const DROPEFFECT_MOVE: u32 = 2;
 
     pub(crate) struct NativeDragOutcome {
         pub(crate) paths: Vec<PathBuf>,

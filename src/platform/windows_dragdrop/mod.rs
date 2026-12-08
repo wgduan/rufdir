@@ -11,7 +11,7 @@ mod driver;
 mod stub;
 
 #[cfg(windows)]
-pub(crate) use abi::{DROPEFFECT_MOVE, DROPEFFECT_NONE, NativeDragOutcome};
+pub(crate) use abi::{DROPEFFECT_NONE, NativeDragOutcome};
 #[cfg(windows)]
 pub(crate) use driver::start_native_drag;
 #[cfg(not(windows))]

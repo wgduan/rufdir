@@ -5,6 +5,11 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
 use std::sync::mpsc::{self, Receiver};
 
+    /// Dragging out of Rufdir must never remove the originals, so only Copy is offered to targets.
+    pub(crate) fn native_drag_allowed_effects() -> u32 {
+        DROPEFFECT_COPY
+    }
+
     unsafe fn run_drag(paths: &[PathBuf]) -> NativeDragOutcome {
         let initialized = OleInitialize(std::ptr::null_mut());
         if initialized < 0 {
@@ -43,7 +48,7 @@ use std::sync::mpsc::{self, Receiver};
         let result = DoDragDrop(
             data_for_drag,
             &mut source as *mut DropSource as *mut c_void,
-            DROPEFFECT_COPY | DROPEFFECT_MOVE,
+            native_drag_allowed_effects(),
             &mut effect,
         );
         // Hand clipboard ownership to the system so the wrapper stays valid until the drop target
@@ -82,4 +87,16 @@ use std::sync::mpsc::{self, Receiver};
         let outcome = unsafe { run_drag(&paths) };
         let _ = tx.send(outcome);
         rx
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn native_drag_out_only_offers_copy() {
+            let effects = native_drag_allowed_effects();
+            assert_ne!(effects & DROPEFFECT_COPY, 0);
+            assert_eq!(effects & DROPEFFECT_MOVE, 0);
+        }
     }

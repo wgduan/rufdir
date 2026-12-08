@@ -92,8 +92,8 @@ impl FileExplorerApp {
         self.set_info(crate::tr("Dragging files to the system file manager").to_string());
     }
 
-    /// Pick up the result of a native drag. On MOVE the source files were already copied by the
-    /// drop target, so this app deletes the originals (standard OLE move semantics).
+    /// Pick up the result of a native drag. Only Copy is offered to external targets, so the
+    /// originals in the file list are always kept.
     pub(crate) fn poll_native_drag(&mut self, ctx: &egui::Context) {
         let Some(rx) = &self.native_drag_rx else {
             return;
@@ -154,31 +154,7 @@ impl FileExplorerApp {
             self.set_info(crate::tr("Drag canceled").to_string());
             return;
         }
-        let is_move = outcome.effect == windows_dragdrop::DROPEFFECT_MOVE;
-        if is_move {
-            if let Err(error) = windows_fileops::delete(&outcome.paths, false) {
-                self.set_alert(crate::tf!("Files were copied but the originals could not be removed: {}", error));
-            } else {
-                let mut affected: Vec<PathBuf> = outcome
-                    .paths
-                    .iter()
-                    .filter_map(|path| path.parent().map(Path::to_path_buf))
-                    .collect();
-                affected.sort();
-                affected.dedup();
-                for pane in &mut self.panes {
-                    if affected.contains(&pane.active_tab().path) {
-                        let _ = pane.active_mut().reload();
-                    }
-                }
-            }
-        }
-        let verb = if is_move {
-            crate::tr("Moved")
-        } else {
-            crate::tr("Copied")
-        };
-        self.set_info(crate::tf!("{} {} items to the system file manager", verb,
+        self.set_info(crate::tf!("Copied {} items to the system file manager",
             outcome.paths.len()
         ));
     }
