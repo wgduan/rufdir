@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>README — Rufdir</title>
+  <meta name="description" content="Rufdir project overview, features, source layout and configuration.">
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="alternate" hreflang="zh-CN" href="README.zh-CN.html">
+  <link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <div class="brand"><img src="assets/favicon.png" alt=""><span>Ruf<span>dir</span></span></div>
+    <nav class="nav-links">
+      <a href="index.html">Home</a><a href="README.html">README</a><a href="HELP.html">Help</a><a class="nav-cta" href="https://github.com/wgduan/rufdir/releases/download/v0.6.29.0/Rufdir.0.6.29.0.zip">Download</a><a href="README.zh-CN.html" lang="zh-CN">中文</a>
+      <a class="nav-icon" href="https://github.com/wgduan/rufdir" target="_blank" rel="noopener noreferrer" aria-label="Rufdir on GitHub" title="Rufdir on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38-.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67-.01 1.3-.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8z"/></svg></a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="doc-top"><div class="container"><div class="doc-switch"><span class="doc-switch-label">Docs</span><nav class="doc-switch-links"><a href="README.html" class="active" lang="en">README · EN</a><a href="README.zh-CN.html" lang="zh-CN">README · 中文</a><a href="HELP.html" lang="en">Help · EN</a><a href="HELP.zh-CN.html" lang="zh-CN">帮助 · 中文</a></nav></div></div></div>
+  <article class="doc container">
+    <h1>Rufdir</h1>
+<p>A multi-pane file manager for Windows, built with Rust and <a href="https://github.com/emilk/egui">eframe/egui</a>. It emphasizes multi-tab browsing, drag-and-drop transfers between panes, and fully persisted UI state.</p>
+<p>The name <strong>Rufdir</strong> is a blend of "Rufous" and "Directory".</p>
+<p><strong>Website:</strong> https://wgduan.github.io/rufdir/</p>
+<p>中文版：<a href="README.zh-CN.html">中文</a>　｜　Help: <a href="HELP.html">English</a> / <a href="HELP.zh-CN.html">中文</a>.</p>
+<blockquote>
+<p>Rufdir is currently Windows-only: it calls Win32 APIs for drive enumeration, hidden/system attributes, clipboard file operations, and the Recycle Bin.</p>
+</blockquote>
+<h2>Features</h2>
+<ul>
+<li><strong>Multi-pane layout</strong> — horizontal or vertical split; add/remove panes from the toolbar. Each pane has its own independent tabs.</li>
+<li><strong>Tabs</strong> — middle-click a tab to close it, double-click the empty tab-bar area to create a new one, right-click a tab to add its folder to favorites. Tab width is clamped so labels stay readable.</li>
+<li><strong>Quick Look preview</strong> — select a file and press <code>Space</code> or click the toolbar's preview button to open a preview tab in the other pane while the file list keeps the focus; the button stays pressed until the preview closes. Press <code>Space</code> again (even when no file is selected), click the pressed toolbar button, or press <code>Esc</code> to close the preview; middle-clicking the preview tab also closes it. Preview tabs are transient and are not saved in the config.</li>
+<li><strong>Collapsible sidebar</strong> — drive list and favorites; collapse it into a narrow icon rail and open each as a popup menu. The collapsed state is remembered. Drag a favorite up or down in the expanded sidebar to reorder it; the new order is saved.</li>
+<li><strong>Drag and drop</strong> — drag files/folders onto another pane, onto a folder row, or onto a breadcrumb segment to drop into that subdirectory. A confirmation dialog offers <strong>Copy / Move / Cancel</strong> (Copy is the default, so Enter copies); when the destination already contains a name, it lists the conflicts and offers <strong>Overwrite / Rename</strong> instead, with Rename as the default. Press <strong>Esc</strong> mid-drag to cancel.</li>
+<li><strong>Rename</strong> — right-click a single file/folder and choose <strong>Rename</strong>, or press <code>F2</code>. An inline edit box appears on the selected item with the name preselected (extension kept); press <code>Enter</code> to apply or click <strong>×</strong> / press <code>Esc</code> to cancel. Open tabs, favorites and the current view follow the new name automatically.</li>
+<li><strong>Two-way drag and drop with Explorer</strong> — drag files in from Explorer or the desktop and choose Copy / Move (or Overwrite / Rename when names collide); drag files out of a file list to Explorer or the desktop. Files copied or cut in Explorer can also be pasted here, with cut/paste correctly treated as a move. Pasting onto an existing name opens the same conflict dialog with Rename / Overwrite / Cancel.</li>
+<li><strong>Themes</strong> — Dark, Light, Rust, and Ocean out of the box. Color schemes are loaded from <code>themes/*.json</code> next to the executable and discovered at startup, so adding a new theme only requires dropping in another JSON file — no rebuild. The selected theme is saved and restored on startup.</li>
+<li><strong>System configuration</strong> — the gear button in the toolbar opens a dialog to control whether hidden/system directories are shown, pick the UI language (currently English / 中文), choose a font from a drop-down listing every font in the Windows Fonts folder by its full name, and set the UI text size (8–32 px, default 12). Changes take effect immediately with <strong>Apply</strong> (session only), <strong>Save</strong> (persist), and <strong>Cancel</strong> (revert). The window is ordered Language → Appearance (font / size) → File list (hidden / system files), and the System Settings and About title bars follow the configured UI font size. The language list is data-driven; the font catalog is read from the system at startup.</li>
+<li><strong>Quick filter</strong> — start typing letters or digits in the active pane to open a filter box in that pane's status bar. The list instantly shows only items containing the typed text; Chinese names are also matched by their pinyin initials (e.g. <code>wd</code> matches 文档, <code>zml</code> matches 主目录). Name sorting likewise orders Chinese entries by pinyin, with folders first. While the filter box is focused, <code>↑</code> / <code>↓</code>, <code>PageUp</code> / <code>PageDown</code> and <code>Enter</code> still navigate the file list; switching to another directory clears and closes the filter automatically. A close button (×) or <strong>Esc</strong> closes the filter and restores the full list.</li>
+<li><strong>About dialog</strong> — the info button to the right of the gear shows version, build date, tech stack and license; fully localized.</li>
+<li><strong>Persistence</strong> — favorites, pane layout and tabs, sidebar state, theme, window position/size, and system settings are written to <code>config.ini</code> next to the executable. The release ships only a <code>config.default.ini</code> template, so upgrading never overwrites your settings; a damaged config is backed up as <code>config.corrupt.*.ini</code> and rebuilt from the template, keeping recognizable custom values.</li>
+<li><strong>Fonts</strong> — no font is bundled. Every <code>.ttf</code> / <code>.ttc</code> / <code>.otf</code> / <code>.otc</code> file in <code>%SystemRoot%\Fonts</code> is listed in the drop-down by its <strong>full font name</strong> read from the file's <code>name</code> table (<code>Microsoft YaHei</code>, <code>Segoe UI</code>, <code>Arial Bold</code>, …), not by short file names such as <code>msyh</code>; entries are sorted alphabetically and the config keeps the file-name ID for stability. The default is Microsoft YaHei on Chinese Windows and Segoe UI otherwise. Missing or unparsable fonts fall back to the default and other installed fonts, and several usable fonts form a glyph fallback chain so Chinese text still renders on English systems. A build-time patch to <code>epaint</code> smooths subpixel glyph positioning, and font/size can also be overridden with <code>--font</code> / <code>--font-size</code> or <code>RUFDIR_FONT</code> / <code>RUFDIR_FONT_SIZE</code>.</li>
+<li><strong>Status bar</strong> — the bottom status bar shows only warnings and errors (in orange), so ordinary operation results stay silent. Per-pane statistics are unaffected.</li>
+</ul>
+<h2>Keyboard shortcuts</h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Ctrl+C</code> / <code>Ctrl+X</code> / <code>Ctrl+V</code></td>
+<td>Copy / cut / paste selected files (clipboard interoperates with Explorer; name collisions ask Rename / Overwrite)</td>
+</tr>
+<tr>
+<td><code>Ctrl+A</code></td>
+<td>Select all items in the active pane (only visible items while filtering)</td>
+</tr>
+<tr>
+<td><code>Delete</code></td>
+<td>Move selection to the Recycle Bin</td>
+</tr>
+<tr>
+<td><code>Shift+Delete</code></td>
+<td>Permanently delete selection (with confirmation)</td>
+</tr>
+<tr>
+<td><code>Enter</code></td>
+<td>Open the selected folder/file, same as double-clicking it</td>
+</tr>
+<tr>
+<td><code>F2</code></td>
+<td>Rename the selected file/folder</td>
+</tr>
+<tr>
+<td><code>Up</code> / <code>Down</code></td>
+<td>Move the selection one visible row in the active pane; hold to keep moving</td>
+</tr>
+<tr>
+<td><code>Shift+Up</code> / <code>Shift+Down</code></td>
+<td>Extend or shrink the range selection from the current anchor</td>
+</tr>
+<tr>
+<td><code>PageUp</code> / <code>PageDown</code></td>
+<td>Move the selection up/down by one visible page of rows</td>
+</tr>
+<tr>
+<td><code>Shift+PageUp</code> / <code>Shift+PageDown</code></td>
+<td>Extend or shrink the range selection by one visible page</td>
+</tr>
+<tr>
+<td><code>Backspace</code></td>
+<td>Go to the parent directory of the active pane (while the address bar is editing text, it only deletes that character)</td>
+</tr>
+<tr>
+<td><code>Tab</code></td>
+<td>Switch to the next pane, wrapping from the last one back to the first</td>
+</tr>
+<tr>
+<td><code>Space</code></td>
+<td>Toggle a Quick Look preview of the selected file in the other pane</td>
+</tr>
+<tr>
+<td><code>Left</code> / <code>Right</code></td>
+<td>Seek back/forward 5 seconds in a video or audio preview; hold to keep seeking</td>
+</tr>
+<tr>
+<td>Letters / digits</td>
+<td>Open the quick filter in the active pane; the key becomes the first filter character</td>
+</tr>
+<tr>
+<td><code>Esc</code></td>
+<td>Close the quick filter; otherwise close a preview, cancel a drag, clear cut markers, or close/confirm dialogs</td>
+</tr>
+</tbody>
+</table>
+<p>File shortcuts are ignored while the address bar is being edited or a dialog is open. While typing in the quick-filter box, <code>Up</code> / <code>Down</code>, <code>PageUp</code> / <code>PageDown</code> and <code>Enter</code> still act on the file list. Row hover highlighting is hidden after keyboard navigation until the mouse moves again.</p>
+<h2>Building</h2>
+<p>You need a stable Rust toolchain. The Windows SDK <code>rc.exe</code> is <strong>not</strong> required to build — the compiled icon resource (<code>resources/rufdir.res</code>) is checked in and linked by <code>build.rs</code>.</p>
+<pre><code class="language-bash">cargo build --release
+</code></pre>
+<p>The executable is written to <code>target/release/rufdir.exe</code>. On first run it creates a <code>config.ini</code> beside itself; edit that file or use the gear dialog to change settings.</p>
+<p>The <code>[patch.crates-io]</code> entry in <code>Cargo.toml</code> points to <code>vendor/epaint</code>, a local copy of epaint carrying Rufdir's glyph-positioning patch. Keep that directory when cloning or building.</p>
+<h2>Source layout</h2>
+<p><code>src/main.rs</code> only declares the modules, re-exports the crate's internals and starts the app; the code itself is split by responsibility:</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/platform/</code></td>
+<td>Win32 bindings — <code>windows_api</code> (drives, key state, pinyin initials), <code>windows_shell</code> (open with the default app), <code>windows_fileops</code> (Recycle Bin, <code>CF_HDROP</code> clipboard), <code>windows_menu</code> (Explorer context menu), <code>windows_icons</code> (shell icons). Each file keeps its non-Windows stub in a <code>#[cfg]</code>-gated sibling.</td>
+</tr>
+<tr>
+<td><code>src/app/</code></td>
+<td><code>FileExplorerApp</code> — <code>mod.rs</code> (state, frame loop, toolbar/status bar), <code>sidebar.rs</code> (expanded and rail sidebar), <code>panes/</code> (see below), <code>dialogs.rs</code> (delete / drag / transfer / about / system settings), <code>settings.rs</code> (applying and rolling back configuration), <code>shortcuts.rs</code> (key polling and icon requests), <code>seek.rs</code> (media preview seeking).</td>
+</tr>
+<tr>
+<td><code>src/app/panes/</code></td>
+<td><code>mod.rs</code> orchestrates one frame; <code>tabs.rs</code> (tab strip), <code>address.rs</code> (address bar, breadcrumbs and their menu), <code>list.rs</code> (sort headers, icon requests, status bar, file rows and their interactions), <code>layout.rs</code> (horizontal / vertical split layout). <code>draw_pane</code> delegates to these methods and passes per-frame results through <code>AddressOutcome</code> / <code>FileListOutcome</code>.</td>
+</tr>
+<tr>
+<td><code>src/tab.rs</code>, <code>src/pane.rs</code>, <code>src/model.rs</code></td>
+<td>Tab state with history and row cache, pane = tabs + active tab, shared data types (entries, rows, drag targets, breadcrumb menu).</td>
+</tr>
+<tr>
+<td><code>src/fonts.rs</code>, <code>src/theme.rs</code>, <code>src/i18n.rs</code>, <code>src/filter.rs</code></td>
+<td>System font catalog and size, color schemes loaded from <code>themes/*.json</code>, language selection from <code>lang/*.json</code> with <code>tr()</code> / <code>tf!</code>, quick-filter matching (substring + pinyin initials).</td>
+</tr>
+<tr>
+<td><code>src/config.rs</code>, <code>src/fileops.rs</code>, <code>src/icons.rs</code>, <code>src/ui.rs</code>, <code>src/util.rs</code>, <code>src/svg_icon.rs</code></td>
+<td><code>config.ini</code> read/write, copy/move helpers, icon textures, shared widgets, formatters and small helpers, and the minimal SVG rasterizer.</td>
+</tr>
+<tr>
+<td><code>src/prelude.rs</code></td>
+<td>The common <code>use</code> list every module starts with.</td>
+</tr>
+</tbody>
+</table>
+<p>Modules exchange items through <code>pub(crate)</code> and crate-root re-exports, so call sites keep using bare names such as <code>tr(...)</code> or <code>FileEntry</code>.</p>
+<h2>Configuration</h2>
+<p><code>config.ini</code> lives next to <code>rufdir.exe</code> and is rewritten automatically on exit. An empty pane path shows the drive list.</p>
+<pre><code class="language-ini">[Favorites]        # path=display name, one per line
+[Panes]            # Layout, ActivePane, Pane0=active index|path|path...
+[Sidebar]          # Collapsed=0/1
+[System]           # ShowHiddenSystem=0/1, Language=en|zh (UI language)
+[Theme]            # Mode=&lt;theme code&gt;, e.g. rust|dark|light|ocean; any themes/&lt;code&gt;.json is accepted
+[Window]           # Position=x,y / Size=w,h / Maximized=0/1
+</code></pre>
+<p>The clean template is shipped as <code>config.default.ini</code> (not <code>config.ini</code>) so extracting an upgrade over an existing install never wipes your settings: on first launch Rufdir copies it to <code>config.ini</code>, and a damaged <code>config.ini</code> is backed up as <code>config.corrupt.*.ini</code> then rebuilt from the template with recognizable custom values restored. The template has no machine-specific paths: <code>[Favorites]</code> and <code>[Window]</code> are empty, pane paths are blank, the sidebar is expanded (showing drives and favorites), and the theme is Rust. On first launch Rufdir fills in system folders (home plus Desktop, Documents, Downloads, Pictures, Music and Videos; the six user folders follow Windows known-folder paths, including redirected/OneDrive locations), opens the drive list in every pane, opens the default 1150x800 window at the screen's top-left corner, then saves the result back to <code>config.ini</code>. The default theme is Rust, with a subdued rust highlight so light text stays readable; Light and Dark are available from the theme menu. Theme colors come from <code>themes/rust.json</code>, <code>themes/light.json</code>, <code>themes/dark.json</code> and <code>themes/ocean.json</code>; copy one of them to a new file and edit its colors to add a scheme, which then appears automatically in the menu (set <code>Mode</code> to the file name without <code>.json</code>). The theme name shown in the menu comes from <code>_theme_name</code> in the file, translated through the language resources when available. The interface supports English and Chinese from <code>lang/en.json</code> / <code>lang/zh.json</code>; <code>[System] Language</code> defaults to <code>en</code>, and adding another language only needs a new <code>lang/&lt;code&gt;.json</code>. Open the System Settings window from the gear button in the toolbar to switch languages: Apply changes it live without writing the file, Save changes it and writes <code>config.ini</code>, Cancel restores the saved value.</p>
+<h2>License</h2>
+<p>MIT — see <a href="https://github.com/wgduan/rufdir/blob/main/LICENSE">LICENSE</a>.</p>
+    <a class="doc-back" href="index.html">← Back to home</a>
+  </article>
+</main>
+
+<footer><div class="container foot"><p>Rufdir · 0.1.0 · MIT © 2026 David Duan</p><div class="foot-links"><a href="index.html">Home</a><a href="README.html">README</a><a href="HELP.html">Help</a><a href="https://github.com/wgduan/rufdir/releases/download/v0.6.29.0/Rufdir.0.6.29.0.zip">Download</a></div></div></footer>
+
+</body>
+</html>

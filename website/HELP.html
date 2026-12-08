@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Help guide — Rufdir</title>
+  <meta name="description" content="Rufdir installation, interface, how-to guide, shortcuts and FAQ.">
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="alternate" hreflang="zh-CN" href="HELP.zh-CN.html">
+  <link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <div class="brand"><img src="assets/favicon.png" alt=""><span>Ruf<span>dir</span></span></div>
+    <nav class="nav-links">
+      <a href="index.html">Home</a><a href="README.html">README</a><a href="HELP.html">Help</a><a class="nav-cta" href="https://github.com/wgduan/rufdir/releases/download/v0.6.29.0/Rufdir.0.6.29.0.zip">Download</a><a href="README.zh-CN.html" lang="zh-CN">中文</a>
+      <a class="nav-icon" href="https://github.com/wgduan/rufdir" target="_blank" rel="noopener noreferrer" aria-label="Rufdir on GitHub" title="Rufdir on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38-.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67-.01 1.3-.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8z"/></svg></a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="doc-top"><div class="container"><div class="doc-switch"><span class="doc-switch-label">Docs</span><nav class="doc-switch-links"><a href="README.html" lang="en">README · EN</a><a href="README.zh-CN.html" lang="zh-CN">README · 中文</a><a href="HELP.html" class="active" lang="en">Help · EN</a><a href="HELP.zh-CN.html" lang="zh-CN">帮助 · 中文</a></nav></div></div></div>
+  <article class="doc container">
+    <h1>Rufdir Help</h1>
+<p>中文版：<a href="HELP.zh-CN.html">中文</a>　｜　Applies to: <strong>Rufdir 0.1.0 · Windows (x64)</strong></p>
+<hr />
+<h2>1. Introduction</h2>
+<p>Rufdir is a multi-pane file manager for Windows with multi-tab browsing, drag-and-drop transfers between panes, and automatically saved UI state.</p>
+<p>The name <strong>Rufdir</strong> is a blend of "Rufous" and "Directory".</p>
+<p>Highlights:</p>
+<ul>
+<li>Multi-pane layout (side by side or stacked), each pane with its own independent tabs; panes can be added or removed.</li>
+<li>Clipboard operations interoperable with Windows Explorer, native Windows context menus, and Recycle Bin deletion.</li>
+<li>Quick filter with Chinese pinyin-initial matching.</li>
+<li>English / Chinese interface and four color themes: Light, Dark, Rust and Ocean (Rust by default).</li>
+<li>Font and text size can be changed in System Settings and take effect immediately.</li>
+<li>Favorites, sidebar, tabs, theme, window geometry and system settings are all saved automatically.</li>
+<li>Portable: just unzip and run; no installation required.</li>
+</ul>
+<blockquote>
+<p>Rufdir is Windows-only.</p>
+</blockquote>
+<h2>2. Installation and First Launch</h2>
+<ol>
+<li>Unzip the release archive to get the <code>rufdir/</code> folder.</li>
+<li>Run <code>rufdir.exe</code> directly. No installer is needed; the folder can live anywhere, including removable storage.</li>
+<li>The <code>config.ini</code> settings file sits next to the executable.</li>
+<li>On first launch Rufdir populates favorites automatically: Home, Desktop, Documents, Downloads, Pictures, Music and Videos. The six user folders follow the Windows known-folder paths, including redirected / OneDrive locations.</li>
+<li>All panes start on the drive list, the sidebar is expanded, and the default window opens at the top-left corner of the screen at 1150x800.</li>
+<li>UI state and settings are saved automatically on exit.</li>
+</ol>
+<h2>3. Interface Overview</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Title bar</td>
+<td>Shows <code>Rufdir 0.1.0</code></td>
+</tr>
+<tr>
+<td>Toolbar (left → right)</td>
+<td>Toggle sidebar, add pane, remove current pane (at least one remains), arrange side by side, arrange top and bottom, toggle preview, theme menu; at the far right are System Settings (gear) and About</td>
+</tr>
+<tr>
+<td>Sidebar</td>
+<td>Drive list (with a refresh button) and favorites; can collapse into a narrow icon rail with popup menus</td>
+</tr>
+<tr>
+<td>Pane</td>
+<td>Tab bar, address bar / breadcrumbs, column headers (Name / Size / Modified), file list, and a per-pane status strip with statistics and the quick-filter box</td>
+</tr>
+<tr>
+<td>Bottom status bar</td>
+<td><strong>Warnings and errors only</strong> (orange text). Routine results such as "copied" or "N items selected" are silent</td>
+</tr>
+<tr>
+<td>Per-pane strip</td>
+<td>Item count and total size; shows the filter box and "matches / total" while filtering</td>
+</tr>
+</tbody>
+</table>
+<h2>4. Operations Guide</h2>
+<h3>4.1 Browsing</h3>
+<ul>
+<li><strong>Double-click a folder</strong> to enter it; <strong>double-click a file</strong> to open it with the default Windows application. Pressing <code>Enter</code> on the selected item does the same.</li>
+<li><strong>Address bar / breadcrumbs</strong>: click a segment to navigate. Long paths are collapsed; click <code>…</code> to expand the hidden levels.</li>
+<li><strong>Right-click a breadcrumb</strong> to switch to an editable path field: type a folder path and press <code>Enter</code> to navigate, or <code>Esc</code> to cancel. Typing a <strong>file path</strong> jumps to the file's parent folder and selects/scrolls to that file.</li>
+<li>Click a drive or favorite in the sidebar to jump there; when collapsed, pick one from the rail's popup menu.</li>
+<li>Use the sidebar's refresh button to re-enumerate drives.</li>
+</ul>
+<h3>4.2 Selecting Files</h3>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Single click</td>
+<td>Select one item</td>
+</tr>
+<tr>
+<td><code>Ctrl</code> + click</td>
+<td>Toggle one item's selection</td>
+</tr>
+<tr>
+<td><code>Shift</code> + click</td>
+<td>Range-select from the last anchor to the clicked item</td>
+</tr>
+<tr>
+<td><code>Ctrl+A</code></td>
+<td>Select all in the active pane (only visible items while filtering)</td>
+</tr>
+</tbody>
+</table>
+<p>File shortcuts always apply to the active pane.</p>
+<h3>4.3 Tabs and Panes</h3>
+<ul>
+<li>Double-click the empty tab-bar area to open a new tab; middle-click a tab to close it; right-click a tab to add its folder to favorites.</li>
+<li>Use "Add pane" / "Remove current pane" and "Arrange side by side" / "Arrange top and bottom" on the toolbar. Each pane keeps its own tabs and paths.</li>
+</ul>
+<h3>4.4 Sorting</h3>
+<p>Click the Name / Size / Modified header to sort by that column; click again to reverse the order. The active column shows a direction marker. Chinese names are ordered by pinyin (same as Windows Explorer), and folders are always listed before files.</p>
+<h3>4.5 Copy, Cut, Paste and Delete</h3>
+<ul>
+<li><code>Ctrl+C</code> copy, <code>Ctrl+X</code> cut, <code>Ctrl+V</code> paste. The clipboard interoperates with Windows Explorer: files copied or cut there can be pasted here, and a cut/paste is treated as a move.</li>
+<li><code>Delete</code> moves the selection to the Recycle Bin; <code>Shift+Delete</code> deletes permanently after a confirmation dialog (<code>Y</code> to confirm, <code>N</code> or <code>Esc</code> to cancel).</li>
+<li>Pasting (<code>Ctrl+V</code>) into a folder that already contains the same name opens a confirmation dialog listing the conflicts, with <strong>Rename</strong> (default, creates "… - copy"), <strong>Overwrite</strong> and <strong>Cancel</strong>. Pastes without collisions run immediately. Drag-and-drop copies use the same dialog; a cut paste (move) only offers <strong>Rename</strong> / <strong>Cancel</strong>, since a move cannot overwrite.</li>
+<li>The drive list cannot be pasted into, and drives cannot be deleted; both actions produce a warning in the bottom status bar.</li>
+</ul>
+<h3>4.6 Drag and Drop</h3>
+<ul>
+<li>Drag files onto another pane, onto a folder row, or onto a breadcrumb segment to choose the destination; the target pane is highlighted while dragging.</li>
+<li>On release, choose <strong>Copy / Move / Cancel</strong>. Copy is the default: <code>Enter</code> copies immediately, <code>Esc</code> cancels. If the destination already has an item with the same name, the dialog shows the conflicting names and offers <strong>Rename / Overwrite / Move / Cancel</strong>, with Rename as the default.</li>
+<li>Press <code>Esc</code> mid-drag to abort at any time; no floating label is left behind.</li>
+<li>Drag files from Windows Explorer or the desktop into a file list, a folder row, or a breadcrumb segment; the same Copy / Move dialog opens.</li>
+<li>Drag files out of a file list to Windows Explorer or the desktop. Dropping with Move removes the originals once the destination has them.</li>
+<li>If any item fails to transfer, a warning appears in the bottom status bar.</li>
+</ul>
+<h3>4.7 Context Menus</h3>
+<ul>
+<li>Right-click a file or empty space for the native Windows Shell menu (it applies to the whole selection). With a single file or folder selected, use <strong>Rename</strong> at the bottom of the menu, or press <code>F2</code>, to edit the name in place on the selected item. Type the new name and press <code>Enter</code> to apply, or click <strong>×</strong> / press <code>Esc</code> to cancel. The name cannot be empty, cannot contain invalid Windows characters, and must not clash with an existing item in the same folder. Open tabs, favorites and the current view follow the new name automatically.</li>
+<li>Right-click a tab to add the current folder to favorites.</li>
+<li>Right-click a favorite to remove it.</li>
+<li>Right-click a breadcrumb to switch to path editing.</li>
+</ul>
+<h3>4.8 Favorites</h3>
+<p>Seven system folders are created on first launch; the six user folders follow Windows known-folder paths, including redirected / OneDrive locations. Add more from a tab's context menu and remove any entry from its own context menu. In the expanded sidebar, drag a favorite up or down to change its order; the new order is saved automatically. Warnings are shown when a favorite no longer exists, when a root directory cannot be added, or when a folder is already in favorites.</p>
+<h3>4.9 Quick Filter</h3>
+<ol>
+<li>Press any letter or digit while a pane is active: a filter box appears at the bottom of that pane and the key becomes the first filter character (<code>Ctrl</code> / <code>Alt</code> combinations do not trigger it).</li>
+<li>The list instantly shows only items whose names contain the typed text, case-insensitively.</li>
+<li>Chinese names also match <strong>pinyin initials</strong>: <code>wd</code> matches 文档, <code>zml</code> matches 主目录, <code>tp</code> matches 图片. Latin letters and digits match as plain substrings.</li>
+<li>A "matches / total" counter sits next to the box. Click <code>×</code> or press <code>Esc</code> to close the filter and restore the full list.</li>
+<li>Filtering affects only the active pane. While filtering, <code>Ctrl+A</code>, copy, cut, delete and open act on visible items only, preventing accidental operations.</li>
+<li>While the box has focus, <code>Up</code> / <code>Down</code>, <code>PageUp</code> / <code>PageDown</code> and <code>Enter</code> still move the selection, page through the list or open the selected item; other file shortcuts yield to text editing. Navigating to another folder clears and closes the filter automatically.</li>
+<li>The same yielding applies while editing the address bar or while a dialog is open.</li>
+</ol>
+<h3>4.10 Quick Look Preview</h3>
+<ol>
+<li>Select a <strong>file or folder</strong> in a pane and press <code>Space</code> or click the toolbar's preview button. A preview tab opens in the other pane while the file list keeps the focus; the button stays pressed until the preview closes.</li>
+<li>Supports common text / source files, videos, audio, PDF and Office documents.</li>
+<li>With the preview open, <code>Up</code>/<code>Down</code> still change the selection in the file pane. Clicking another file in that pane also updates the preview. Holding those keys pauses preview loading to save resources; the preview of the final selected item appears on release. <code>Enter</code> opens that item and <code>Space</code> toggles its preview.</li>
+<li>Press <code>Space</code> again (even when no file is selected), click the pressed preview button, or press <code>Esc</code> to close the preview. Middle-clicking the preview tab closes it too.</li>
+<li>Only one preview tab is kept per pane; opening another file replaces it. Preview tabs are never saved to <code>config.ini</code>.</li>
+</ol>
+<h2>5. Personalization</h2>
+<h3>5.1 Theme</h3>
+<p>Click the theme button and choose Light, Dark, Rust or Ocean; the active one is marked "(current)". Rust is the factory default, and the choice takes effect immediately. Themes are read from files next to the program, so additional color schemes can be made available simply by adding their files; the menu lists every theme found there.</p>
+<h3>5.2 Language</h3>
+<p>Gear → System Settings → from top to bottom the dialog shows Language, Appearance (font and size), then File list (show hidden / system files); choose <code>English</code> or <code>中文</code> from the Language drop-down. The three buttons work as follows:</p>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Apply</td>
+<td>Takes effect immediately, for this session only</td>
+</tr>
+<tr>
+<td>Save</td>
+<td>Takes effect immediately and saves the settings</td>
+</tr>
+<tr>
+<td>Cancel</td>
+<td>Discards the changes and restores the last saved values (<code>Esc</code> does the same)</td>
+</tr>
+</tbody>
+</table>
+<p>Language changes take effect immediately — no restart needed.</p>
+<h3>5.3 Font and Size</h3>
+<p>Gear → System Settings → the <strong>Appearance</strong> section:</p>
+<ul>
+<li><strong>Font</strong>: choose the desired font from the Font drop-down.</li>
+<li><strong>Font size</strong>: drag the Font size slider to adjust the interface text size.</li>
+</ul>
+<h3>5.4 Hidden / System Files</h3>
+<p>Tick "Show hidden / system files" in the File list section at the bottom of the same dialog to show hidden and system directories; it is off by default. The three buttons work as they do for the language setting.</p>
+<h2>6. Keyboard Shortcuts</h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Ctrl+C</code> / <code>Ctrl+X</code> / <code>Ctrl+V</code></td>
+<td>Copy / cut / paste (interoperable with Explorer)</td>
+</tr>
+<tr>
+<td><code>Ctrl+A</code></td>
+<td>Select all in the active pane (visible items only while filtering)</td>
+</tr>
+<tr>
+<td><code>F2</code></td>
+<td>Rename the single selected file/folder</td>
+</tr>
+<tr>
+<td><code>Up</code> / <code>Down</code></td>
+<td>Move the selection one visible row in the active pane; hold to keep moving</td>
+</tr>
+<tr>
+<td><code>Shift+Up</code> / <code>Shift+Down</code></td>
+<td>Extend or shrink the range selection from the current anchor</td>
+</tr>
+<tr>
+<td><code>PageUp</code> / <code>PageDown</code></td>
+<td>Move the selection up/down by one visible page of rows</td>
+</tr>
+<tr>
+<td><code>Shift+PageUp</code> / <code>Shift+PageDown</code></td>
+<td>Extend or shrink the range selection by one visible page</td>
+</tr>
+<tr>
+<td><code>Backspace</code></td>
+<td>Go to the parent directory of the active pane (while the address bar is editing text, it only deletes that character)</td>
+</tr>
+<tr>
+<td><code>Tab</code></td>
+<td>Switch to the next pane, wrapping from the last one back to the first</td>
+</tr>
+<tr>
+<td><code>Space</code></td>
+<td>Toggle a Quick Look preview of the selected file in the other pane</td>
+</tr>
+<tr>
+<td><code>Left</code> / <code>Right</code></td>
+<td>Seek back/forward 5 seconds in a video or audio preview; hold to keep seeking</td>
+</tr>
+<tr>
+<td><code>Delete</code></td>
+<td>Move selection to the Recycle Bin</td>
+</tr>
+<tr>
+<td><code>Shift+Delete</code></td>
+<td>Permanently delete (with confirmation)</td>
+</tr>
+<tr>
+<td><code>Y</code> / <code>N</code></td>
+<td>Confirm / cancel in the permanent-delete dialog</td>
+</tr>
+<tr>
+<td>Letters / digits</td>
+<td>Open the quick filter in the active pane; the key becomes the first filter character</td>
+</tr>
+<tr>
+<td><code>Esc</code></td>
+<td>Close the quick filter first; otherwise close a preview, cancel a drag, clear cut markers, or close/cancel dialogs</td>
+</tr>
+<tr>
+<td><code>Enter</code></td>
+<td>Open the selected folder/file (same as double-click); navigate from the address bar (a file path opens its parent folder and selects the file); equals "Copy" in the drag-and-drop dialog, or "Rename" when names collide</td>
+</tr>
+<tr>
+<td>Double-click / middle-click / right-click</td>
+<td>Enter or open / close a tab / context menu</td>
+</tr>
+</tbody>
+</table>
+<p>File shortcuts are suspended while editing the address bar and while a dialog is open. While typing in the filter box, <code>Up</code> / <code>Down</code>, <code>PageUp</code> / <code>PageDown</code> and <code>Enter</code> still act on the file list. After keyboard navigation, row hover highlighting stays hidden until the mouse moves again.</p>
+<h2>7. About Dialog</h2>
+<p>Click the rightmost About button on the toolbar to see the app version, platform, and license information. Press <code>Esc</code> or click Close to exit.</p>
+<h2>8. Tips and Troubleshooting</h2>
+<ul>
+<li><strong>No message after a successful copy?</strong> By design, the bottom status bar shows only warnings and errors. Confirm routine results through the list or the per-pane statistics.</li>
+<li><strong>Is deleting while filtering safe?</strong> Yes. Hidden items are excluded from select-all, copy, cut, delete and open.</li>
+<li><strong>A user folder missing from favorites?</strong> Its path follows your system settings, including redirected and OneDrive locations. If the folder truly no longer exists, clicking it shows a warning.</li>
+<li><strong>Settings got messed up?</strong> Close the program, then replace <code>config.ini</code> with the <code>config.default.ini</code> template from the release archive, or delete <code>config.ini</code> and let Rufdir regenerate it. Upgrading never overwrites your <code>config.ini</code>; if it becomes unreadable, Rufdir keeps a <code>config.corrupt.*.ini</code> backup, rebuilds from the template and restores recognizable custom values.</li>
+<li><strong>Can I switch languages without restarting?</strong> Yes — Apply or Save refreshes the whole interface immediately.</li>
+<li><strong>Why can't I find <code>msyh</code> in the drop-down?</strong> Fonts are listed by full name (for example <code>Microsoft YaHei</code>); look for the name instead.</li>
+<li><strong>Any macOS / Linux build?</strong> Not yet.</li>
+</ul>
+    <a class="doc-back" href="index.html">← Back to home</a>
+  </article>
+</main>
+
+<footer><div class="container foot"><p>Rufdir · 0.1.0 · MIT © 2026 David Duan</p><div class="foot-links"><a href="index.html">Home</a><a href="README.html">README</a><a href="HELP.html">Help</a><a href="https://github.com/wgduan/rufdir/releases/download/v0.6.29.0/Rufdir.0.6.29.0.zip">Download</a></div></div></footer>
+
+</body>
+</html>
