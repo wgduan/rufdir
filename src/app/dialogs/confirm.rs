@@ -4,7 +4,7 @@ use crate::*;
 impl FileExplorerApp {
     /// Confirmation dialog for permanent deletion (matching Windows' "Are you sure you want to permanently delete?" prompt).
     pub(crate) fn draw_delete_confirm(&mut self, ctx: &egui::Context) {
-        let Some((paths, describe)) = self.pending_permanent_delete.clone() else {
+        let Some(pending) = self.pending_permanent_delete.clone() else {
             return;
         };
         let keyboard = ctx.input(|input| {
@@ -23,7 +23,7 @@ impl FileExplorerApp {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(crate::tf!("Permanently delete {}?", describe));
+                ui.label(crate::tf!("Permanently delete {}?", pending.describe));
                 ui.add_space(4.0);
                 ui.label(crate::tr("This will not move the item to the Recycle Bin and cannot be undone."));
                 ui.add_space(8.0);
@@ -37,16 +37,16 @@ impl FileExplorerApp {
                 });
             });
         if confirmed {
-            let result = windows_fileops::delete(&paths, false);
+            let result = windows_fileops::delete(&pending.paths, false);
+            let succeeded = result.is_ok();
             match result {
-                Ok(()) => self.set_info(crate::tf!("Permanently deleted: {}", describe)),
+                Ok(()) => self.set_info(crate::tf!("Permanently deleted: {}", pending.describe)),
                 Err(error) => self.set_alert(crate::tf!("Delete failed: {}", error)),
             };
             self.pending_permanent_delete = None;
-            let tab = self.panes[self.active_pane].active_mut();
-            tab.selected.clear();
-            tab.selection_anchor = None;
-            let _ = tab.reload();
+            if succeeded {
+                self.finish_delete(pending.pane, &pending.paths, pending.target);
+            }
         } else if cancelled {
             self.pending_permanent_delete = None;
             self.set_info(crate::tr("Deletion canceled").to_string());

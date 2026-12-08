@@ -63,6 +63,18 @@ pub(crate) enum TransferKind {
 
 /// Operation awaiting confirmation after a drop or a conflicting paste: source paths,
 /// target directory, a description for the hint and the operation it originated from.
+/// Permanent deletion awaiting confirmation. Pane and target selection are captured when the
+/// dialog opens, so a later pane switch or selection change cannot misdirect the recovery.
+#[derive(Clone)]
+pub(crate) struct PendingDelete {
+    pub(crate) paths: Vec<PathBuf>,
+    pub(crate) describe: String,
+    pub(crate) pane: usize,
+    /// Row to select after the files are gone: the next surviving item, or the previous one
+    /// when the deleted row was last.
+    pub(crate) target: Option<PathBuf>,
+}
+
 #[derive(Clone)]
 pub(crate) struct PendingTransfer {
     pub(crate) sources: Vec<PathBuf>,

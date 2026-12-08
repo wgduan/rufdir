@@ -232,7 +232,7 @@ pub(crate) fn first_selected_visible(
 impl FileExplorerApp {
     /// Entry indices actually drawn in a pane, in display order. Filtering applies only to the
     /// active pane, matching the rule already used by Ctrl+A and copy/cut/delete.
-    fn visible_entry_indices(&self, pane: usize) -> Vec<usize> {
+    pub(crate) fn visible_entry_indices(&self, pane: usize) -> Vec<usize> {
         let filtering = self.filter_open && pane == self.active_pane;
         let query = if filtering {
             self.filter_query.to_lowercase()

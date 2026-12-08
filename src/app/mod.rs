@@ -1,5 +1,6 @@
 //! Application core: state, lifecycle and top-level layout of `FileExplorerApp`.
 
+mod delete_selection;
 mod dialogs;
 mod dragdrop;
 mod edge_nav;
@@ -18,6 +19,8 @@ mod sidebar;
 mod state;
 mod video;
 
+#[cfg(test)]
+pub(crate) use delete_selection::{delete_target_path, reselect_after_reload};
 #[cfg(test)]
 pub(crate) use navigation::is_filter_navigation_key;
 #[cfg(test)]
@@ -67,8 +70,8 @@ pub(crate) struct FileExplorerApp {
     /// Widget Id and rectangle of the address bar, used to tell whether a click landed inside it.
     pub(crate) path_edit_id: Option<egui::Id>,
     pub(crate) path_edit_rect: Option<egui::Rect>,
-    /// Pending permanent deletion (list of paths, description).
-    pub(crate) pending_permanent_delete: Option<(Vec<PathBuf>, String)>,
+    /// Permanent deletion awaiting confirmation, including the row to select afterwards.
+    pub(crate) pending_permanent_delete: Option<PendingDelete>,
     /// A batch of paths and the target directory awaiting the user's Copy / Move / Cancel choice after a drop.
     pub(crate) pending_transfer: Option<PendingTransfer>,
     /// Rename dialog opened from the file/folder context menu (single item only).

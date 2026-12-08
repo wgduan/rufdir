@@ -242,8 +242,8 @@ def stage_debug_build(items: list[tuple[Path, str]]) -> None:
         fail(f"missing debug executable: {DEBUG_EXE}")
     user_config = DEBUG_DIR / "config.ini"
     saved_config = user_config.read_bytes() if user_config.is_file() else None
-    if DEBUG_DIR.exists():
-        shutil.rmtree(DEBUG_DIR)
+    # Overwrite in place instead of deleting the folder: Windows trash hooks can block rmtree,
+    # and the runtime log / config should survive a repack.
     DEBUG_DIR.mkdir(parents=True, exist_ok=True)
     for source, name in items:
         relative = name[len("rufdir/") :]

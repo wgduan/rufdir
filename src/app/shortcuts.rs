@@ -464,35 +464,8 @@ impl FileExplorerApp {
                 }
             }
         }
-        if delete_pressed && self.panes[self.active_pane].active_tab().source == TabSource::Drives {
-            // "Items" in the drives list are drive letters and must not go through delete logic.
-            self.set_alert(crate::tr("Drives cannot be deleted").to_string());
-        } else if delete_pressed {
-            if selected_paths.is_empty() {
-                self.set_alert(crate::tr("Select files or folders to delete first").to_string());
-            } else if shift_held {
-                // Same as Windows: permanent deletion needs confirmation. Use our own confirmation dialog,
-                // not a system Shell dialog, so there is always visible feedback.
-                let describe = if selected.len() == 1 {
-                    crate::tf!("\"{}\"", selected[0].1)
-                } else {
-                    crate::tf!("these {} items", selected.len())
-                };
-                self.set_alert(crate::tf!("Confirm permanent deletion: {}", describe));
-                self.pending_permanent_delete = Some((selected_paths.clone(), describe));
-            } else {
-                let result = windows_fileops::delete(&selected_paths, true);
-                match result {
-                    Ok(()) => {
-                        self.set_info(crate::tf!("Moved to Recycle Bin: {}", selected_summary))
-                    }
-                    Err(error) => self.set_alert(crate::tf!("Delete failed: {}", error)),
-                };
-                let tab = self.panes[self.active_pane].active_mut();
-                tab.selected.clear();
-                tab.selection_anchor = None;
-                let _ = tab.reload();
-            }
+        if delete_pressed {
+            self.handle_delete_key(shift_held, &selected_paths, &selected_summary);
         }
     }
 }
