@@ -97,6 +97,6 @@ use std::sync::mpsc::{self, Receiver};
         fn native_drag_out_only_offers_copy() {
             let effects = native_drag_allowed_effects();
             assert_ne!(effects & DROPEFFECT_COPY, 0);
-            assert_eq!(effects & DROPEFFECT_MOVE, 0);
+            assert_eq!(effects & 2, 0);
         }
     }

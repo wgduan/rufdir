@@ -17,7 +17,6 @@ use std::sync::atomic::AtomicU32;
 
     pub(crate) const DROPEFFECT_NONE: u32 = 0;
     pub(crate) const DROPEFFECT_COPY: u32 = 1;
-    pub(crate) const DROPEFFECT_MOVE: u32 = 2;
 
     pub(crate) const DRAGDROP_S_DROP: i32 = 0x0004_0100;
     pub(crate) const DRAGDROP_S_CANCEL: i32 = 0x0004_0101;
