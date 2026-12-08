@@ -304,6 +304,28 @@ use std::ffi::{c_char, c_void};
         pub(super) new_popup: isize,
     }
 
+    unsafe fn dispatch_menu_message(
+        cm2: *mut c_void,
+        cm3: *mut c_void,
+        msg: u32,
+        wparam: usize,
+        lparam: isize,
+    ) -> Option<isize> {
+        if !cm3.is_null() {
+            let vtbl = &**(cm3 as *const *const IContextMenu3Vtbl);
+            let mut result: isize = 0;
+            if (vtbl.handle_menu_msg2)(cm3, msg, wparam, lparam, &mut result) >= 0 {
+                return Some(result);
+            }
+        } else if !cm2.is_null() {
+            let vtbl = &**(cm2 as *const *const IContextMenu2Vtbl);
+            if (vtbl.handle_menu_msg)(cm2, msg, wparam, lparam) >= 0 {
+                return Some(0);
+            }
+        }
+        None
+    }
+
     pub(super) unsafe extern "system" fn subclass_proc(
         hwnd: *mut c_void,
         msg: u32,
@@ -323,35 +345,38 @@ use std::ffi::{c_char, c_void};
                 WM_MENUCHAR => new_popup != 0 && lparam as u32 as usize == new_popup,
                 _ => false,
             };
-            if !is_new_popup && !ctx.new_cm3.is_null() {
-                let vtbl = &**(ctx.new_cm3 as *const *const IContextMenu3Vtbl);
-                let mut result: isize = 0;
-                let hr = (vtbl.handle_menu_msg2)(ctx.new_cm3, msg, wparam, lparam, &mut result);
-                if hr >= 0 {
-                    return result;
-                }
-            } else if !is_new_popup && !ctx.new_cm2.is_null() {
-                let vtbl = &**(ctx.new_cm2 as *const *const IContextMenu2Vtbl);
-                let hr = (vtbl.handle_menu_msg)(ctx.new_cm2, msg, wparam, lparam);
-                if hr >= 0 {
+            if msg == WM_INITMENUPOPUP {
+                // The New submenu is expanded before tracking. All other submenus belong to the
+                // main Shell menu object; forwarding them to New would leave them unpopulated.
+                if is_new_popup {
                     return 0;
                 }
-            }
-            if is_new_popup {
-                return 0;
-            }
-            if !ctx.cm3.is_null() {
-                let vtbl = &**(ctx.cm3 as *const *const IContextMenu3Vtbl);
-                let mut result: isize = 0;
-                let hr = (vtbl.handle_menu_msg2)(ctx.cm3, msg, wparam, lparam, &mut result);
-                if hr >= 0 {
+                if let Some(result) =
+                    dispatch_menu_message(ctx.cm2, ctx.cm3, msg, wparam, lparam)
+                {
                     return result;
                 }
-            } else if !ctx.cm2.is_null() {
-                let vtbl = &**(ctx.cm2 as *const *const IContextMenu2Vtbl);
-                let hr = (vtbl.handle_menu_msg)(ctx.cm2, msg, wparam, lparam);
-                if hr >= 0 {
-                    return 0;
+            } else if is_new_popup {
+                if let Some(result) =
+                    dispatch_menu_message(ctx.new_cm2, ctx.new_cm3, msg, wparam, lparam)
+                {
+                    return result;
+                }
+                if let Some(result) =
+                    dispatch_menu_message(ctx.cm2, ctx.cm3, msg, wparam, lparam)
+                {
+                    return result;
+                }
+            } else {
+                if let Some(result) =
+                    dispatch_menu_message(ctx.cm2, ctx.cm3, msg, wparam, lparam)
+                {
+                    return result;
+                }
+                if let Some(result) =
+                    dispatch_menu_message(ctx.new_cm2, ctx.new_cm3, msg, wparam, lparam)
+                {
+                    return result;
                 }
             }
         }
