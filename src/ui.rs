@@ -109,6 +109,19 @@ pub(crate) fn tab_label(
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), egui::Sense::click());
     if ui.is_rect_visible(rect) {
         let visuals = ui.style().interact_selectable(&response, selected);
+        if !selected {
+            // Unselected tabs get a faint wash of the theme's selection color over the panel
+            // color, so tab boundaries stay visible without competing with the active tab.
+            // Hover / focus paints its own stronger background on top of this.
+            let theme = ui.visuals();
+            let tint = mix_color(theme.selection.bg_fill, theme.panel_fill, 0.88);
+            ui.painter().rect(
+                rect.expand(visuals.expansion),
+                visuals.rounding,
+                tint,
+                egui::Stroke::NONE,
+            );
+        }
         if selected || response.hovered() || response.highlighted() || response.has_focus() {
             ui.painter().rect(
                 rect.expand(visuals.expansion),
