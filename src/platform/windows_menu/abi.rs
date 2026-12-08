@@ -62,6 +62,7 @@ use std::ffi::{c_char, c_void};
     pub(super) const CMIC_MASK_UNICODE: u32 = 0x00004000;
     pub(super) const MF_STRING: u32 = 0x00000000;
     pub(super) const MF_SEPARATOR: u32 = 0x00000800;
+    pub(super) const MF_BYPOSITION: u32 = 0x00000400;
     /// Command id for our own "Rename" item, safely above the range Shell fills (first_cmd + 0x7fff).
     pub(super) const CUSTOM_RENAME_ID: usize = 0x8000;
 
@@ -210,7 +211,7 @@ use std::ffi::{c_char, c_void};
     pub(super) struct IContextMenu3Vtbl {
         pub(super) base: IContextMenuVtbl,
         pub(super) handle_menu_msg: unsafe extern "system" fn(*mut c_void, u32, usize, isize) -> i32,
-        handle_menu_msg2:
+        pub(super) handle_menu_msg2:
             unsafe extern "system" fn(*mut c_void, u32, usize, isize, *mut isize) -> i32,
     }
 
@@ -258,6 +259,10 @@ use std::ffi::{c_char, c_void};
         pub(super) fn IsWindow(hwnd: *mut c_void) -> i32;
         pub(super) fn CreatePopupMenu() -> isize;
         pub(super) fn DestroyMenu(menu: isize) -> i32;
+        pub(super) fn GetMenuItemCount(menu: isize) -> i32;
+        pub(super) fn GetMenuStringW(menu: isize, item: u32, text: *mut u16, max: i32, flags: u32) -> i32;
+        pub(super) fn GetSubMenu(menu: isize, pos: i32) -> isize;
+        pub(super) fn RemoveMenu(menu: isize, item: u32, flags: u32) -> i32;
         pub(super) fn AppendMenuW(menu: isize, flags: u32, id: usize, text: *const u16) -> i32;
         pub(super) fn TrackPopupMenuEx(
             menu: isize,
@@ -294,6 +299,9 @@ use std::ffi::{c_char, c_void};
     pub(super) struct MenuContext {
         pub(super) cm2: *mut c_void,
         pub(super) cm3: *mut c_void,
+        pub(super) new_cm2: *mut c_void,
+        pub(super) new_cm3: *mut c_void,
+        pub(super) new_popup: isize,
     }
 
     pub(super) unsafe extern "system" fn subclass_proc(
@@ -309,6 +317,29 @@ use std::ffi::{c_char, c_void};
             msg,
             WM_INITMENUPOPUP | WM_MENUCHAR | WM_DRAWITEM | WM_MEASUREITEM
         ) {
+            let new_popup = ctx.new_popup as usize;
+            let is_new_popup = match msg {
+                WM_INITMENUPOPUP => new_popup != 0 && wparam == new_popup,
+                WM_MENUCHAR => new_popup != 0 && lparam as u32 as usize == new_popup,
+                _ => false,
+            };
+            if !is_new_popup && !ctx.new_cm3.is_null() {
+                let vtbl = &**(ctx.new_cm3 as *const *const IContextMenu3Vtbl);
+                let mut result: isize = 0;
+                let hr = (vtbl.handle_menu_msg2)(ctx.new_cm3, msg, wparam, lparam, &mut result);
+                if hr >= 0 {
+                    return result;
+                }
+            } else if !is_new_popup && !ctx.new_cm2.is_null() {
+                let vtbl = &**(ctx.new_cm2 as *const *const IContextMenu2Vtbl);
+                let hr = (vtbl.handle_menu_msg)(ctx.new_cm2, msg, wparam, lparam);
+                if hr >= 0 {
+                    return 0;
+                }
+            }
+            if is_new_popup {
+                return 0;
+            }
             if !ctx.cm3.is_null() {
                 let vtbl = &**(ctx.cm3 as *const *const IContextMenu3Vtbl);
                 let mut result: isize = 0;

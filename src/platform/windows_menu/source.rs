@@ -16,6 +16,24 @@ use std::ffi::c_void;
         paths: &[PathBuf],
         pos: egui::Pos2,
     ) -> Result<MenuResult, String> {
+        show_multi_impl(ctx, paths, pos, false)
+    }
+
+    /// Folder-background fallback uses the folder item's menu, but keeps the Shell New submenu.
+    pub fn show_multi_with_new(
+        ctx: &egui::Context,
+        paths: &[PathBuf],
+        pos: egui::Pos2,
+    ) -> Result<MenuResult, String> {
+        show_multi_impl(ctx, paths, pos, true)
+    }
+
+    fn show_multi_impl(
+        ctx: &egui::Context,
+        paths: &[PathBuf],
+        pos: egui::Pos2,
+        include_new_menu: bool,
+    ) -> Result<MenuResult, String> {
         if paths.is_empty() {
             return Ok(MenuResult::Dismissed);
         }
@@ -41,7 +59,7 @@ use std::ffi::c_void;
         } else {
             None
         };
-        let add_new_menu = paths.len() == 1 && paths[0].is_dir();
+        let add_new_menu = include_new_menu && paths.len() == 1 && paths[0].is_dir();
         let new_menu_folder = if add_new_menu {
             Some(paths[0].as_path())
         } else {
@@ -174,6 +192,62 @@ use std::ffi::c_void;
                 );
                 assert!(hr >= 0, "New menu CLSID failed: {:x}", hr as u32);
                 assert!(!cm.is_null());
+                release_com(cm);
+                CoUninitialize();
+            }
+        }
+
+        #[test]
+        fn shell_new_menu_expands_into_direct_items() {
+            unsafe {
+                assert!(CoInitializeEx(null_mut(), 0x02 | 0x04) >= 0);
+                let mut cm: *mut c_void = null_mut();
+                assert!(
+                    CoCreateInstance(
+                        &CLSID_NEW_MENU,
+                        null_mut(),
+                        CLSCTX_INPROC_SERVER,
+                        &IID_ICONTEXTMENU,
+                        &mut cm,
+                    ) >= 0
+                );
+                let vtbl = &**(cm as *const *const IContextMenuVtbl);
+                let mut ext: *mut c_void = null_mut();
+                assert!((vtbl.query_interface)(cm, &IID_ISHELLEXTINIT, &mut ext) >= 0);
+                let folder = std::env::temp_dir();
+                let wide: Vec<u16> = folder
+                    .as_os_str()
+                    .encode_wide()
+                    .chain(std::iter::once(0))
+                    .collect();
+                let mut pidl: *mut c_void = null_mut();
+                assert!(
+                    SHParseDisplayName(wide.as_ptr(), null_mut(), &mut pidl, 0, null_mut()) >= 0
+                );
+                let ext_vtbl = &**(ext as *const *const IShellExtInitVtbl);
+                assert!((ext_vtbl.initialize)(ext, pidl, null_mut(), 0) >= 0);
+                CoTaskMemFree(pidl);
+                release_com(ext);
+                let menu = CreatePopupMenu();
+                assert!(
+                    (vtbl.query_context_menu)(cm, menu, 0, 0x4000, 0x7ffe, 0) >= 0
+                );
+                let submenu = GetSubMenu(menu, 0);
+                assert_ne!(submenu, 0);
+                let (cm2, cm3) = super::super::popup::init_new_menu(cm, submenu);
+                release_com(cm3);
+                release_com(cm2);
+                let count = GetMenuItemCount(submenu);
+                assert!(count >= 3, "expected template items, got {}", count);
+                for index in 0..count {
+                    assert_eq!(
+                        GetSubMenu(submenu, index),
+                        0,
+                        "nested item at {}",
+                        index
+                    );
+                }
+                DestroyMenu(menu);
                 release_com(cm);
                 CoUninitialize();
             }

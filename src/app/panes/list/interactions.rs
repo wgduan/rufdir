@@ -172,8 +172,9 @@ impl FileExplorerApp {
                 windows_menu::show_multi(ui.ctx(), &targets, pos)
             } else {
                 // Fall back to the folder item's menu if Shell cannot build a background menu.
-                windows_menu::show_folder_background(ui.ctx(), &path, pos)
-                    .or_else(|_| windows_menu::show_multi(ui.ctx(), &[path.clone()], pos))
+                windows_menu::show_folder_background(ui.ctx(), &path, pos).or_else(|_| {
+                    windows_menu::show_multi_with_new(ui.ctx(), &[path.clone()], pos)
+                })
             };
             match menu_result {
                 Ok(windows_menu::MenuResult::Executed) => {

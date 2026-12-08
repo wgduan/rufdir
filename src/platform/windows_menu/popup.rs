@@ -10,6 +10,69 @@ use std::ptr::null;
 use std::ffi::c_void;
 use std::ptr::null_mut;
 
+    unsafe fn menu_label(menu: isize, position: i32) -> String {
+        let mut text = [0u16; 256];
+        let len = GetMenuStringW(
+            menu,
+            position as u32,
+            text.as_mut_ptr(),
+            text.len() as i32,
+            MF_BYPOSITION,
+        );
+        let label: String = String::from_utf16_lossy(&text[..len.max(0) as usize])
+            .chars()
+            .filter(|c| *c != '&')
+            .collect();
+        label.trim().to_string()
+    }
+
+    unsafe fn remove_duplicate_new_submenu(menu: isize, keep: isize) {
+        let total = GetMenuItemCount(menu);
+        let label = (0..total)
+            .find(|&index| GetSubMenu(menu, index) == keep)
+            .map(|index| menu_label(menu, index));
+        let Some(label) = label else {
+            return;
+        };
+        if label.is_empty() {
+            return;
+        }
+        let mut index = 0;
+        while index < GetMenuItemCount(menu) {
+            let submenu = GetSubMenu(menu, index);
+            let duplicate = menu_label(menu, index).eq_ignore_ascii_case(&label);
+            if submenu != 0 && submenu != keep && duplicate {
+                RemoveMenu(menu, index as u32, MF_BYPOSITION);
+            } else {
+                index += 1;
+            }
+        }
+    }
+
+    pub(super) unsafe fn init_new_menu(
+        cm_new: *mut c_void,
+        popup: isize,
+    ) -> (*mut c_void, *mut c_void) {
+        let vtbl = &**(cm_new as *const *const IContextMenuVtbl);
+        let mut cm2: *mut c_void = null_mut();
+        let mut cm3: *mut c_void = null_mut();
+        if (vtbl.query_interface)(cm_new, &IID_ICONTEXTMENU2, &mut cm2) < 0 {
+            cm2 = null_mut();
+        }
+        if (vtbl.query_interface)(cm_new, &IID_ICONTEXTMENU3, &mut cm3) < 0 {
+            cm3 = null_mut();
+        }
+        if !cm3.is_null() {
+            let vtbl3 = &**(cm3 as *const *const IContextMenu3Vtbl);
+            let mut result: isize = 0;
+            (vtbl3.handle_menu_msg2)(cm3, WM_INITMENUPOPUP, popup as usize, 0, &mut result);
+        } else if !cm2.is_null() {
+            let vtbl2 = &**(cm2 as *const *const IContextMenu2Vtbl);
+            (vtbl2.handle_menu_msg)(cm2, WM_INITMENUPOPUP, popup as usize, 0);
+        }
+        (cm2, cm3)
+    }
+
     /// Show the popup menu and execute the chosen command. Ownership of cm is transferred here and released here.
     pub(super) fn run_popup_menu(
         ctx: &egui::Context,
@@ -55,10 +118,14 @@ use std::ptr::null_mut;
             return Err(hresult_message(hr));
         }
 
-        let count = (hr as u32) & 0xffff;
-        // Append the Shell's own "New" submenu (New folder and file templates). Both the folder
-        // item menu and the folder background menu need it to create entries inside that folder.
+        let position = unsafe { GetMenuItemCount(menu) }.max(0) as u32;
+        // Append the Shell's own "New" submenu (New folder and file templates) for folder
+        // background menus only. It is initialized here so its child items are the real Shell
+        // entries instead of a second nested "New" placeholder.
         let mut cm_new: *mut c_void = null_mut();
+        let mut new_cm2: *mut c_void = null_mut();
+        let mut new_cm3: *mut c_void = null_mut();
+        let mut new_popup: isize = 0;
         let mut new_first = 0u32;
         let mut new_count = 0u32;
         if add_new_menu {
@@ -108,11 +175,20 @@ use std::ptr::null_mut;
                     }
                 }
                 let hr = unsafe {
-                    (new_vtbl.query_context_menu)(cm_new, menu, count, NEW_FIRST, NEW_LAST, 0)
+                    (new_vtbl.query_context_menu)(cm_new, menu, position, NEW_FIRST, NEW_LAST, 0)
                 };
                 if hr >= 0 {
                     new_first = NEW_FIRST;
                     new_count = (hr as u32) & 0xffff;
+                    new_popup = unsafe { GetSubMenu(menu, position as i32) };
+                    if new_popup != 0 {
+                        unsafe {
+                            remove_duplicate_new_submenu(menu, new_popup);
+                            let (cm2, cm3) = init_new_menu(cm_new, new_popup);
+                            new_cm2 = cm2;
+                            new_cm3 = cm3;
+                        }
+                    }
                 } else {
                     unsafe { release_com(cm_new) };
                     cm_new = null_mut();
@@ -150,7 +226,13 @@ use std::ptr::null_mut;
         let screen_x = origin.x + (pos.x * scale) as i32;
         let screen_y = origin.y + (pos.y * scale) as i32;
 
-        let menu_ctx = MenuContext { cm2, cm3 };
+        let menu_ctx = MenuContext {
+            cm2,
+            cm3,
+            new_cm2,
+            new_cm3,
+            new_popup,
+        };
         let subclassed = unsafe {
             SetWindowSubclass(
                 hwnd,
@@ -244,6 +326,8 @@ use std::ptr::null_mut;
         unsafe {
             release_com(menu_ctx.cm3);
             release_com(menu_ctx.cm2);
+            release_com(menu_ctx.new_cm3);
+            release_com(menu_ctx.new_cm2);
             release_com(cm);
             if !cm_new.is_null() {
                 release_com(cm_new);
