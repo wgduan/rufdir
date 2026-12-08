@@ -62,6 +62,8 @@ cargo build --release
 
 可执行文件输出到 `target/release/rufdir.exe`。首次运行会在同目录创建 `config.ini`；可直接编辑该文件，或通过齿轮窗口修改设置。
 
+`python tools/package.py` 还会在 `publish/rufdir-debug/rufdir.exe` 放一份资源齐全的调试版。运行该副本即可让 `rufdir.log` 详细记录导航、预览、传输等操作；供下载的压缩包仍是发布版，仅记录错误。重新打包前请先关闭调试版，以便刷新该目录。
+
 `Cargo.toml` 中的 `[patch.crates-io]` 指向 `vendor/epaint`，这是带有 Rufdir 字形定位补丁的本地副本；克隆或构建时请保留该目录。
 
 ## 源码结构

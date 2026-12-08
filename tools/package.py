@@ -17,6 +17,8 @@ The version state is stored in package.version at the repository root.
 
 On success both home pages are updated to link to that exact version's
 GitHub Release asset; the zip stays in publish/ and is not copied into website/.
+A self-contained debug build is also staged in publish/rufdir-debug/ so the
+local log records detailed operations; it is NOT included in the release zip.
 """
 
 from __future__ import annotations
@@ -35,7 +37,9 @@ VERSION_FILE = ROOT / "package.version"
 RELEASE_DIR = ROOT / "target" / "release"
 PUBLISH_DIR = ROOT / "publish"
 EXTRACT_DIR = PUBLISH_DIR / "rufdir"
+DEBUG_DIR = PUBLISH_DIR / "rufdir-debug"
 EXE = RELEASE_DIR / "rufdir.exe"
+DEBUG_EXE = ROOT / "target" / "debug" / "rufdir.exe"
 # Shipped under a different name so extracting a new version over an old install
 # never overwrites the user's own config.ini. The app copies it on first launch.
 CONFIG_TEMPLATE = RELEASE_DIR / "config.ini"
@@ -134,15 +138,20 @@ def compute_version(args: argparse.Namespace) -> list[int]:
     return [major, minor, serial, revision]
 
 
-def build_release(version: list[int]) -> None:
+def build_binaries(version: list[int]) -> None:
     cargo = shutil.which("cargo")
     if not cargo:
         fail("cargo not found in PATH")
     # The build happens before save_version, so pass the upcoming version explicitly to build.rs;
     # otherwise the exe would embed the previous version from package.version.
     env = os.environ.copy()
-    env["RUFDIR_BUILD_VERSION"] = ".".join(str(part) for part in version)
-    print(f"building release {env['RUFDIR_BUILD_VERSION']} ...")
+    label = ".".join(str(part) for part in version)
+    env["RUFDIR_BUILD_VERSION"] = label
+    # The debug build is staged beside the release package so a detailed log can be collected
+    # without shipping debug symbols in the downloadable zip.
+    print(f"building debug {label} ...")
+    subprocess.run([cargo, "build"], cwd=ROOT, check=True, env=env)
+    print(f"building release {label} ...")
     subprocess.run([cargo, "build", "--release"], cwd=ROOT, check=True, env=env)
 
 
@@ -220,6 +229,33 @@ def extract_and_verify(zip_path: Path, items: list[tuple[Path, str]]) -> None:
             fail(f"extracted file does not match source: {name}")
 
 
+def debug_items() -> list[tuple[Path, str]]:
+    """Same files as the release package, but with the debug executable."""
+    items = package_items()
+    items[0] = (DEBUG_EXE, items[0][1])
+    return items
+
+
+def stage_debug_build(items: list[tuple[Path, str]]) -> None:
+    """Refresh a self-contained debug folder in publish/, preserving its local config.ini."""
+    if not DEBUG_EXE.is_file():
+        fail(f"missing debug executable: {DEBUG_EXE}")
+    user_config = DEBUG_DIR / "config.ini"
+    saved_config = user_config.read_bytes() if user_config.is_file() else None
+    if DEBUG_DIR.exists():
+        shutil.rmtree(DEBUG_DIR)
+    DEBUG_DIR.mkdir(parents=True, exist_ok=True)
+    for source, name in items:
+        relative = name[len("rufdir/") :]
+        target = DEBUG_DIR / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        if target.read_bytes() != source.read_bytes():
+            fail(f"staged debug file does not match source: {relative}")
+    if saved_config is not None:
+        user_config.write_bytes(saved_config)
+
+
 def save_version(version: list[int]) -> None:
     text = ".".join(str(part) for part in version) + "\n"
     with VERSION_FILE.open("w", encoding="utf-8", newline="\n") as handle:
@@ -267,11 +303,12 @@ def main() -> None:
         return
 
     if not args.no_build:
-        build_release(version)
+        build_binaries(version)
     items = package_items()
     create_zip(zip_path, items)
     verify_zip(zip_path, items)
     extract_and_verify(zip_path, items)
+    stage_debug_build(debug_items())
     save_version(version)
     publish_download(version)
 
@@ -280,6 +317,7 @@ def main() -> None:
     print(f"entries: {EXPECTED_ENTRY_COUNT} (CRC ok)")
     print(f"size: {zip_path.stat().st_size} bytes")
     print(f"test extract: {EXTRACT_DIR} (byte-identical)")
+    print(f"debug build: {DEBUG_DIR / 'rufdir.exe'} ({EXPECTED_ENTRY_COUNT} files)")
 
 
 if __name__ == "__main__":

@@ -62,6 +62,8 @@ cargo build --release
 
 The executable is written to `target/release/rufdir.exe`. On first run it creates a `config.ini` beside itself; edit that file or use the gear dialog to change settings.
 
+`python tools/package.py` also stages a self-contained debug build at `publish/rufdir-debug/rufdir.exe` with the same resources. Run that copy when you want `rufdir.log` to record every navigation, preview and transfer in detail; the downloadable zip remains release-only and logs errors only. Close the debug copy before repackaging so its folder can be refreshed.
+
 The `[patch.crates-io]` entry in `Cargo.toml` points to `vendor/epaint`, a local copy of epaint carrying Rufdir's glyph-positioning patch. Keep that directory when cloning or building.
 
 ## Source layout
