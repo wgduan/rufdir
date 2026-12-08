@@ -24,6 +24,7 @@ pub(crate) use preview::active_preview_tab;
 pub(crate) use preview::preview_visible;
 #[cfg(test)]
 pub(crate) use quick_filter::filter_dir_changed;
+pub(crate) use sidebar::{clamp_sidebar_width, SIDEBAR_DEFAULT_WIDTH};
 
 use crate::prelude::*;
 use crate::*;
@@ -96,6 +97,8 @@ pub(crate) struct FileExplorerApp {
     /// Whether the sidebar is collapsed into a vertical icon-only rail. When collapsed, drives and favorites
     /// each become a single button that opens a list menu.
     pub(crate) sidebar_collapsed: bool,
+    /// Width of the expanded sidebar, adjusted by dragging the divider and restored from config.
+    pub(crate) sidebar_width: f32,
     /// Texture cache for toolbar icons: name -> (generated pixel size, texture). Regenerated when DPI changes.
     pub(crate) ui_icons: HashMap<String, (u32, egui::TextureHandle)>,
     /// Texture cache for favorite directory icons: path -> system icon texture (`None` means unavailable;

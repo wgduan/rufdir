@@ -15,7 +15,7 @@ The name **Rufdir** is a blend of "Rufous" and "Directory".
 - **Multi-pane layout** — horizontal or vertical split; add/remove panes from the toolbar. Each pane has its own independent tabs.
 - **Tabs** — middle-click a tab to close it, double-click the empty tab-bar area to create a new one, right-click a tab to add its folder to favorites. Tab width is clamped so labels stay readable.
 - **Quick Look preview** — select a file and press `Space` or click the toolbar's preview button to open a preview tab in the other pane while the file list keeps the focus; the button stays pressed until the preview closes. Press `Space` again (even when no file is selected), click the pressed toolbar button, or press `Esc` to close the preview; middle-clicking the preview tab also closes it. Preview tabs are transient and are not saved in the config.
-- **Collapsible sidebar** — drive list and favorites; collapse it into a narrow icon rail and open each as a popup menu. The collapsed state is remembered. Drag a favorite up or down in the expanded sidebar to reorder it; the new order is saved.
+- **Collapsible sidebar** — drive list and favorites; collapse it into a narrow icon rail and open each as a popup menu. The collapsed state is remembered. Drag the divider on its right edge to resize the expanded sidebar; the file panes split the remaining width equally by pane count, and the width is saved. Drag a favorite up or down in the expanded sidebar to reorder it; the new order is saved.
 - **Drag and drop** — drag files/folders onto another pane, onto a folder row, or onto a breadcrumb segment to drop into that subdirectory. A confirmation dialog offers **Copy / Move / Cancel** (Copy is the default, so Enter copies); when the destination already contains a name, it lists the conflicts and offers **Overwrite / Rename** instead, with Rename as the default. Press **Esc** mid-drag to cancel.
 - **Rename** — right-click a single file/folder and choose **Rename**, or press `F2`. An inline edit box appears on the selected item with the name preselected (extension kept); press `Enter` to apply or click **×** / press `Esc` to cancel. Open tabs, favorites and the current view follow the new name automatically.
 - **Two-way drag and drop with Explorer** — drag files in from Explorer or the desktop and choose Copy / Move (or Overwrite / Rename when names collide); drag files out of a file list to Explorer or the desktop. Files copied or cut in Explorer can also be pasted here, with cut/paste correctly treated as a move. Pasting onto an existing name opens the same conflict dialog with Rename / Overwrite / Cancel.
@@ -87,7 +87,7 @@ Modules exchange items through `pub(crate)` and crate-root re-exports, so call s
 ```ini
 [Favorites]        # path=display name, one per line
 [Panes]            # Layout, ActivePane, Pane0=active index|path|path...
-[Sidebar]          # Collapsed=0/1
+[Sidebar]          # Collapsed=0/1, Width=<expanded sidebar width in px>
 [System]           # ShowHiddenSystem=0/1, Language=en|zh (UI language)
 [Theme]            # Mode=<theme code>, e.g. rust|dark|light|ocean; any themes/<code>.json is accepted
 [Window]           # Position=x,y / Size=w,h / Maximized=0/1

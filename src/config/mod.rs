@@ -44,4 +44,4 @@ pub(crate) fn config_template_path() -> Option<PathBuf> {
 
 /// Minimal fallback used only when the shipped template is itself missing and a damaged config
 /// needs rebuilding. Contains every section the loaders understand.
-pub(crate) const MINIMAL_CONFIG: &str = "[Favorites]\n\n[Panes]\nLayout=horizontal\nActivePane=0\n\n[Sidebar]\nCollapsed=0\n\n[System]\nShowHiddenSystem=0\nLanguage=en\nFont=\nFontSize=12\n\n[Theme]\nMode=rust\n\n[Window]\n";
+pub(crate) const MINIMAL_CONFIG: &str = "[Favorites]\n\n[Panes]\nLayout=horizontal\nActivePane=0\n\n[Sidebar]\nCollapsed=0\nWidth=230\n\n[System]\nShowHiddenSystem=0\nLanguage=en\nFont=\nFontSize=12\n\n[Theme]\nMode=rust\n\n[Window]\n";

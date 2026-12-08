@@ -270,6 +270,41 @@ pub(crate) fn load_sidebar_collapsed() -> Option<bool> {
     }
     None
 }
+
+/// Read the expanded sidebar width from `[Sidebar] Width`. Out-of-range or non-numeric values are
+/// ignored so a hand-edited config cannot make the sidebar unusable.
+pub(crate) fn load_sidebar_width() -> Option<f32> {
+    let path = config_path()?;
+    let text = fs::read_to_string(&path).ok()?;
+    parse_sidebar_width(&text)
+}
+
+/// Pure parser used by both the loader and the tests.
+pub(crate) fn parse_sidebar_width(text: &str) -> Option<f32> {
+    let mut in_section = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_section = line[1..line.len() - 1].trim() == "Sidebar";
+            continue;
+        }
+        if !in_section {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() == "Width" {
+            let width = value.trim().parse::<f32>().ok()?;
+            return (width.is_finite() && (140.0..=2000.0).contains(&width)).then_some(width);
+        }
+    }
+    None
+}
+
 pub(crate) fn default_favorites() -> Vec<(String, PathBuf)> {
     use windows_api::KnownFolder;
 

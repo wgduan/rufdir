@@ -9,6 +9,7 @@ pub(crate) fn write_config(
     panes: &[FilePane],
     active_pane: usize,
     sidebar_collapsed: bool,
+    sidebar_width: f32,
     theme: Theme,
     window: Option<WindowState>,
     system: SystemConfig,
@@ -28,7 +29,7 @@ pub(crate) fn write_config(
          #   Left empty on first run; Rufdir fills it with your system folders and saves back.\n\
          # [Panes] saved tabs of each pane: PaneN=active index|path|path...\n\
          #   An empty path shows the drive list; lines starting with # or ; are comments.\n\
-         # [Sidebar] whether the sidebar is collapsed into a narrow icon rail (1 = collapsed).\n\
+         # [Sidebar] Collapsed=1 for a narrow icon rail; Width=expanded sidebar width in px.\n\
          # [System] ShowHiddenSystem=0/1; Language=<lang code>; Font=<font name>; FontSize=8-32 (UI text px).\n\
          #   Language: file name of a lang/<code>.json beside the exe (en, zh, ...).\n\
          #   Font: any .ttf/.ttc/.otf/.otc in the Windows Fonts folder, by file name\n\
@@ -80,6 +81,7 @@ pub(crate) fn write_config(
     }
     text.push_str("\n[Sidebar]\n");
     text.push_str(&format!("Collapsed={}\n", u8::from(sidebar_collapsed)));
+    text.push_str(&format!("Width={:.0}\n", sidebar_width));
     text.push_str("\n[System]\n");
     text.push_str("# Show directories with Hidden or System attributes (0 = hide, 1 = show).\n");
     text.push_str(&format!(

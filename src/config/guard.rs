@@ -38,6 +38,7 @@ fn canonical_key(section: &str, key: &str) -> Option<String> {
         },
         "Sidebar" => match key {
             "Collapsed" => Some("Collapsed".to_string()),
+            "Width" => Some("Width".to_string()),
             _ => None,
         },
         "System" => match key {

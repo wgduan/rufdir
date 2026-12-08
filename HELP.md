@@ -37,7 +37,7 @@ Highlights:
 | --- | --- |
 | Title bar | Shows `Rufdir 0.1.0` |
 | Toolbar (left → right) | Toggle sidebar, add pane, remove current pane (at least one remains), arrange side by side, arrange top and bottom, toggle preview, theme menu; at the far right are System Settings (gear) and About |
-| Sidebar | Drive list (with a refresh button) and favorites; can collapse into a narrow icon rail with popup menus |
+| Sidebar | Drive list (with a refresh button) and favorites; can collapse into a narrow icon rail with popup menus. Drag its right divider to resize; the file panes split the remaining width equally by pane count |
 | Pane | Tab bar, address bar / breadcrumbs, column headers (Name / Size / Modified), file list, and a per-pane status strip with statistics and the quick-filter box |
 | Bottom status bar | **Warnings and errors only** (orange text). Routine results such as "copied" or "N items selected" are silent |
 | Per-pane strip | Item count and total size; shows the filter box and "matches / total" while filtering |

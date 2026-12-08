@@ -12,6 +12,7 @@ impl eframe::App for FileExplorerApp {
             &self.panes,
             self.active_pane,
             self.sidebar_collapsed,
+            self.sidebar_width,
             self.theme,
             self.window_state(),
             self.config_saved.clone(),
@@ -219,13 +220,12 @@ impl eframe::App for FileExplorerApp {
             let available = ui.available_rect_before_wrap();
             ui.with_layout(Layout::left_to_right(egui::Align::TOP), |ui| {
                 // Collapsed state keeps only one icon button's width; the sidebar becomes a vertical tool bar.
-                // The width is exactly the button side length so the separator on the right of the sidebar lines up with the one
-                // to the right of the "Sidebar toggle" in the top toolbar: both are "one side-wide widget + one
-                // item_spacing + one separator", so with the same width and start they coincide.
+                // The width is exactly the button side length so the divider lines up with the separator to the
+                // right of the "Sidebar toggle" in the top toolbar. When expanded, the divider drag sets the width.
                 let sidebar_width = if self.sidebar_collapsed {
                     icon_button_side(ui).min(available.width() * 0.32)
                 } else {
-                    230.0f32.min(available.width() * 0.32)
+                    clamp_sidebar_width(self.sidebar_width, available.width())
                 };
                 ui.allocate_ui_with_layout(
                     Vec2::new(sidebar_width, available.height()),
@@ -238,7 +238,34 @@ impl eframe::App for FileExplorerApp {
                         }
                     },
                 );
-                let sep = ui.separator();
+                // A draggable 6 px strip replaces the plain separator; egui's default Separator also
+                // occupies 6 px, so the pane area keeps exactly the same left inset as before.
+                let sep = ui.allocate_response(
+                    Vec2::new(6.0, available.height()),
+                    if self.sidebar_collapsed {
+                        egui::Sense::hover()
+                    } else {
+                        egui::Sense::drag()
+                    },
+                );
+                let resizable = !self.sidebar_collapsed;
+                let active = resizable && (sep.hovered() || sep.dragged());
+                if active {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                }
+                if resizable && sep.dragged() {
+                    self.sidebar_width = clamp_sidebar_width(
+                        self.sidebar_width + sep.drag_delta().x,
+                        available.width(),
+                    );
+                }
+                let stroke = if active {
+                    ui.visuals().widgets.hovered.bg_stroke
+                } else {
+                    ui.visuals().widgets.noninteractive.bg_stroke
+                };
+                let x = ui.painter().round_to_pixel_center(sep.rect.center().x);
+                ui.painter().vline(x, sep.rect.y_range(), stroke);
                 // Padding on both sides of the pane area must be symmetric: there is item_spacing to the right of the separator,
                 // while between the pane area and the window edge there is only panel padding; filling directly would leave extra
                 // blank space on the left, making the left pane look wider and the separator shifted right. Narrow the pane area by the difference.

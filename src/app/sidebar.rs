@@ -3,6 +3,18 @@
 use crate::prelude::*;
 use crate::*;
 
+/// Default width of the expanded sidebar in logical pixels.
+pub(crate) const SIDEBAR_DEFAULT_WIDTH: f32 = 230.0;
+const SIDEBAR_MIN_WIDTH: f32 = 140.0;
+const SIDEBAR_MAX_RATIO: f32 = 0.45;
+
+/// Keep a dragged sidebar width usable: never narrower than the headings, and leave the file panes
+/// at least half of the window even when the user drags far to the right.
+pub(crate) fn clamp_sidebar_width(width: f32, available_width: f32) -> f32 {
+    let max_width = (available_width * SIDEBAR_MAX_RATIO).max(SIDEBAR_MIN_WIDTH);
+    width.clamp(SIDEBAR_MIN_WIDTH, max_width)
+}
+
 /// Slot where a dragged favorite would be inserted: before the first row whose center is below the pointer.
 pub(crate) fn favorite_insert_at(rects: &[egui::Rect], pointer: egui::Pos2) -> usize {
     for (index, rect) in rects.iter().enumerate() {
@@ -373,5 +385,18 @@ impl FileExplorerApp {
         self.shell_icons.insert(key, texture.clone());
         texture
     }
+}
 
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn sidebar_width_is_clamped_to_window() {
+        assert_eq!(clamp_sidebar_width(SIDEBAR_DEFAULT_WIDTH, 1150.0), 230.0);
+        assert_eq!(clamp_sidebar_width(20.0, 1150.0), 140.0);
+        assert_eq!(clamp_sidebar_width(1000.0, 1150.0), 517.5);
+        // A very narrow window still leaves the sidebar at its minimum.
+        assert_eq!(clamp_sidebar_width(1000.0, 200.0), 140.0);
+    }
 }

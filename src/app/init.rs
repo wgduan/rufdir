@@ -162,6 +162,7 @@ impl FileExplorerApp {
             // If the sidebar was collapsed at last exit (or last toggle), start collapsed;
             // if the Sidebar section or Collapsed key is missing, default to expanded and show drives and favorites directly.
             sidebar_collapsed: load_sidebar_collapsed().unwrap_or(false),
+            sidebar_width: load_sidebar_width().unwrap_or(SIDEBAR_DEFAULT_WIDTH),
             ui_icons: HashMap::new(),
             shell_icons: HashMap::new(),
             prev_delete_down: false,

@@ -192,6 +192,7 @@ impl FileExplorerApp {
             &self.panes,
             self.active_pane,
             self.sidebar_collapsed,
+            self.sidebar_width,
             self.theme,
             self.window_state(),
             self.config_saved.clone(),
