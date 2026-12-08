@@ -12,13 +12,17 @@ mod quick_filter;
 mod seek;
 mod settings;
 mod shortcuts;
-mod video;
 mod sidebar;
 mod state;
+mod video;
 
+#[cfg(test)]
+pub(crate) use navigation::is_filter_navigation_key;
 #[cfg(test)]
 pub(crate) use preview::active_preview_tab;
 pub(crate) use preview::preview_visible;
+#[cfg(test)]
+pub(crate) use quick_filter::filter_dir_changed;
 
 use crate::prelude::*;
 use crate::*;
@@ -109,6 +113,8 @@ pub(crate) struct FileExplorerApp {
     /// input rectangle (to keep focus on click), and previous-frame down state of the 36 letter/digit keys.
     pub(crate) filter_open: bool,
     pub(crate) filter_query: String,
+    /// Directory the filter was opened in; a navigation away clears the filter automatically.
+    pub(crate) filter_dir: Option<PathBuf>,
     pub(crate) filter_focus_pending: bool,
     pub(crate) filter_edit_rect: Option<egui::Rect>,
     pub(crate) prev_alnum: [bool; 36],

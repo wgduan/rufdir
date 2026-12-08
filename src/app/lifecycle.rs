@@ -31,7 +31,8 @@ impl eframe::App for FileExplorerApp {
             return;
         }
         let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
-        if self.navigation_blocked(filter_edit_focused) {
+        let filter_navigation = self.filter_navigation_allowed(filter_edit_focused);
+        if self.navigation_blocked(filter_edit_focused) && !filter_navigation {
             return;
         }
         if crate::app::state::key_pressed(raw_input) {
@@ -39,8 +40,15 @@ impl eframe::App for FileExplorerApp {
         }
         let media_seeking = self.video_player.is_some();
         raw_input.events.retain(|event| {
-            !crate::app::navigation::is_file_navigation_key(event)
-                && !(media_seeking && crate::app::seek::is_media_seek_key(event))
+            if filter_navigation {
+                // Keep the TextEdit from moving its caret / committing on these keys; the
+                // shortcut poller still sees the physical key and moves the file-list selection.
+                !crate::app::navigation::is_filter_navigation_key(event)
+                    && !(media_seeking && crate::app::seek::is_media_seek_key(event))
+            } else {
+                !crate::app::navigation::is_file_navigation_key(event)
+                    && !(media_seeking && crate::app::seek::is_media_seek_key(event))
+            }
         });
     }
 
@@ -237,8 +245,7 @@ impl eframe::App for FileExplorerApp {
                 let panes = ui.available_rect_before_wrap();
                 let left_gap = (panes.left() - sep.rect.center().x).max(0.0);
                 let right_gap = (ui.ctx().screen_rect().right() - panes.right()).max(0.0);
-                let content_width =
-                    (panes.width() - (left_gap - right_gap).max(0.0)).max(1.0);
+                let content_width = (panes.width() - (left_gap - right_gap).max(0.0)).max(1.0);
                 let content_height = available.height();
                 match self.layout {
                     PaneLayout::Horizontal => {

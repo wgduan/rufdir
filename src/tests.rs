@@ -478,5 +478,6 @@ fn paste_conflict_detection_reports_only_colliding_names() {
 }
 
 mod address;
+mod filter;
 mod legacy;
 mod preview;

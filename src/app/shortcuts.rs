@@ -1,5 +1,6 @@
 //! Global keyboard shortcuts.
 
+use crate::app::quick_filter::FilterNavKeys;
 use crate::prelude::*;
 use crate::*;
 
@@ -39,6 +40,9 @@ impl FileExplorerApp {
         if ctx.input(|input| input.focused) || self.video_player.is_some() {
             ctx.request_repaint_after(Duration::from_millis(30));
         }
+        // Any navigation (address bar, breadcrumb, double-click, Up one level, ...) invalidates
+        // the filter query. Checking the active tab path once per frame covers every entry point.
+        self.sync_filter_with_directory(ctx);
 
         // Same as Windows: clicking outside the address bar removes its focus,
         // otherwise egui keeps the text field focused and file shortcuts are blocked forever.
@@ -51,8 +55,7 @@ impl FileExplorerApp {
         if primary_clicked {
             // Both the address bar and the quick-filter input may keep egui focus; clicking elsewhere yields.
             let inside_edit = pointer_pos.map_or(false, |pos| {
-                self.path_edit_rect
-                    .map_or(false, |rect| rect.contains(pos))
+                self.path_edit_rect.map_or(false, |rect| rect.contains(pos))
                     || self
                         .filter_edit_rect
                         .map_or(false, |rect| rect.contains(pos))
@@ -136,16 +139,18 @@ impl FileExplorerApp {
         let alt_down = down(VK_MENU);
         let filter_edit_focused = ctx.memory(|mem| mem.focused() == Some(filter_edit_id()));
         // Text inputs and dialogs own navigation keys; use the tab's immediate edit flag so Backspace in the address bar never also goes up.
-        let address_editing = Self::address_bar_editing(&self.panes);
         let navigation_blocked = self.navigation_blocked(filter_edit_focused);
-        if navigation_blocked {
+        // Typing in the filter must not stop the file list from responding to navigation keys.
+        let filter_navigation = self.filter_navigation_allowed(filter_edit_focused);
+        let list_navigation_blocked = navigation_blocked && !filter_navigation;
+        if list_navigation_blocked {
             self.arrow_repeat = None;
         }
         // Pause QuickLook while Up/Down is held; the release frame loads the final selection once.
         let (arrow_held, resume_preview) = crate::app::navigation::arrow_preview_state(
             up_down,
             down_down,
-            navigation_blocked,
+            list_navigation_blocked,
             ctrl_down,
             alt_down,
             self.preview_arrow_held,
@@ -159,43 +164,33 @@ impl FileExplorerApp {
             crate::app::navigation::consume_tab_focus(ctx);
         }
         let typed = self.poll_filter_keys(&down, shift_held);
-
-        // Esc first closes the filter box and consumes this frame's Esc, so it does not also cancel cut / close a dialog.
-        if esc_pressed && self.filter_open {
-            self.filter_open = false;
-            self.filter_query.clear();
+        if self.update_filter_input(
+            ctx,
+            typed,
+            filter_edit_focused,
+            alt_down,
+            ctrl_down,
+            esc_pressed,
+        ) {
             return;
         }
 
-        // When the address bar starts editing, exit filtering so the two inputs do not steal each other's characters.
-        if (self.path_edit_focused || address_editing) && self.filter_open {
-            self.filter_open = false;
-            self.filter_query.clear();
-        }
-
-        // No new filter input while a dialog / confirmation / drag is active.
-        let filter_blocked = self.path_edit_focused
-            || address_editing
-            || self.pending_permanent_delete.is_some()
-            || self.pending_transfer.is_some()
-            || self.pending_rename.is_some()
-            || self.config_open
-            || self.about_open
-            || self.drag_payload.is_some()
-            || self.native_drag_rx.is_some();
-        if !filter_blocked && !alt_down && !ctrl_down {
-            if let Some(character) = typed {
-                if !self.filter_open {
-                    self.filter_open = true;
-                    self.filter_query.clear();
-                    self.filter_query.push(character);
-                    self.filter_focus_pending = true;
-                } else if !filter_edit_focused {
-                    // When the input loses focus (e.g. after clicking the file list), keep appending characters and refocus it.
-                    self.filter_query.push(character);
-                    self.filter_focus_pending = true;
-                }
-            }
+        // While typing a filter, ↑/↓, PageUp/PageDown and Enter still act on the file list.
+        if filter_navigation
+            && self.handle_filter_navigation(FilterNavKeys::new(
+                up_down,
+                down_down,
+                up_pressed,
+                down_pressed,
+                page_up_pressed,
+                page_down_pressed,
+                return_pressed,
+                shift_held,
+                ctrl_down,
+                alt_down,
+            ))
+        {
+            return;
         }
 
         // While editing or a dialog is open, shortcuts do not trigger file operations.
@@ -296,13 +291,9 @@ impl FileExplorerApp {
                     focus_pending: true,
                     cancel_requested: false,
                 });
-                self.filter_open = false;
-                self.filter_query.clear();
+                self.close_filter(ctx);
             } else {
-                self.set_alert(
-                    crate::tr("Select one file or folder to rename")
-                        .to_string(),
-                );
+                self.set_alert(crate::tr("Select one file or folder to rename").to_string());
             }
         }
 
@@ -350,8 +341,7 @@ impl FileExplorerApp {
                 .map(|entry| (entry.path.clone(), entry.name.clone()))
                 .collect()
         };
-        let selected_paths: Vec<PathBuf> =
-            selected.iter().map(|(path, _)| path.clone()).collect();
+        let selected_paths: Vec<PathBuf> = selected.iter().map(|(path, _)| path.clone()).collect();
         let selected_summary = selection_summary(&selected);
 
         // Same as Windows: Esc cancels the cut mark and releases the clipboard.
@@ -388,7 +378,9 @@ impl FileExplorerApp {
             }
         }
         if paste_pressed && self.panes[self.active_pane].active_tab().source == TabSource::Drives {
-            self.set_alert(crate::tr("Cannot paste into the drive list; open a drive first").to_string());
+            self.set_alert(
+                crate::tr("Cannot paste into the drive list; open a drive first").to_string(),
+            );
         } else if paste_pressed {
             let files = windows_fileops::clipboard_files();
             // When the clipboard declares MOVE, perform a cut move (the source is removed),
@@ -425,13 +417,16 @@ impl FileExplorerApp {
                             TransferKind::PasteCopy
                         },
                     });
-                    self.filter_open = false;
-                    self.filter_query.clear();
+                    self.close_filter(ctx);
                     // Keep the cut mark and clipboard until a choice is made, so Cancel is harmless.
                     return;
                 }
                 let (done, failures) = transfer_paths(&files, &dest_dir, is_move, false);
-                let verb = if is_move { crate::tr("Move") } else { crate::tr("Paste") };
+                let verb = if is_move {
+                    crate::tr("Move")
+                } else {
+                    crate::tr("Paste")
+                };
                 let mut message = crate::tf!("{} {} items", verb, done);
                 if !failures.is_empty() {
                     message.push_str(&crate::tf!(", {} failed", failures.len()));
@@ -483,7 +478,9 @@ impl FileExplorerApp {
             } else {
                 let result = windows_fileops::delete(&selected_paths, true);
                 match result {
-                    Ok(()) => self.set_info(crate::tf!("Moved to Recycle Bin: {}", selected_summary)),
+                    Ok(()) => {
+                        self.set_info(crate::tf!("Moved to Recycle Bin: {}", selected_summary))
+                    }
                     Err(error) => self.set_alert(crate::tf!("Delete failed: {}", error)),
                 };
                 let tab = self.panes[self.active_pane].active_mut();
@@ -493,5 +490,4 @@ impl FileExplorerApp {
             }
         }
     }
-
 }

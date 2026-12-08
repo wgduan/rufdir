@@ -2,7 +2,11 @@ use crate::prelude::*;
 use crate::*;
 
 impl FileExplorerApp {
-    pub(crate) fn new(saved_window: Option<WindowState>, theme: Theme, system: SystemConfig) -> Self {
+    pub(crate) fn new(
+        saved_window: Option<WindowState>,
+        theme: Theme,
+        system: SystemConfig,
+    ) -> Self {
         let (icon_request_tx, icon_request_rx) = mpsc::channel::<(String, PathBuf, bool)>();
         let (icon_result_tx, icon_result_rx) = mpsc::channel::<IconResult>();
         std::thread::spawn(move || {
@@ -110,6 +114,7 @@ impl FileExplorerApp {
             path_edit_rect: None,
             filter_open: false,
             filter_query: String::new(),
+            filter_dir: None,
             filter_focus_pending: false,
             filter_edit_rect: None,
             prev_alnum: [false; 36],

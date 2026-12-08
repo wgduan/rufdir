@@ -114,12 +114,39 @@ pub(crate) fn is_file_navigation_key(event: &egui::Event) -> bool {
     }
 }
 
+/// Navigation keys that stay with the file list while the quick-filter TextEdit is focused.
+/// Tab is excluded: while filtering it keeps egui's normal focus behaviour.
+pub(crate) fn is_filter_navigation_key(event: &egui::Event) -> bool {
+    match event {
+        egui::Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } if !modifiers.ctrl && !modifiers.alt => matches!(
+            key,
+            egui::Key::ArrowUp
+                | egui::Key::ArrowDown
+                | egui::Key::PageUp
+                | egui::Key::PageDown
+                | egui::Key::Enter
+        ),
+        _ => false,
+    }
+}
+
 /// Keep Tab from moving egui's widget focus when it is used for pane cycling.
 pub(crate) fn consume_tab_focus(ctx: &egui::Context) {
     ctx.input_mut(|input| {
-        input
-            .events
-            .retain(|event| !matches!(event, egui::Event::Key { key: egui::Key::Tab, .. }))
+        input.events.retain(|event| {
+            !matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Tab,
+                    ..
+                }
+            )
+        })
     });
     ctx.memory_mut(|mem| {
         if let Some(focused_id) = mem.focused() {
