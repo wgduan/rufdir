@@ -150,27 +150,32 @@ impl FileExplorerApp {
             self.sync_preview_with_selection(pane_index, index);
         }
         if let Some((path, pos, is_item)) = context_target {
-            // Right-click acts on the whole selection (same as Explorer):
-            // clicking a selected item → all selected items go into the menu;
-            // clicking empty space or an unselected item (which is then singly selected) → only that path.
-            let targets: Vec<PathBuf> = {
+            // Right-click on an item acts on the whole selection (same as Explorer).
+            // Right-click on blank space uses the current folder's background menu instead.
+            let targets: Vec<PathBuf> = if is_item {
                 let tab = self.panes[pane_index].active_tab();
-                let selected: Vec<PathBuf> = if is_item {
-                    tab.selected
-                        .iter()
-                        .filter_map(|&index| tab.entries.get(index))
-                        .map(|entry| entry.path.clone())
-                        .collect()
-                } else {
-                    Vec::new()
-                };
+                let selected: Vec<PathBuf> = tab
+                    .selected
+                    .iter()
+                    .filter_map(|&index| tab.entries.get(index))
+                    .map(|entry| entry.path.clone())
+                    .collect();
                 if selected.iter().any(|item| item == &path) {
                     selected
                 } else {
                     vec![path.clone()]
                 }
+            } else {
+                Vec::new()
             };
-            match windows_menu::show_multi(ui.ctx(), &targets, pos) {
+            let menu_result = if is_item {
+                windows_menu::show_multi(ui.ctx(), &targets, pos)
+            } else {
+                // Fall back to the folder item's menu if Shell cannot build a background menu.
+                windows_menu::show_folder_background(ui.ctx(), &path, pos)
+                    .or_else(|_| windows_menu::show_multi(ui.ctx(), &[path.clone()], pos))
+            };
+            match menu_result {
                 Ok(windows_menu::MenuResult::Executed) => {
                     self.set_info(if targets.len() > 1 {
                         crate::tf!("Menu command executed: {} items", targets.len())

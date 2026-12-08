@@ -15,6 +15,6 @@ mod source;
 mod stub;
 
 #[cfg(windows)]
-pub(crate) use source::show_multi;
+pub(crate) use source::{show_folder_background, show_multi};
 #[cfg(not(windows))]
-pub(crate) use stub::show_multi;
+pub(crate) use stub::{show_folder_background, show_multi};

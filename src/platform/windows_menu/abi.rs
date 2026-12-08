@@ -12,6 +12,12 @@ use std::ffi::{c_char, c_void};
         data3: 0x42ee,
         data4: [0xbc, 0x55, 0xa1, 0xe2, 0x61, 0xc3, 0x7b, 0xfe],
     };
+    pub(super) const IID_ISHELLFOLDER: Guid = Guid {
+        data1: 0x0002_14e6,
+        data2: 0x0000,
+        data3: 0x0000,
+        data4: [0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46],
+    };
     pub(super) const IID_ICONTEXTMENU: Guid = Guid {
         data1: 0x0002_14e4,
         data2: 0x0000,
@@ -111,6 +117,34 @@ use std::ffi::{c_char, c_void};
         pub(super) unused: [unsafe extern "system" fn(); 4],
     }
 
+    /// IShellFolder vtable up to GetUIObjectOf. `cidl = 0` gives the folder-background menu
+    /// (View / Sort by / New / Paste / Refresh / Properties) instead of the folder item's menu.
+    #[repr(C)]
+    pub(super) struct IShellFolderVtbl {
+        pub(super) query_interface: unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32,
+        pub(super) add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
+        pub(super) release: unsafe extern "system" fn(*mut c_void) -> u32,
+        unused_parse_display_name: unsafe extern "system" fn(),
+        unused_enum_objects: unsafe extern "system" fn(),
+        pub(super) bind_to_object: unsafe extern "system" fn(
+            *mut c_void,
+            *const c_void,
+            *mut c_void,
+            *const Guid,
+            *mut *mut c_void,
+        ) -> i32,
+        unused: [unsafe extern "system" fn(); 4],
+        pub(super) get_ui_object_of: unsafe extern "system" fn(
+            *mut c_void,
+            *mut c_void,
+            u32,
+            *const *mut c_void,
+            *const Guid,
+            *mut u32,
+            *mut *mut c_void,
+        ) -> i32,
+    }
+
     #[repr(C)]
     pub(super) struct IShellItemArrayVtbl {
         pub(super) query_interface: unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32,
@@ -154,6 +188,7 @@ use std::ffi::{c_char, c_void};
 
     #[link(name = "shell32")]
     extern "system" {
+        pub(super) fn SHGetDesktopFolder(desktop: *mut *mut c_void) -> i32;
         pub(super) fn SHCreateItemFromParsingName(
             path: *const u16,
             bind_ctx: *mut c_void,

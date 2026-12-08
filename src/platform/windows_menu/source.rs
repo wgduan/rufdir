@@ -4,7 +4,7 @@ use super::MenuResult;
 use crate::prelude::*;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 
 use std::ffi::c_void;
 
@@ -49,6 +49,99 @@ use std::ffi::c_void;
         unsafe { CoUninitialize() };
         result
     }
+    /// Folder-background menu for empty list space: View / Sort by / New / Paste / Refresh /
+    /// Properties, obtained from the folder's IShellFolder with zero child items.
+    pub fn show_folder_background(
+        ctx: &egui::Context,
+        path: &Path,
+        pos: egui::Pos2,
+    ) -> Result<MenuResult, String> {
+        let active = unsafe { GetActiveWindow() };
+        let foreground = unsafe { GetForegroundWindow() };
+        let hwnd = if !foreground.is_null() && unsafe { IsWindow(foreground) } != 0 {
+            foreground
+        } else {
+            active
+        };
+        if hwnd.is_null() {
+            return Err(crate::tr("Could not get the window handle").to_string());
+        }
+        let com_hr = unsafe { CoInitializeEx(null_mut(), 0x02 | 0x04) };
+        if com_hr < 0 {
+            return Err(hresult_message(com_hr));
+        }
+        let result = show_folder_background_menu(ctx, path, pos, hwnd);
+        unsafe { CoUninitialize() };
+        result
+    }
+
+    fn show_folder_background_menu(
+        ctx: &egui::Context,
+        path: &Path,
+        pos: egui::Pos2,
+        hwnd: *mut c_void,
+    ) -> Result<MenuResult, String> {
+        let mut desktop: *mut c_void = null_mut();
+        let hr = unsafe { SHGetDesktopFolder(&mut desktop) };
+        if hr < 0 || desktop.is_null() {
+            return Err(hresult_message(hr));
+        }
+        let desktop_vtbl = unsafe { &**(desktop as *const *const IShellFolderVtbl) };
+        let wide: Vec<u16> = path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut pidl: *mut c_void = null_mut();
+        let hr = unsafe { SHParseDisplayName(wide.as_ptr(), null_mut(), &mut pidl, 0, null_mut()) };
+        if hr < 0 || pidl.is_null() {
+            unsafe { (desktop_vtbl.release)(desktop) };
+            return Err(hresult_message(hr));
+        }
+        let mut folder: *mut c_void = null_mut();
+        let hr = unsafe {
+            (desktop_vtbl.bind_to_object)(
+                desktop,
+                pidl,
+                null_mut(),
+                &IID_ISHELLFOLDER,
+                &mut folder,
+            )
+        };
+        unsafe { CoTaskMemFree(pidl) };
+        if hr < 0 || folder.is_null() {
+            unsafe { (desktop_vtbl.release)(desktop) };
+            return Err(hresult_message(hr));
+        }
+        let folder_vtbl = unsafe { &**(folder as *const *const IShellFolderVtbl) };
+        let mut cm: *mut c_void = null_mut();
+        let mut reserved = 0u32;
+        let hr = unsafe {
+            (folder_vtbl.get_ui_object_of)(
+                folder,
+                hwnd,
+                0,
+                null(),
+                &IID_ICONTEXTMENU,
+                &mut reserved,
+                &mut cm,
+            )
+        };
+        if hr < 0 || cm.is_null() {
+            unsafe {
+                (folder_vtbl.release)(folder);
+                (desktop_vtbl.release)(desktop);
+            }
+            return Err(hresult_message(hr));
+        }
+        let result = run_popup_menu(ctx, cm, pos, hwnd, None);
+        unsafe {
+            (folder_vtbl.release)(folder);
+            (desktop_vtbl.release)(desktop);
+        }
+        result
+    }
+
     /// Multi-item menu: convert each path to an absolute PIDL, build an IShellItemArray and then get IContextMenu.
     fn show_array(
         ctx: &egui::Context,

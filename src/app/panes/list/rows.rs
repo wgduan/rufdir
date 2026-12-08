@@ -2,6 +2,18 @@ use crate::prelude::*;
 use crate::*;
 use super::super::FileListOutcome;
 
+/// Highlight area of a row: only the three columns that actually hold data (Name, Size, Modified).
+/// Everything to the right of them stays blank, like empty list space.
+fn row_data_rect(
+    rect: egui::Rect,
+    name_width: f32,
+    size_width: f32,
+    time_width: f32,
+) -> egui::Rect {
+    let right = (rect.left() + name_width + size_width + time_width).min(rect.right());
+    egui::Rect::from_min_max(rect.min, egui::pos2(right, rect.bottom()))
+}
+
 impl FileExplorerApp {
     pub(crate) fn draw_file_rows(
         &mut self,
@@ -75,6 +87,9 @@ impl FileExplorerApp {
             let name_width = cache.name_width;
             let size_width = cache.size_width;
             let time_width = cache.time_width;
+            // Rows only occupy the three data columns; the remaining right-hand space is blank
+            // list background (and therefore right-clicks there act on the current folder).
+            let data_width = name_width + size_width + time_width;
 
             // Content width may exceed the pane width, carried by the horizontal scrollbar; the pane itself keeps its width.
             let viewport_width = ui.available_width();
@@ -125,8 +140,8 @@ impl FileExplorerApp {
                             context_target = Some((tab.path.clone(), pos, false));
                         }
                     }
-                    // Each row paints itself across the full row width: selection/hover fills the whole row,
-                    // rather than highlighting only the file-name part (same as Explorer).
+                    // Rows are limited to the three data columns so selection/hover never paints the
+                    // empty right-hand space.
                     let row_height = ui.text_style_height(&egui::TextStyle::Button) + 6.0;
                     // Filtering applies only to the active pane; hidden rows take no space and take no part in drawing or interaction.
                     let filter_query = if is_active && self.filter_open {
@@ -144,7 +159,7 @@ impl FileExplorerApp {
                         let entry = &tab.entries[index];
                         let selected = tab.selected.contains(&index);
                         let (rect, response) = ui.allocate_exact_size(
-                            Vec2::new(content_width, row_height),
+                            Vec2::new(data_width.min(content_width), row_height),
                             egui::Sense::click_and_drag(),
                         );
                         // PageUp/PageDown jump by the rows actually visible in the active list,
@@ -168,7 +183,11 @@ impl FileExplorerApp {
                             egui::Color32::TRANSPARENT
                         };
                         if background != egui::Color32::TRANSPARENT {
-                            ui.painter().rect_filled(rect, 2.0, background);
+                            ui.painter().rect_filled(
+                                row_data_rect(rect, name_width, size_width, time_width),
+                                2.0,
+                                background,
+                            );
                         }
 
                         let text_color = if selected {
@@ -403,5 +422,26 @@ impl FileExplorerApp {
             ctrl_click,
             shift_click,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::row_data_rect;
+
+    #[test]
+    fn row_fill_covers_only_the_three_data_columns() {
+        let rect = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(500.0, 24.0));
+        let filled = row_data_rect(rect, 120.0, 60.0, 140.0);
+        assert_eq!(filled.left(), 10.0);
+        assert_eq!(filled.right(), 330.0);
+        assert_eq!(filled.top(), 20.0);
+        assert_eq!(filled.bottom(), 44.0);
+    }
+
+    #[test]
+    fn row_fill_never_exceeds_the_row_rect() {
+        let rect = egui::Rect::from_min_size(egui::pos2(4.0, 8.0), egui::vec2(100.0, 20.0));
+        assert_eq!(row_data_rect(rect, 120.0, 60.0, 140.0), rect);
     }
 }
