@@ -11,6 +11,8 @@ pub(crate) struct FilterNavKeys {
     pub(crate) down_pressed: bool,
     pub(crate) page_up_pressed: bool,
     pub(crate) page_down_pressed: bool,
+    pub(crate) home_pressed: bool,
+    pub(crate) end_pressed: bool,
     pub(crate) return_pressed: bool,
     pub(crate) shift: bool,
     pub(crate) ctrl: bool,
@@ -26,6 +28,8 @@ impl FilterNavKeys {
         down_pressed: bool,
         page_up_pressed: bool,
         page_down_pressed: bool,
+        home_pressed: bool,
+        end_pressed: bool,
         return_pressed: bool,
         shift: bool,
         ctrl: bool,
@@ -38,6 +42,8 @@ impl FilterNavKeys {
             down_pressed,
             page_up_pressed,
             page_down_pressed,
+            home_pressed,
+            end_pressed,
             return_pressed,
             shift,
             ctrl,
@@ -187,6 +193,10 @@ impl FileExplorerApp {
         if keys.page_up_pressed || keys.page_down_pressed {
             self.move_selection_page(if keys.page_up_pressed { -1 } else { 1 }, keys.shift);
             self.arrow_repeat = None;
+            return true;
+        }
+        if keys.home_pressed || keys.end_pressed {
+            self.move_selection_edge(keys.home_pressed, keys.shift);
             return true;
         }
         let (delta, repeat) = crate::app::navigation::arrow_repeat_step(

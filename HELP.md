@@ -106,7 +106,7 @@ Seven system folders are created on first launch; the six user folders follow Wi
 3. Chinese names also match **pinyin initials**: `wd` matches 文档, `zml` matches 主目录, `tp` matches 图片. Latin letters and digits match as plain substrings.
 4. A "matches / total" counter sits next to the box. Click `×` or press `Esc` to close the filter and restore the full list.
 5. Filtering affects only the active pane. While filtering, `Ctrl+A`, copy, cut, delete and open act on visible items only, preventing accidental operations.
-6. While the box has focus, `Up` / `Down`, `PageUp` / `PageDown` and `Enter` still move the selection, page through the list or open the selected item; other file shortcuts yield to text editing. Navigating to another folder clears and closes the filter automatically.
+6. While the box has focus, `Up` / `Down`, `PageUp` / `PageDown`, `Home` / `End` and `Enter` still move the selection, page through the list, jump to the first/last row or open the selected item; other file shortcuts yield to text editing. Navigating to another folder clears and closes the filter automatically.
 7. The same yielding applies while editing the address bar or while a dialog is open.
 
 ### 4.10 Quick Look Preview
@@ -157,6 +157,8 @@ Tick "Show hidden / system files" in the File list section at the bottom of the 
 | `Shift+Up` / `Shift+Down` | Extend or shrink the range selection from the current anchor |
 | `PageUp` / `PageDown` | Move the selection up/down by one visible page of rows |
 | `Shift+PageUp` / `Shift+PageDown` | Extend or shrink the range selection by one visible page |
+| `Home` / `End` | Move the selection to the first / last visible row |
+| `Shift+Home` / `Shift+End` | Extend or shrink the range selection to the first / last row |
 | `Backspace` | Go to the parent directory of the active pane (while the address bar is editing text, it only deletes that character) |
 | `Tab` | Switch to the next pane, wrapping from the last one back to the first |
 | `Space` | Toggle a Quick Look preview of the selected file in the other pane |
@@ -169,7 +171,7 @@ Tick "Show hidden / system files" in the File list section at the bottom of the 
 | `Enter` | Open the selected folder/file (same as double-click); navigate from the address bar (a file path opens its parent folder and selects the file); equals "Copy" in the drag-and-drop dialog, or "Rename" when names collide |
 | Double-click / middle-click / right-click | Enter or open / close a tab / context menu |
 
-File shortcuts are suspended while editing the address bar and while a dialog is open. While typing in the filter box, `Up` / `Down`, `PageUp` / `PageDown` and `Enter` still act on the file list. After keyboard navigation, row hover highlighting stays hidden until the mouse moves again.
+File shortcuts are suspended while editing the address bar and while a dialog is open. While typing in the filter box, `Up` / `Down`, `PageUp` / `PageDown`, `Home` / `End` and `Enter` still act on the file list. After keyboard navigation, row hover highlighting stays hidden until the mouse moves again.
 
 ## 7. About Dialog
 

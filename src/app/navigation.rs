@@ -104,9 +104,12 @@ pub(crate) fn is_file_navigation_key(event: &egui::Event) -> bool {
             modifiers,
             ..
         } if !modifiers.ctrl && !modifiers.alt => match key {
-            egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::PageUp | egui::Key::PageDown => {
-                true
-            }
+            egui::Key::ArrowUp
+            | egui::Key::ArrowDown
+            | egui::Key::PageUp
+            | egui::Key::PageDown
+            | egui::Key::Home
+            | egui::Key::End => true,
             egui::Key::Tab => !modifiers.shift,
             _ => false,
         },
@@ -129,6 +132,8 @@ pub(crate) fn is_filter_navigation_key(event: &egui::Event) -> bool {
                 | egui::Key::ArrowDown
                 | egui::Key::PageUp
                 | egui::Key::PageDown
+                | egui::Key::Home
+                | egui::Key::End
                 | egui::Key::Enter
         ),
         _ => false,
@@ -332,6 +337,36 @@ impl FileExplorerApp {
     pub(crate) fn move_selection_page(&mut self, direction: isize, shift: bool) {
         let step = page_step(self.page_rows, direction);
         self.move_selection(step, shift);
+    }
+
+    /// Home/End jump to the first/last visible row, with Shift extending the range selection.
+    pub(crate) fn move_selection_edge(&mut self, to_start: bool, shift: bool) {
+        let pane = self.active_pane;
+        if self.panes[pane].active_tab().source == TabSource::Preview {
+            return;
+        }
+        let visible = self.visible_entry_indices(pane);
+        if visible.is_empty() {
+            return;
+        }
+        let target = {
+            let tab = self.panes[pane].active_mut();
+            let (next_selected, next_anchor, focus) = crate::app::edge_nav::edge_selection(
+                &visible,
+                &tab.selected,
+                tab.selection_anchor,
+                to_start,
+                shift,
+            );
+            tab.selected = next_selected;
+            tab.selection_anchor = next_anchor;
+            focus
+        };
+        self.scroll_to_selected = Some((pane, target));
+        self.arrow_repeat = None;
+        if !self.preview_arrow_held {
+            self.sync_preview_with_selection(pane, target);
+        }
     }
 
     /// Whether any pane's address bar is in text-entry mode. The tab flag is set on the same frame

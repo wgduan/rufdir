@@ -134,6 +134,7 @@ impl FileExplorerApp {
             prev_tab_down: false,
             prev_page_up_down: false,
             prev_page_down_down: false,
+            edge_nav: super::edge_nav::EdgeNavState::default(),
             arrow_repeat: None,
             prev_left_down: false,
             prev_right_down: false,

@@ -20,6 +20,8 @@ fn filter_navigation_keys_are_removed_from_egui_input() {
         egui::Key::ArrowDown,
         egui::Key::PageUp,
         egui::Key::PageDown,
+        egui::Key::Home,
+        egui::Key::End,
         egui::Key::Enter,
     ] {
         assert!(is_filter_navigation_key(&key_event(

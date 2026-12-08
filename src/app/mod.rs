@@ -2,6 +2,7 @@
 
 mod dialogs;
 mod dragdrop;
+mod edge_nav;
 mod icons;
 mod init;
 mod lifecycle;
@@ -140,6 +141,8 @@ pub(crate) struct FileExplorerApp {
     pub(crate) prev_tab_down: bool,
     pub(crate) prev_page_up_down: bool,
     pub(crate) prev_page_down_down: bool,
+    /// Previous-frame state of Home/End, used to jump to the first/last visible row.
+    pub(crate) edge_nav: edge_nav::EdgeNavState,
     /// Auto-repeat schedule while an arrow key is held down.
     pub(crate) arrow_repeat: Option<navigation::ArrowRepeat>,
     /// Previous-frame state and repeat schedule for Left/Right media seeking.

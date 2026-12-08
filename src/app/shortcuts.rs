@@ -33,10 +33,8 @@ impl FileExplorerApp {
         const VK_PRIOR: i32 = 0x21; // PageUp
         const VK_NEXT: i32 = 0x22; // PageDown
 
-        // Polling needs continuous repaints (eframe repaints only on events by default).
-        // 30ms is long enough to cover real key press durations without keeping the CPU busy when idle.
-        // No need to detect file shortcuts when the window is unfocused; stop polling to let the program go fully idle;
-        // winit automatically triggers a repaint when focus returns.
+        // Polling needs continuous repaints (eframe repaints only on events by default); 30ms
+        // covers real key presses. Stop when unfocused; winit repaints on focus return.
         if ctx.input(|input| input.focused) || self.video_player.is_some() {
             ctx.request_repaint_after(Duration::from_millis(30));
         }
@@ -103,6 +101,7 @@ impl FileExplorerApp {
         let tab_down = down(VK_TAB);
         let page_up_down = down(VK_PRIOR);
         let page_down_down = down(VK_NEXT);
+        let (home_pressed, end_pressed) = self.edge_nav.poll(&down);
 
         let delete_pressed = delete_down && !self.prev_delete_down;
         let copy_pressed = ctrl_c_down && !self.prev_ctrl_c_down;
@@ -175,7 +174,7 @@ impl FileExplorerApp {
             return;
         }
 
-        // While typing a filter, ↑/↓, PageUp/PageDown and Enter still act on the file list.
+        // While typing a filter, arrow / page / home-end keys and Enter still act on the file list.
         if filter_navigation
             && self.handle_filter_navigation(FilterNavKeys::new(
                 up_down,
@@ -184,6 +183,8 @@ impl FileExplorerApp {
                 down_pressed,
                 page_up_pressed,
                 page_down_pressed,
+                home_pressed,
+                end_pressed,
                 return_pressed,
                 shift_held,
                 ctrl_down,
@@ -241,10 +242,14 @@ impl FileExplorerApp {
             return;
         }
 
-        // PageUp/PageDown jump one visible page; Shift extends or shrinks the range selection.
+        // PageUp/PageDown jump a page; Home/End jump to the first/last row; Shift extends the range.
         if !ctrl_down && !alt_down && (page_up_pressed || page_down_pressed) {
             self.move_selection_page(if page_up_pressed { -1 } else { 1 }, shift_held);
             self.arrow_repeat = None;
+            return;
+        }
+        if !ctrl_down && !alt_down && (home_pressed || end_pressed) {
+            self.move_selection_edge(home_pressed, shift_held);
             return;
         }
 
