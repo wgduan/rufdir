@@ -49,6 +49,7 @@ Highlights:
 - **Double-click a folder** to enter it; **double-click a file** to open it with the default Windows application. Pressing `Enter` on the selected item does the same.
 - **Address bar / breadcrumbs**: click a segment to navigate. Long paths are collapsed; click `…` to expand the hidden levels.
 - **Right-click a breadcrumb** to switch to an editable path field: type a folder path and press `Enter` to navigate, or `Esc` to cancel. Typing a **file path** jumps to the file's parent folder and selects/scrolls to that file.
+- **Back / Forward / Up** (`←` / `→` / `↑` in the address bar, or `Backspace` for Up) restore the selection that was active in that folder before you left it. Items that were renamed or deleted are skipped.
 - Click a drive or favorite in the sidebar to jump there; when collapsed, pick one from the rail's popup menu.
 - Use the sidebar's refresh button to re-enumerate drives.
 

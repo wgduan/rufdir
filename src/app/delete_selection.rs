@@ -121,7 +121,9 @@ impl FileExplorerApp {
         let index = {
             let tab = self.panes[pane].active_mut();
             let _ = tab.reload();
-            reselect_after_reload(tab, target)
+            let index = reselect_after_reload(tab, target);
+            tab.capture_selection();
+            index
         };
         crate::debug_log!(
             "delete selection: pane {} removed {} item(s), next row {:?}",

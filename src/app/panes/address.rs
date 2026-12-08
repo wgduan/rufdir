@@ -89,20 +89,23 @@ impl FileExplorerApp {
                 ui.scope(|ui| {
                     hide_idle_button_frame(ui);
                     if ui.button("←").clicked() {
-                        if let Err(error) = tab.back() {
-                            message = Some(error.to_string());
+                        match tab.back() {
+                            Ok(index) => scroll_to = index,
+                            Err(error) => message = Some(error.to_string()),
                         }
                         activate = true;
                     }
                     if ui.button("→").clicked() {
-                        if let Err(error) = tab.forward() {
-                            message = Some(error.to_string());
+                        match tab.forward() {
+                            Ok(index) => scroll_to = index,
+                            Err(error) => message = Some(error.to_string()),
                         }
                         activate = true;
                     }
                     if ui.button("↑").clicked() {
-                        if let Err(error) = tab.go_up() {
-                            message = Some(error.to_string());
+                        match tab.go_up() {
+                            Ok(index) => scroll_to = index,
+                            Err(error) => message = Some(error.to_string()),
                         }
                         activate = true;
                     }
@@ -327,6 +330,7 @@ impl FileExplorerApp {
         self.path_edit_rect = edit_rect;
         if let Some(index) = scroll_to {
             self.scroll_to_selected = Some((pane_index, index));
+            self.sync_preview_with_selection(pane_index, index);
         }
         if let Some((anchor, items)) = crumb_request {
             self.crumb_menu = Some(CrumbMenu {

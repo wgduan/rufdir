@@ -411,10 +411,12 @@ impl FileExplorerApp {
         }
         crate::debug_log!("go up: pane {}", pane);
         let mut error = None;
+        let mut restored = None;
         {
             let tab = self.panes[pane].active_mut();
-            if let Err(failure) = tab.go_up() {
-                error = Some(failure.to_string());
+            match tab.go_up() {
+                Ok(index) => restored = index,
+                Err(failure) => error = Some(failure.to_string()),
             }
         }
         match error {
@@ -423,6 +425,10 @@ impl FileExplorerApp {
                 self.filter_open = false;
                 self.filter_query.clear();
                 self.set_info(String::new());
+                if let Some(index) = restored {
+                    self.scroll_to_selected = Some((pane, index));
+                    self.sync_preview_with_selection(pane, index);
+                }
             }
         }
     }

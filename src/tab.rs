@@ -1,6 +1,7 @@
 //! Tabs: paths and back/forward history, directory loading and sorting, row layout cache.
 
 use crate::prelude::*;
+use crate::tab_history::{restore_selection, snapshot_selection, TabHistoryEntry};
 use crate::*;
 
 pub(crate) struct RowCache {
@@ -34,7 +35,8 @@ pub(crate) struct Tab {
     pub(crate) path_editing: bool,
     /// Request keyboard focus on the next frame after switching to input mode.
     pub(crate) path_edit_focus: bool,
-    pub(crate) history: Vec<PathBuf>,
+    /// Visited directories with the selection that was active when each was left.
+    pub(crate) history: Vec<TabHistoryEntry>,
     pub(crate) history_index: usize,
     pub(crate) entries: Vec<FileEntry>,
     /// Counter of entries changes, used to invalidate the layout cache.
@@ -58,7 +60,7 @@ impl Tab {
             path_input: path.to_string_lossy().into_owned(),
             path_editing: false,
             path_edit_focus: false,
-            history: vec![path],
+            history: vec![TabHistoryEntry::new(path)],
             history_index: 0,
             entries: Vec::new(),
             revision: 0,
@@ -104,7 +106,7 @@ impl Tab {
             path: path.clone(),
             path_editing: false,
             path_edit_focus: false,
-            history: vec![path],
+            history: vec![TabHistoryEntry::new(path)],
             history_index: 0,
             entries: Vec::new(),
             revision: 0,
@@ -127,6 +129,30 @@ impl Tab {
         self.selected.clear();
         self.selection_anchor = None;
         self.reload()
+    }
+
+    /// Store the current selection in the active history entry so returning later can restore it.
+    pub(crate) fn capture_selection(&mut self) {
+        let snapshot = snapshot_selection(&self.entries, &self.selected, self.selection_anchor);
+        if let Some(entry) = self.history.get_mut(self.history_index) {
+            entry.selection = snapshot;
+        }
+    }
+
+    /// Navigate to a history entry and remap its saved selection onto the fresh listing.
+    fn apply_history_entry(&mut self, entry: &TabHistoryEntry) -> io::Result<Option<usize>> {
+        self.apply_path(entry.path.clone())?;
+        let (selected, anchor, focus) = restore_selection(&self.entries, &entry.selection);
+        self.selected = selected;
+        self.selection_anchor = anchor;
+        if let Some(index) = focus {
+            crate::debug_log!(
+                "history selection restored: {} row {}",
+                entry.path.display(),
+                index
+            );
+        }
+        Ok(focus)
     }
 
     pub(crate) fn reload(&mut self) -> io::Result<()> {
@@ -178,20 +204,27 @@ impl Tab {
         Ok(())
     }
 
-    pub(crate) fn navigate(&mut self, path: PathBuf) -> io::Result<()> {
+    pub(crate) fn navigate(&mut self, path: PathBuf) -> io::Result<Option<usize>> {
         if !path.is_dir() {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
                 crate::tf!("Not a valid folder: {}", path.display()),
             ));
         }
-        if self.history.get(self.history_index) == Some(&path) {
-            return Ok(());
+        if self
+            .history
+            .get(self.history_index)
+            .map(|entry| &entry.path)
+            == Some(&path)
+        {
+            return Ok(None);
         }
+        self.capture_selection();
         self.history.truncate(self.history_index + 1);
-        self.history.push(path.clone());
+        let entry = TabHistoryEntry::new(path);
+        self.history.push(entry.clone());
         self.history_index = self.history.len() - 1;
-        self.apply_path(path)
+        self.apply_history_entry(&entry)
     }
 
     /// Address bar submission: a folder opens directly; a file opens its parent folder
@@ -222,42 +255,50 @@ impl Tab {
             self.selected.insert(index);
             self.selection_anchor = Some(index);
         }
+        self.capture_selection();
         crate::debug_log!("address selected row: {:?}", index);
         Ok(index)
     }
 
-    pub(crate) fn back(&mut self) -> io::Result<()> {
+    pub(crate) fn back(&mut self) -> io::Result<Option<usize>> {
         if self.history_index == 0 {
-            return Ok(());
+            return Ok(None);
         }
+        self.capture_selection();
         self.history_index -= 1;
-        let path = self.history[self.history_index].clone();
-        crate::debug_log!("history back: {}", path.display());
-        self.apply_path(path)
+        let entry = self.history[self.history_index].clone();
+        crate::debug_log!("history back: {}", entry.path.display());
+        self.apply_history_entry(&entry)
     }
 
-    pub(crate) fn forward(&mut self) -> io::Result<()> {
+    pub(crate) fn forward(&mut self) -> io::Result<Option<usize>> {
         if self.history_index + 1 >= self.history.len() {
-            return Ok(());
+            return Ok(None);
         }
+        self.capture_selection();
         self.history_index += 1;
-        let path = self.history[self.history_index].clone();
-        crate::debug_log!("history forward: {}", path.display());
-        self.apply_path(path)
+        let entry = self.history[self.history_index].clone();
+        crate::debug_log!("history forward: {}", entry.path.display());
+        self.apply_history_entry(&entry)
     }
 
-    pub(crate) fn go_up(&mut self) -> io::Result<()> {
+    pub(crate) fn go_up(&mut self) -> io::Result<Option<usize>> {
         // Drives and preview tabs have no parent level.
         if self.source != TabSource::Directory {
-            return Ok(());
+            return Ok(None);
         }
-        let parent = self.path.parent().map(|path| path.to_path_buf());
-        if let Some(parent) = parent {
-            if !parent.as_os_str().is_empty() && parent != self.path {
-                return self.navigate(parent);
-            }
+        let Some(parent) = self.path.parent().map(Path::to_path_buf) else {
+            return Ok(None);
+        };
+        if parent.as_os_str().is_empty() || parent == self.path {
+            return Ok(None);
         }
-        Ok(())
+        // Going up after entering a folder should reuse the parent's history entry, so the
+        // selection from before entering the child comes back instead of being cleared.
+        if self.history_index > 0 && self.history[self.history_index - 1].path == parent {
+            return self.back();
+        }
+        self.navigate(parent)
     }
 
     pub(crate) fn toggle_sort(&mut self, column: SortColumn) {
@@ -280,6 +321,10 @@ impl Tab {
             .filter_map(|&index| self.entries.get(index))
             .map(|entry| entry.path.clone())
             .collect();
+        let anchor_path = self
+            .selection_anchor
+            .and_then(|index| self.entries.get(index))
+            .map(|entry| entry.path.clone());
         // Compute collation keys once per sort: Windows zh-CN keys put Chinese names in pinyin order.
         let name_keys: HashMap<String, Vec<u8>> = if self.sort == SortColumn::Name {
             self.entries
@@ -313,12 +358,11 @@ impl Tab {
             .filter(|(_, entry)| selected_paths.contains(&entry.path))
             .map(|(index, _)| index)
             .collect();
-        let anchor_valid = self
-            .selection_anchor
-            .map_or(false, |anchor| self.selected.contains(&anchor));
-        if !anchor_valid {
-            self.selection_anchor = self.selected.iter().next().copied();
-        }
+        self.selection_anchor = anchor_path
+            .as_ref()
+            .and_then(|path| self.entries.iter().position(|entry| &entry.path == path))
+            .filter(|index| self.selected.contains(index))
+            .or_else(|| self.selected.iter().next().copied());
     }
 
     /// Layout cache: reuse the previous frame's Galleys when directory content and scale are unchanged.

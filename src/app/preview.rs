@@ -156,7 +156,7 @@ impl FileExplorerApp {
         tab.path = path.clone();
         tab.path_input = path.to_string_lossy().into_owned();
         tab.title = format!("{} - {}", crate::tr("Preview"), title_of(&path));
-        tab.history = vec![path];
+        tab.history = vec![TabHistoryEntry::new(path)];
         tab.history_index = 0;
     }
 

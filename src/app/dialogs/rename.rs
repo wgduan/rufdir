@@ -104,7 +104,7 @@ impl FileExplorerApp {
                     tab.path_input = tab.path.to_string_lossy().into_owned();
                     tab.title = title_of(&tab.path);
                     for entry in &mut tab.history {
-                        *entry = replace(entry);
+                        entry.replace_paths(old, new);
                     }
                 }
                 let _ = tab.reload();
@@ -132,6 +132,7 @@ impl FileExplorerApp {
         if let Some(index) = selected {
             tab.selected.insert(index);
         }
+        tab.capture_selection();
         self.persist_config();
     }
 }
