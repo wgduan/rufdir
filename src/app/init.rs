@@ -155,6 +155,8 @@ impl FileExplorerApp {
             native_drag_rx: None,
             native_drop_on_self: None,
             favorite_drag_from: None,
+            tab_drag: None,
+            tab_drop_zones: Vec::new(),
             pane_drop_zones: Vec::new(),
             crumb_menu: None,
             cut_paths: HashSet::new(),

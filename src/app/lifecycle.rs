@@ -290,6 +290,8 @@ impl eframe::App for FileExplorerApp {
             });
         });
 
+        // Resolve tab reorders / cross-pane moves after every pane has refreshed its drop zones.
+        self.finish_tab_drag(ctx);
         // A drag that started in a pane may cross the window boundary this frame. Those pointer events
         // no longer reach egui, so hand off to an OLE drag while the mouse button is still held.
         self.maybe_handoff_native_drag(ctx);

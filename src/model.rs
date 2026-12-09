@@ -185,6 +185,54 @@ pub(crate) fn resolve_drop_target(
     None
 }
 
+/// Tab drag in progress: source pane and tab index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TabDrag {
+    pub(crate) pane: usize,
+    pub(crate) index: usize,
+}
+
+/// Rectangle that accepts a dropped tab. `insert` is the slot before a tab; the whole-pane
+/// and empty-strip zones use `tail` so the tab always lands at the end.
+#[derive(Clone, Copy)]
+pub(crate) struct TabDropZone {
+    pub(crate) rect: egui::Rect,
+    pub(crate) pane: usize,
+    pub(crate) insert: usize,
+    pub(crate) tail: bool,
+}
+
+/// Resolved insertion slot for a tab drop, including the line drawn to preview it.
+#[derive(Clone, Copy)]
+pub(crate) struct TabDropTarget {
+    pub(crate) pane: usize,
+    pub(crate) insert: usize,
+    pub(crate) line_x: f32,
+    pub(crate) y_range: egui::Rangef,
+}
+
+/// Hit-test tab drop zones. Later zones (tab buttons, then the empty strip tail) win
+/// over the whole-pane fallback so precise targets take priority.
+pub(crate) fn resolve_tab_drop(zones: &[TabDropZone], pos: egui::Pos2) -> Option<TabDropTarget> {
+    zones
+        .iter()
+        .rev()
+        .find(|zone| zone.rect.contains(pos))
+        .map(|zone| {
+            let before = zone.tail || pos.x < zone.rect.center().x;
+            TabDropTarget {
+                pane: zone.pane,
+                insert: if before { zone.insert } else { zone.insert + 1 },
+                line_x: if before {
+                    zone.rect.left()
+                } else {
+                    zone.rect.right()
+                },
+                y_range: zone.rect.y_range(),
+            }
+        })
+}
+
 /// Level list popped up after clicking the breadcrumb "...".
 pub(crate) struct CrumbMenu {
     pub(crate) pane: usize,

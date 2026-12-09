@@ -92,7 +92,7 @@ impl FileExplorerApp {
         let favorite_paths: Vec<PathBuf> =
             self.favorites.iter().map(|(_, path)| path.clone()).collect();
         ui.vertical(|ui| {
-            self.draw_tab_strip(pane_index, ui, faded_tab_colors, &favorite_paths);
+            self.draw_tab_strip(pane_index, ui, pane_rect, faded_tab_colors, &favorite_paths);
             let address = self.draw_address_bar(pane_index, ui);
             // The sort header is now drawn inside draw_file_rows' horizontal scroll area, so its
             // columns stay aligned with the rows when long names force horizontal scrolling.

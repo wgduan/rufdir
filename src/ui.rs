@@ -106,7 +106,8 @@ pub(crate) fn tab_label(
     };
     let width = (galley.size().x + total_extra.x).clamp(TAB_MIN_WIDTH, max_width);
     let height = (galley.size().y + total_extra.y).max(ui.spacing().interact_size.y);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), egui::Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(width, height), egui::Sense::click_and_drag());
     if ui.is_rect_visible(rect) {
         let visuals = ui.style().interact_selectable(&response, selected);
         if !selected {

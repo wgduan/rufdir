@@ -17,6 +17,7 @@ mod settings;
 mod shortcuts;
 mod sidebar;
 mod state;
+mod tab_drag;
 mod video;
 
 #[cfg(test)]
@@ -29,6 +30,8 @@ pub(crate) use preview::preview_visible;
 #[cfg(test)]
 pub(crate) use quick_filter::filter_dir_changed;
 pub(crate) use sidebar::{clamp_sidebar_width, SIDEBAR_DEFAULT_WIDTH};
+#[cfg(test)]
+pub(crate) use tab_drag::move_tab_in_panes;
 
 use crate::prelude::*;
 use crate::*;
@@ -88,6 +91,10 @@ pub(crate) struct FileExplorerApp {
     pub(crate) native_drop_on_self: Option<(Vec<PathBuf>, egui::Pos2)>,
     /// Index of the favorite item being dragged for reordering; valid only while the pointer is down.
     pub(crate) favorite_drag_from: Option<usize>,
+    /// Tab being dragged between (or within) panes.
+    pub(crate) tab_drag: Option<TabDrag>,
+    /// Tab drop zones collected from every pane, refreshed while panes are drawn.
+    pub(crate) tab_drop_zones: Vec<TabDropZone>,
     /// Drop targets for each pane (whole-pane area + precise folder-row/breadcrumb targets),
     /// refreshed each frame in `draw_pane`; the value read may be from the previous frame, which is fine because pane layout is stable.
     pub(crate) pane_drop_zones: Vec<PaneDropZones>,

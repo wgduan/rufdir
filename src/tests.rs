@@ -484,4 +484,5 @@ mod filter;
 mod history;
 mod legacy;
 mod preview;
+mod tab_drag;
 mod unc;

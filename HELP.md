@@ -66,7 +66,7 @@ File shortcuts always apply to the active pane.
 
 ### 4.3 Tabs and Panes
 
-- Double-click the empty tab-bar area to open a new tab; middle-click a tab to close it; right-click a tab to add its folder to favorites.
+- Double-click the empty tab-bar area to open a new tab; middle-click a tab to close it; right-click a tab to add its folder to favorites. Drag a tab left/right to reorder it; an insertion line previews the drop slot. Dropping a tab on another pane's tab bar (or anywhere in that pane) moves it across panes and makes it active there. Preview tabs are transient and cannot be dragged.
 - Use "Add pane" / "Remove current pane" and "Arrange side by side" / "Arrange top and bottom" on the toolbar. Each pane keeps its own tabs and paths.
 
 ### 4.4 Sorting
