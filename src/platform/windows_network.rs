@@ -52,7 +52,6 @@ mod imp {
     pub(crate) struct Share {
         pub(crate) name: String,
         pub(crate) path: PathBuf,
-        pub(crate) comment: String,
     }
 
     fn wide(text: &str) -> Vec<u16> {
@@ -135,7 +134,6 @@ mod imp {
                 shares.push(Share {
                     name: name.to_string(),
                     path: PathBuf::from(&full),
-                    comment: read_wide(item.comment),
                 });
             }
         }
@@ -152,7 +150,6 @@ mod stub {
     pub(crate) struct Share {
         pub(crate) name: String,
         pub(crate) path: PathBuf,
-        pub(crate) comment: String,
     }
 
     pub(crate) fn list_shares(_host: &str) -> io::Result<Vec<Share>> {
