@@ -26,6 +26,8 @@ pub(crate) use delete_selection::{delete_target_path, reselect_after_reload};
 pub(crate) use navigation::is_filter_navigation_key;
 #[cfg(test)]
 pub(crate) use preview::active_preview_tab;
+#[cfg(test)]
+pub(crate) use state::favorite_entry_for;
 pub(crate) use preview::preview_visible;
 #[cfg(test)]
 pub(crate) use quick_filter::filter_dir_changed;

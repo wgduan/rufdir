@@ -79,17 +79,22 @@ impl FileExplorerApp {
     }
 
     /// Add a directory to favorites (used by the tab context menu "Add to favorites").
+    /// Root directories have no parent but are valid favorites; `title_of` falls back to the
+    /// full path for them, so only an empty label needs to be rejected.
     pub(crate) fn add_favorite_path(&mut self, path: PathBuf) {
-        let name = title_of(&path);
-        if name.is_empty() || path.parent().is_none() {
-            self.set_alert(crate::tr("The root directory cannot be added to favorites").to_string());
+        let Some(entry) = favorite_entry_for(path) else {
+            self.set_alert(crate::tr("The directory has no name").to_string());
             return;
-        }
-        if self.favorites.iter().any(|(_, favorite)| *favorite == path) {
+        };
+        if self
+            .favorites
+            .iter()
+            .any(|(_, favorite)| *favorite == entry.1)
+        {
             self.set_alert(crate::tr("This folder is already in favorites").to_string());
             return;
         }
-        self.favorites.push((name, path));
+        self.favorites.push(entry);
         self.set_info(crate::tr("Added to favorites").to_string());
         self.persist_config();
     }
@@ -248,4 +253,14 @@ mod tests {
         });
         assert!(key_pressed(&input));
     }
+}
+
+/// Build the `(label, path)` stored for a favorite. Root directories have no parent, which is
+/// valid, but an entirely empty path has no usable label.
+pub(crate) fn favorite_entry_for(path: PathBuf) -> Option<(String, PathBuf)> {
+    let name = title_of(&path);
+    if name.is_empty() {
+        return None;
+    }
+    Some((name, path))
 }

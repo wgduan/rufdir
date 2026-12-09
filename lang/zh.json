@@ -154,7 +154,7 @@
   "Text preview": "文本预览",
   "The drive list cannot be added to favorites": "驱动器列表不能加入收藏",
   "The operation was canceled": "操作已被取消",
-  "The root directory cannot be added to favorites": "根目录无法加入收藏",
+  "The directory has no name": "目录没有名称",
   "Theme (current: {})": "界面配色（当前：{}）",
   "This folder is already in favorites": "该文件夹已在收藏栏中",
   "This will not move the item to the Recycle Bin and cannot be undone.": "此操作不会移入回收站，且无法撤销。",

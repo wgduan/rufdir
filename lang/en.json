@@ -154,7 +154,7 @@
   "Text preview": "Text preview",
   "The drive list cannot be added to favorites": "The drive list cannot be added to favorites",
   "The operation was canceled": "The operation was canceled",
-  "The root directory cannot be added to favorites": "The root directory cannot be added to favorites",
+  "The directory has no name": "The directory has no name",
   "Theme (current: {})": "Theme (current: {})",
   "This folder is already in favorites": "This folder is already in favorites",
   "This will not move the item to the Recycle Bin and cannot be undone.": "This will not move the item to the Recycle Bin and cannot be undone.",
