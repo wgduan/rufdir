@@ -22,6 +22,7 @@ mod theme;
 mod model;
 mod tab;
 mod tab_history;
+mod tab_row_cache;
 mod pane;
 mod config;
 mod fileops;

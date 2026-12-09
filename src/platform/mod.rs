@@ -3,6 +3,7 @@
 //! Each submodule uses `mod imp` internally to separate the Windows implementation from stubs for other platforms.
 
 pub(crate) mod windows_api;
+pub(crate) mod windows_network;
 pub(crate) mod windows_shell;
 pub(crate) mod windows_fileops;
 pub(crate) mod windows_menu;

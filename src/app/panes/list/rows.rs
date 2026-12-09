@@ -136,8 +136,11 @@ impl FileExplorerApp {
                     }
                     if background.secondary_clicked() {
                         clear_selection = true;
-                        if let Some(pos) = background.interact_pointer_pos() {
-                            context_target = Some((tab.path.clone(), pos, false));
+                        // A UNC server root has no Shell folder object for a background menu.
+                        if tab.source == TabSource::Directory {
+                            if let Some(pos) = background.interact_pointer_pos() {
+                                context_target = Some((tab.path.clone(), pos, false));
+                            }
                         }
                     }
                     // Rows are limited to the three data columns so selection/hover never paints the

@@ -38,8 +38,58 @@ pub(crate) fn refresh_drives() -> Vec<DriveInfo> {
     }
 }
 
+/// Normalize a UNC address typed by the user. Both `\\host\share` and `//host/share`
+/// are accepted; the returned path always uses backslashes and exactly two leading ones.
+pub(crate) fn normalize_unc_input(input: &str) -> Option<String> {
+    let text = input.trim();
+    if !text.starts_with("\\\\") && !text.starts_with("//") {
+        return None;
+    }
+    let converted: String = text
+        .chars()
+        .map(|character| if character == '/' { '\\' } else { character })
+        .collect();
+    let body = converted.trim_start_matches('\\');
+    if body.is_empty() {
+        return None;
+    }
+    Some(format!(r"\\{}", body))
+}
+
+/// A UNC server root (`\\host`) is a virtual directory, not a filesystem path.
+pub(crate) fn is_network_server_path(path: &Path) -> bool {
+    let text = path.to_string_lossy();
+    if !text.starts_with("\\\\") || text.starts_with(r"\\?\") {
+        return false;
+    }
+    let body = text
+        .trim_start_matches('\\')
+        .trim_end_matches(&['\\', '/'][..]);
+    !body.is_empty() && !body.contains('\\') && !body.contains('/')
+}
+
+/// Return `\\host` when `path` is the root of a UNC share, with or without a trailing separator.
+pub(crate) fn unc_share_parent(path: &Path) -> Option<PathBuf> {
+    let text = path.to_string_lossy();
+    if !text.starts_with("\\\\") || text.starts_with(r"\\?\") {
+        return None;
+    }
+    let trimmed = text.trim_end_matches(&['\\', '/'][..]);
+    let body = trimmed.trim_start_matches('\\');
+    let mut parts = body.split('\\');
+    let host = parts.next()?;
+    let share = parts.next()?;
+    if host.is_empty() || share.is_empty() || parts.next().is_some() {
+        return None;
+    }
+    Some(PathBuf::from(format!(r"\\{}", host)))
+}
+
 pub(crate) fn resolve_path(input: &str, base: &Path) -> PathBuf {
     let text = input.trim();
+    if let Some(unc) = normalize_unc_input(text) {
+        return PathBuf::from(unc);
+    }
     let mut path = PathBuf::from(text);
     if !path.is_absolute() {
         if let Some(rest) = text.strip_prefix('~') {

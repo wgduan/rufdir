@@ -192,6 +192,9 @@ impl FileExplorerApp {
                     let segments = if tab.source == TabSource::Drives {
                         // The drives list has no levels, so the address bar shows a single non-navigable title.
                         vec![(crate::tr("Drives").to_string(), PathBuf::new())]
+                    } else if tab.source == TabSource::Network {
+                        // A UNC server root is a virtual folder with one address bar level.
+                        vec![(tab.path.to_string_lossy().into_owned(), PathBuf::new())]
                     } else if tab.source == TabSource::Preview {
                         // A preview tab points at a file, not a folder: show the full path as one read-only crumb.
                         vec![(tab.path.to_string_lossy().into_owned(), PathBuf::new())]

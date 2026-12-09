@@ -21,8 +21,18 @@ pub(crate) struct RowCache {
 pub(crate) enum TabSource {
     Directory,
     Drives,
+    /// Virtual directory of shares published by a UNC host (`path` is `\\host`).
+    Network,
     /// QuickLook-style preview of a single file (`path` is that file, not a directory).
     Preview,
+}
+
+fn source_for(path: &Path) -> TabSource {
+    if is_network_server_path(path) {
+        TabSource::Network
+    } else {
+        TabSource::Directory
+    }
 }
 
 pub(crate) struct Tab {
@@ -53,9 +63,15 @@ pub(crate) struct Tab {
 
 impl Tab {
     pub(crate) fn new(path: PathBuf) -> Self {
+        let source = source_for(&path);
+        let title = if source == TabSource::Network {
+            path.to_string_lossy().into_owned()
+        } else {
+            title_of(&path)
+        };
         let mut tab = Self {
-            title: title_of(&path),
-            source: TabSource::Directory,
+            title,
+            source,
             path: path.clone(),
             path_input: path.to_string_lossy().into_owned(),
             path_editing: false,
@@ -119,13 +135,17 @@ impl Tab {
     }
 
     pub(crate) fn apply_path(&mut self, path: PathBuf) -> io::Result<()> {
-        self.source = TabSource::Directory;
+        self.source = source_for(&path);
         self.path = path.clone();
         self.path_input = path.to_string_lossy().into_owned();
         // Return to breadcrumb display after navigating.
         self.path_editing = false;
         self.path_edit_focus = false;
-        self.title = title_of(&path);
+        self.title = if self.source == TabSource::Network {
+            path.to_string_lossy().into_owned()
+        } else {
+            title_of(&path)
+        };
         self.selected.clear();
         self.selection_anchor = None;
         self.reload()
@@ -175,6 +195,27 @@ impl Tab {
             self.sort_entries();
             return Ok(());
         }
+        // Network server view: a UNC host is not a directory, so enumerate its shares.
+        if self.source == TabSource::Network {
+            let host = self
+                .path
+                .to_string_lossy()
+                .trim_start_matches('\\')
+                .trim_end_matches(&['\\', '/'][..])
+                .to_string();
+            self.entries = windows_network::list_shares(&host)?
+                .into_iter()
+                .map(|share| FileEntry {
+                    name: share.name,
+                    path: share.path,
+                    is_dir: true,
+                    size: 0,
+                    modified: 0,
+                })
+                .collect();
+            self.sort_entries();
+            return Ok(());
+        }
         let mut entries = Vec::new();
         for item in fs::read_dir(&self.path)? {
             let item = match item {
@@ -205,7 +246,8 @@ impl Tab {
     }
 
     pub(crate) fn navigate(&mut self, path: PathBuf) -> io::Result<Option<usize>> {
-        if !path.is_dir() {
+        // A UNC server root is a virtual folder populated from the network provider.
+        if !is_network_server_path(&path) && !path.is_dir() {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
                 crate::tf!("Not a valid folder: {}", path.display()),
@@ -283,9 +325,16 @@ impl Tab {
     }
 
     pub(crate) fn go_up(&mut self) -> io::Result<Option<usize>> {
-        // Drives and preview tabs have no parent level.
+        // Drives, preview and UNC server views have no parent level.
         if self.source != TabSource::Directory {
             return Ok(None);
+        }
+        // Rust treats a UNC share root as a path prefix with no parent; go up to the server view.
+        if let Some(host) = unc_share_parent(&self.path) {
+            if self.history_index > 0 && self.history[self.history_index - 1].path == host {
+                return self.back();
+            }
+            return self.navigate(host);
         }
         let Some(parent) = self.path.parent().map(Path::to_path_buf) else {
             return Ok(None);
@@ -363,113 +412,5 @@ impl Tab {
             .and_then(|path| self.entries.iter().position(|entry| &entry.path == path))
             .filter(|index| self.selected.contains(index))
             .or_else(|| self.selected.iter().next().copied());
-    }
-
-    /// Layout cache: reuse the previous frame's Galleys when directory content and scale are unchanged.
-    pub(crate) fn ensure_row_cache(&mut self, ui: &egui::Ui) {
-        let pixels_per_point = ui.ctx().pixels_per_point();
-        let font_size = egui::TextStyle::Button.resolve(ui.style()).size;
-        if let Some(cache) = &self.row_cache {
-            if cache.revision == self.revision
-                && (cache.pixels_per_point - pixels_per_point).abs() < f32::EPSILON
-                && (cache.font_size - font_size).abs() < f32::EPSILON
-            {
-                return;
-            }
-        }
-        // Prepare the text first to avoid the ui.fonts closure conflicting with &mut self.
-        let labels: Vec<(String, String, String)> = self
-            .entries
-            .iter()
-            .map(|entry| {
-                let size_label = if entry.is_dir {
-                    crate::tr("Folder").to_string()
-                } else {
-                    format_bytes(entry.size)
-                };
-                (entry.name.clone(), size_label, format_time(entry.modified))
-            })
-            .collect();
-        let font_id = egui::TextStyle::Button.resolve(ui.style());
-        let (rows, header_widths) = ui.fonts(|fonts| {
-            let rows = labels
-                .iter()
-                .map(|(name, size, time)| RowView {
-                    search_key: crate::filter_search_key(name),
-                    name: fonts.layout_no_wrap(
-                        name.clone(),
-                        font_id.clone(),
-                        egui::Color32::WHITE,
-                    ),
-                    size: fonts.layout_no_wrap(
-                        size.clone(),
-                        font_id.clone(),
-                        egui::Color32::WHITE,
-                    ),
-                    time: fonts.layout_no_wrap(
-                        time.clone(),
-                        font_id.clone(),
-                        egui::Color32::WHITE,
-                    ),
-                })
-                .collect::<Vec<_>>();
-            // Header labels share the data rows' column offsets, so reserve enough width for them too.
-            // Measure with the widest sort-arrow suffix; the row cache is rebuilt on language/font changes.
-            let header_widths = [
-                crate::tr("Name"),
-                crate::tr("Size"),
-                crate::tr("Modified"),
-            ]
-            .map(|label| {
-                fonts
-                    .layout_no_wrap(
-                        format!("{} ↓", label),
-                        font_id.clone(),
-                        egui::Color32::WHITE,
-                    )
-                    .rect
-                    .width()
-            });
-            (rows, header_widths)
-        });
-        let name_width = (rows
-            .iter()
-            .map(|row| row.name.rect.width())
-            .fold(0.0, f32::max)
-            + 32.0)
-            // Name text starts 24 px into the column (4 px inset + 20 px icon slot).
-            .max(header_widths[0] + 24.0 + 8.0);
-        let size_width = (rows
-            .iter()
-            .map(|row| row.size.rect.width())
-            .fold(0.0, f32::max)
-            + 16.0)
-            .max(header_widths[1] + 16.0);
-        let time_width = (rows
-            .iter()
-            .map(|row| row.time.rect.width())
-            .fold(0.0, f32::max)
-            + 16.0)
-            .max(header_widths[2] + 16.0);
-        self.row_cache = Some(RowCache {
-            revision: self.revision,
-            pixels_per_point,
-            font_size,
-            rows,
-            name_width,
-            size_width,
-            time_width,
-        });
-    }
-
-    pub(crate) fn sort_label(&self, column: SortColumn, label: &str) -> String {
-        if self.sort != column {
-            return label.to_string();
-        }
-        if self.ascending {
-            format!("{} ↑", label)
-        } else {
-            format!("{} ↓", label)
-        }
     }
 }

@@ -52,7 +52,7 @@ impl FilePane {
                 .filter(|path| path.is_dir())
                 .map(|path| Tab::new(path.to_path_buf()))
                 .unwrap_or_else(Tab::drives),
-            TabSource::Directory => Tab::new(tab.path.clone()),
+            TabSource::Directory | TabSource::Network => Tab::new(tab.path.clone()),
         };
         self.tabs.push(next);
         self.active = self.tabs.len() - 1;
