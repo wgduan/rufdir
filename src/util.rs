@@ -163,9 +163,9 @@ pub(crate) fn set_show_hidden_system(value: bool) {
     SHOW_HIDDEN_SYSTEM.store(value, Ordering::Relaxed);
 }
 
-/// Whether this directory should be hidden from the file list.
+/// Whether this entry (file or directory) should be hidden from the file list.
 #[cfg(windows)]
-pub(crate) fn should_hide_directory(metadata: &fs::Metadata) -> bool {
+pub(crate) fn should_hide_entry(metadata: &fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_HIDDEN: u32 = 0x02;
     const FILE_ATTRIBUTE_SYSTEM: u32 = 0x04;
@@ -174,7 +174,7 @@ pub(crate) fn should_hide_directory(metadata: &fs::Metadata) -> bool {
 }
 
 #[cfg(not(windows))]
-pub(crate) fn should_hide_directory(metadata: &fs::Metadata) -> bool {
+pub(crate) fn should_hide_entry(metadata: &fs::Metadata) -> bool {
     // On non-Windows platforms there is no hidden/system attribute, so no extra filtering is done.
     let _ = metadata;
     false

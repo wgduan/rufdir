@@ -227,9 +227,9 @@ impl Tab {
                 Err(_) => continue,
             };
             let is_dir = metadata.is_dir();
-            // Whether hidden / system entries are shown is decided by [System] config (hidden by default);
-            // ordinary files are unaffected.
-            if is_dir && !show_hidden_system() && should_hide_directory(&metadata) {
+            // Hide entries with Hidden or System attributes (files and directories alike) unless
+            // [System] ShowHiddenSystem is enabled.
+            if !show_hidden_system() && should_hide_entry(&metadata) {
                 continue;
             }
             entries.push(FileEntry {

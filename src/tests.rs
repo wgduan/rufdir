@@ -481,6 +481,7 @@ mod address;
 mod config;
 mod delete;
 mod filter;
+mod hidden;
 mod history;
 mod legacy;
 mod preview;

@@ -145,7 +145,7 @@ Gear → System Settings → the **Appearance** section:
 
 ### 5.4 Hidden / System Files
 
-Tick "Show hidden / system files" in the File list section at the bottom of the same dialog to show hidden and system directories; it is off by default. The three buttons work as they do for the language setting.
+Tick "Show hidden / system files" in the File list section at the bottom of the same dialog to show hidden and system files and directories (for example `desktop.ini`); it is off by default. The three buttons work as they do for the language setting.
 
 ## 6. Keyboard Shortcuts
 
