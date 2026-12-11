@@ -152,6 +152,23 @@ fn transfer_messages_cover_progress_and_result() {
 }
 
 #[test]
+fn directory_watch_only_tracks_real_directories() {
+    assert!(watchable(TabSource::Directory));
+    assert!(!watchable(TabSource::Drives));
+    assert!(!watchable(TabSource::Network));
+    assert!(!watchable(TabSource::Preview));
+}
+
+#[test]
+fn directory_change_matches_only_the_reported_directory() {
+    let mut changed = HashSet::new();
+    changed.insert(PathBuf::from(r"C:\\Photos"));
+    assert!(path_matches(Path::new(r"C:\\Photos"), &changed));
+    assert!(!path_matches(Path::new(r"C:\\Photos\\2026"), &changed));
+    assert!(!path_matches(Path::new(r"C:\\Music"), &changed));
+}
+
+#[test]
 fn default_font_size_is_twelve() {
     assert_eq!(FONT_SIZE_DEFAULT, 12);
     assert_eq!(normalize_font_size(12.4), 12);

@@ -79,6 +79,8 @@ impl eframe::App for FileExplorerApp {
         self.poll_icons(ctx);
         self.poll_previews(ctx);
         self.poll_drive_refresh();
+        self.sync_directory_watches(ctx);
+        self.poll_directory_changes(ctx);
         self.poll_transfers(ctx);
         self.handle_external_drops(ctx);
         self.poll_native_drag(ctx);

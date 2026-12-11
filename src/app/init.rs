@@ -35,6 +35,7 @@ impl FileExplorerApp {
         // which can block for seconds on a slow or disconnected drive. Run it off the UI thread.
         let (drive_req_tx, drive_req_rx) = mpsc::channel::<()>();
         let (drive_result_tx, drive_result_rx) = mpsc::channel::<Vec<DriveInfo>>();
+        let (dir_change_tx, dir_change_rx) = mpsc::channel::<PathBuf>();
         std::thread::spawn(move || {
             for () in drive_req_rx {
                 let _ = drive_result_tx.send(refresh_drives());
@@ -117,6 +118,10 @@ impl FileExplorerApp {
             status: String::new(),
             status_alert: false,
             last_drive_refresh: Instant::now(),
+            dir_change_tx,
+            dir_change_rx,
+            directory_watches: HashMap::new(),
+            pending_dir_changes: HashSet::new(),
             icons: HashMap::new(),
             icon_request_tx,
             icon_result_rx,

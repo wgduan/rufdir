@@ -2,6 +2,7 @@
 
 mod delete_selection;
 mod dialogs;
+mod dir_watch;
 mod dragdrop;
 mod edge_nav;
 mod favorite_rename;
@@ -23,6 +24,8 @@ mod video;
 
 #[cfg(test)]
 pub(crate) use delete_selection::{delete_target_path, reselect_after_reload};
+#[cfg(test)]
+pub(crate) use dir_watch::{path_matches, watchable};
 #[cfg(test)]
 pub(crate) use navigation::is_filter_navigation_key;
 #[cfg(test)]
@@ -69,6 +72,13 @@ pub(crate) struct FileExplorerApp {
     /// Whether `status` is a warning / error; when false, the bottom status bar content is not drawn.
     pub(crate) status_alert: bool,
     pub(crate) last_drive_refresh: Instant,
+    /// Background watchers for the active directory in each pane, and the paths they report.
+    /// Notifications are coalesced and applied on the UI thread, so Explorer's changes refresh
+    /// the list without a manual F5.
+    pub(crate) dir_change_tx: Sender<PathBuf>,
+    pub(crate) dir_change_rx: Receiver<PathBuf>,
+    pub(crate) directory_watches: HashMap<PathBuf, windows_watch::DirectoryWatch>,
+    pub(crate) pending_dir_changes: HashSet<PathBuf>,
     pub(crate) icons: HashMap<String, egui::TextureHandle>,
     pub(crate) icon_request_tx: Sender<(String, PathBuf, bool)>,
     pub(crate) icon_result_rx: Receiver<IconResult>,

@@ -52,6 +52,7 @@ Highlights:
 - **Back / Forward / Up** (`←` / `→` / `↑` in the address bar, or `Backspace` for Up) restore the selection that was active in that folder before you left it. Items that were renamed or deleted are skipped.
 - Click a drive or favorite in the sidebar to jump there; when collapsed, pick one from the rail's popup menu.
 - Use the sidebar's refresh button to re-enumerate drives.
+- Visible folders are watched in the background: files added, removed or renamed by Explorer or another program appear automatically, along with size / timestamp changes. The selection stays on the same item when it still exists; refreshes are deferred while an inline rename or address-bar edit is active.
 
 ### 4.2 Selecting Files
 
