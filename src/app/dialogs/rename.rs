@@ -15,7 +15,13 @@ impl FileExplorerApp {
                 input.key_pressed(egui::Key::Escape),
             )
         });
-        if escape || pending.cancel_requested {
+        // Clicking another file (or any widget outside the editor) must cancel the rename.
+        // The id matches the inline field drawn in `draw_file_rows`.
+        let field_id = egui::Id::new("rename_field");
+        let focus_lost = ctx
+            .memory(|memory| memory.had_focus_last_frame(field_id) && !memory.has_focus(field_id));
+        if escape || pending.cancel_requested || crate::app::cancel_on_focus_loss(focus_lost, enter)
+        {
             self.pending_rename = None;
             return;
         }
@@ -134,5 +140,20 @@ impl FileExplorerApp {
         }
         tab.capture_selection();
         self.persist_config();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn focus_loss_cancels_rename() {
+        assert!(crate::app::cancel_on_focus_loss(true, false));
+    }
+
+    #[test]
+    fn enter_is_not_treated_as_focus_loss() {
+        // A single-line TextEdit surrenders focus on Enter while committing the name.
+        assert!(!crate::app::cancel_on_focus_loss(true, true));
+        assert!(!crate::app::cancel_on_focus_loss(false, false));
     }
 }

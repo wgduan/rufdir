@@ -41,7 +41,13 @@ impl FileExplorerApp {
                 input.key_pressed(egui::Key::Escape),
             )
         });
-        if escape || rename.cancel_requested {
+        // The editor id must match the one used in `draw_sidebar`, so clicking another
+        // favorite (or any widget outside the editor) cancels the in-place rename.
+        let field_id = egui::Id::new(("favorite_rename", &rename.path));
+        let focus_lost = ctx
+            .memory(|memory| memory.had_focus_last_frame(field_id) && !memory.has_focus(field_id));
+        if escape || rename.cancel_requested || crate::app::cancel_on_focus_loss(focus_lost, enter)
+        {
             self.favorite_rename = None;
             crate::debug_log!("favorite rename canceled: {}", rename.path.display());
             return;

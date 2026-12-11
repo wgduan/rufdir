@@ -44,6 +44,12 @@ use std::sync::atomic::AtomicU64;
 /// while nobody is interacting, without causing page-fault stutter during active use.
 pub(crate) static LAST_INPUT_MS: AtomicU64 = AtomicU64::new(0);
 
+/// A rename editor is canceled when its text field loses focus (e.g. the user clicks another
+/// item), except on Enter: `TextEdit` surrenders focus itself as part of committing the name.
+pub(crate) fn cancel_on_focus_loss(focus_lost: bool, enter_pressed: bool) -> bool {
+    focus_lost && !enter_pressed
+}
+
 pub(crate) struct FileExplorerApp {
     pub(crate) panes: Vec<FilePane>,
     pub(crate) layout: PaneLayout,
