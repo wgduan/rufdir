@@ -350,12 +350,17 @@ impl Tab {
         self.navigate(parent)
     }
 
+    /// Name starts A→Z; Size and Modified are most useful largest / newest first.
+    pub(crate) fn initial_sort_ascending(column: SortColumn) -> bool {
+        !matches!(column, SortColumn::Size | SortColumn::Modified)
+    }
+
     pub(crate) fn toggle_sort(&mut self, column: SortColumn) {
         if self.sort == column {
             self.ascending = !self.ascending;
         } else {
             self.sort = column;
-            self.ascending = true;
+            self.ascending = Self::initial_sort_ascending(column);
         }
         self.sort_entries();
     }

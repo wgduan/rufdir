@@ -105,6 +105,22 @@ fn name_sort_uses_chinese_pinyin_order() {
 }
 
 #[test]
+fn size_and_modified_sort_start_descending() {
+    let mut tab = Tab::new(std::env::temp_dir());
+    tab.toggle_sort(SortColumn::Size);
+    assert!(tab.sort == SortColumn::Size);
+    assert!(!tab.ascending);
+    tab.toggle_sort(SortColumn::Size);
+    assert!(tab.ascending);
+    tab.toggle_sort(SortColumn::Modified);
+    assert!(tab.sort == SortColumn::Modified);
+    assert!(!tab.ascending);
+    tab.toggle_sort(SortColumn::Name);
+    assert!(tab.sort == SortColumn::Name);
+    assert!(tab.ascending);
+}
+
+#[test]
 fn default_font_size_is_twelve() {
     assert_eq!(FONT_SIZE_DEFAULT, 12);
     assert_eq!(normalize_font_size(12.4), 12);
