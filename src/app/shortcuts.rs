@@ -426,42 +426,28 @@ impl FileExplorerApp {
                     // Keep the cut mark and clipboard until a choice is made, so Cancel is harmless.
                     return;
                 }
-                let (done, failures) = transfer_paths(&files, &dest_dir, is_move, false);
-                let verb = if is_move {
-                    crate::tr("Move")
+                let describe = if files.len() == 1 {
+                    crate::tf!("\"{}\"", path_display_name(&files[0]))
                 } else {
-                    crate::tr("Paste")
+                    crate::tf!("these {} items", files.len())
                 };
-                let mut message = crate::tf!("{} {} items", verb, done);
-                if !failures.is_empty() {
-                    message.push_str(&crate::tf!(", {} failed", failures.len()));
-                }
-                if is_move && failures.is_empty() {
-                    // Same as Windows: one cut can be pasted only once; the clipboard is cleared afterwards.
-                    windows_fileops::clear_clipboard();
-                }
-                if failures.is_empty() {
-                    self.set_info(message);
-                } else {
-                    self.set_alert(message);
-                }
+                // The cut mark is consumed now, just as in the synchronous path; the system
+                // clipboard is released later only if the background move succeeds.
                 self.cut_paths.clear();
-                // Refresh panes whose content changed: always the target directory, and the source too when cutting.
-                let mut affected: Vec<PathBuf> = if is_move {
-                    files
-                        .iter()
-                        .filter_map(|path| path.parent().map(Path::to_path_buf))
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                affected.push(dest_dir);
-                for pane in &mut self.panes {
-                    let path = pane.active_tab().path.clone();
-                    if affected.contains(&path) {
-                        let _ = pane.active_mut().reload();
-                    }
-                }
+                // Copy / move runs on the background worker; the completion message,
+                // clipboard cleanup and pane refresh happen in `poll_transfers`.
+                self.submit_transfer(
+                    ctx,
+                    TransferJob {
+                        id: 0,
+                        sources: files,
+                        dest_dir,
+                        is_move,
+                        overwrite: false,
+                        is_paste: true,
+                        describe,
+                    },
+                );
             }
         }
         if delete_pressed {

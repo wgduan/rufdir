@@ -169,53 +169,23 @@ impl FileExplorerApp {
                 });
             });
         if let Some((is_move, overwrite)) = action {
-            let (done, failures) =
-                transfer_paths(&pending.sources, &pending.dest_dir, is_move, overwrite);
-            let verb = if is_move {
-                crate::tr("Move")
-            } else if is_paste {
-                crate::tr("Paste")
-            } else {
-                crate::tr("Copy")
-            };
-            let mut message = if is_paste {
-                crate::tf!("{} {} items", verb, done)
-            } else {
-                crate::tf!("{} {} items to {}", verb, done, pending.dest_dir.display())
-            };
-            if !failures.is_empty() {
-                message.push_str(&crate::tf!(", {} failed ({})", failures.len(),
-                    failures[0]));
-            }
-            if failures.is_empty() {
-                self.set_info(message);
-            } else {
-                self.set_alert(message);
-            }
             if is_paste {
-                // Same as the direct-paste path: drop the local cut mark, and release the
-                // system clipboard only after a move succeeded.
                 self.cut_paths.clear();
-                if is_move && failures.is_empty() {
-                    windows_fileops::clear_clipboard();
-                }
             }
-            // Always refresh the target directory; when moving, refresh the source directory too.
-            let mut affected: Vec<PathBuf> = vec![pending.dest_dir.clone()];
-            if is_move {
-                affected.extend(
-                    pending
-                        .sources
-                        .iter()
-                        .filter_map(|path| path.parent().map(Path::to_path_buf)),
-                );
-            }
-            for pane in &mut self.panes {
-                let path = pane.active_tab().path.clone();
-                if affected.contains(&path) {
-                    let _ = pane.active_mut().reload();
-                }
-            }
+            // Queue the batch instead of copying on the UI thread; the completion message,
+            // clipboard cleanup and pane refresh all happen in `poll_transfers`.
+            self.submit_transfer(
+                ctx,
+                TransferJob {
+                    id: 0,
+                    sources: pending.sources,
+                    dest_dir: pending.dest_dir,
+                    is_move,
+                    overwrite,
+                    is_paste,
+                    describe: pending.describe,
+                },
+            );
             self.pending_transfer = None;
         } else if cancelled {
             self.pending_transfer = None;

@@ -121,6 +121,37 @@ fn size_and_modified_sort_start_descending() {
 }
 
 #[test]
+fn transfer_messages_cover_progress_and_result() {
+    let job = TransferJob {
+        id: 0,
+        sources: vec![PathBuf::from("C:\\a.txt")],
+        dest_dir: PathBuf::from("D:\\out"),
+        is_move: false,
+        overwrite: false,
+        is_paste: false,
+        describe: "\"a.txt\"".to_string(),
+    };
+    let progress = transfer_progress(&job);
+    assert!(progress.contains("\"a.txt\""));
+    assert!(progress.contains(&job.dest_dir.display().to_string()));
+
+    let (done, alert) = transfer_result_message(&job, 1, &[]);
+    assert!(!alert);
+    assert!(done.contains("1 items"));
+    let (failed, alert) = transfer_result_message(&job, 0, &["access denied".to_string()]);
+    assert!(alert);
+    assert!(failed.contains("access denied"));
+
+    let mut paste = job.clone();
+    paste.is_paste = true;
+    assert_ne!(transfer_progress(&paste), progress);
+    assert_ne!(transfer_result_message(&paste, 1, &[]).0, done);
+    let mut move_job = job;
+    move_job.is_move = true;
+    assert_ne!(transfer_progress(&move_job), progress);
+}
+
+#[test]
 fn default_font_size_is_twelve() {
     assert_eq!(FONT_SIZE_DEFAULT, 12);
     assert_eq!(normalize_font_size(12.4), 12);

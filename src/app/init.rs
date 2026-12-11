@@ -50,6 +50,21 @@ impl FileExplorerApp {
                 let _ = preview_result_tx.send((path, data));
             }
         });
+        // Copy / move runs on a single background worker: large files must not freeze the UI.
+        // One worker also serializes batches so two drops cannot race into the same destination.
+        let (transfer_req_tx, transfer_req_rx) = mpsc::channel::<TransferJob>();
+        let (transfer_result_tx, transfer_result_rx) = mpsc::channel::<TransferOutcome>();
+        std::thread::spawn(move || {
+            for job in transfer_req_rx {
+                let (done, failures) =
+                    transfer_paths(&job.sources, &job.dest_dir, job.is_move, job.overwrite);
+                let _ = transfer_result_tx.send(TransferOutcome {
+                    job,
+                    done,
+                    failures,
+                });
+            }
+        });
         // Idle memory trim: egui/OpenGL keeps ~120 MB of mostly cold pages resident when the
         // window is untouched. EmptyWorkingSet releases them without affecting committed bytes;
         // only do it after a few seconds without input so active browsing never stutters.
@@ -149,6 +164,10 @@ impl FileExplorerApp {
             video_volume_before_mute: crate::platform::windows_video::system_volume(),
             pending_permanent_delete: None,
             pending_transfer: None,
+            transfer_req_tx,
+            transfer_result_rx,
+            active_transfers: Vec::new(),
+            transfer_status: None,
             pending_rename: None,
             favorite_rename: None,
             drag_payload: None,

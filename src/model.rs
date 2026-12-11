@@ -116,6 +116,35 @@ pub(crate) struct FavoriteRename {
     pub(crate) cancel_requested: bool,
 }
 
+/// A copy / move batch handed to the background worker. Everything the UI needs to finish the
+/// operation (clipboard cleanup, status text, pane refresh) travels with the result.
+#[derive(Clone)]
+pub(crate) struct TransferJob {
+    pub(crate) id: usize,
+    pub(crate) sources: Vec<PathBuf>,
+    pub(crate) dest_dir: PathBuf,
+    pub(crate) is_move: bool,
+    pub(crate) overwrite: bool,
+    /// Paste (including cut-paste) vs drag-and-drop: affects clipboard cleanup and wording.
+    pub(crate) is_paste: bool,
+    /// Short description of the selection, shown while the job runs.
+    pub(crate) describe: String,
+}
+
+/// Result sent back from the background worker when a job completes.
+pub(crate) struct TransferOutcome {
+    pub(crate) job: TransferJob,
+    pub(crate) done: usize,
+    pub(crate) failures: Vec<String>,
+}
+
+/// Bottom status-bar line while copying / just after finishing. A finished summary is kept
+/// visible for a few seconds, then the bar returns to its usual warnings-only behaviour.
+pub(crate) struct TransferStatus {
+    pub(crate) message: String,
+    pub(crate) visible_until: Option<Instant>,
+}
+
 /// Drag in progress: paths to move and the floating label text following the cursor.
 #[derive(Clone)]
 pub(crate) struct DragPayload {

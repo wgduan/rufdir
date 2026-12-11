@@ -18,6 +18,7 @@ mod shortcuts;
 mod sidebar;
 mod state;
 mod tab_drag;
+mod transfer;
 mod video;
 
 #[cfg(test)]
@@ -85,6 +86,13 @@ pub(crate) struct FileExplorerApp {
     pub(crate) pending_permanent_delete: Option<PendingDelete>,
     /// A batch of paths and the target directory awaiting the user's Copy / Move / Cancel choice after a drop.
     pub(crate) pending_transfer: Option<PendingTransfer>,
+    /// Background copy/move worker: jobs go in, outcomes come back without blocking the UI thread.
+    pub(crate) transfer_req_tx: Sender<TransferJob>,
+    pub(crate) transfer_result_rx: Receiver<TransferOutcome>,
+    /// Submitted jobs not yet reported; drives the "Copying…" status line.
+    pub(crate) active_transfers: Vec<TransferJob>,
+    /// Transient bottom-bar line for an in-flight or just-finished transfer.
+    pub(crate) transfer_status: Option<TransferStatus>,
     /// Rename dialog opened from the file/folder context menu (single item only).
     pub(crate) pending_rename: Option<PendingRename>,
     /// Inline rename of a favorite's display label in the sidebar.

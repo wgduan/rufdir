@@ -79,6 +79,7 @@ impl eframe::App for FileExplorerApp {
         self.poll_icons(ctx);
         self.poll_previews(ctx);
         self.poll_drive_refresh();
+        self.poll_transfers(ctx);
         self.handle_external_drops(ctx);
         self.poll_native_drag(ctx);
         self.handle_shortcuts(ctx);
@@ -212,12 +213,21 @@ impl eframe::App for FileExplorerApp {
             });
             ui.separator();
 
-            // The bottom status bar shows only warnings / errors (`status_alert`); ordinary results are not displayed.
+            // The bottom status bar normally shows only warnings / errors (`status_alert`);
+            // a background transfer temporarily takes it over for progress and its summary.
             // Still reserve the bottom space before drawing panes; otherwise panes fill "remaining height" and push the feedback out of view.
             egui::TopBottomPanel::bottom("status_bar")
                 .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(6.0, 3.0)))
                 .show_inside(ui, |ui| {
-                    if self.status_alert && !self.status.is_empty() {
+                    let transfer_line = self.transfer_status.as_ref().and_then(|status| {
+                        status
+                            .visible_until
+                            .map_or(true, |until| Instant::now() < until)
+                            .then(|| status.message.clone())
+                    });
+                    if let Some(message) = transfer_line {
+                        ui.label(message);
+                    } else if self.status_alert && !self.status.is_empty() {
                         ui.colored_label(egui::Color32::from_rgb(235, 145, 80), &self.status);
                     }
                 });

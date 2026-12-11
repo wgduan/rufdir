@@ -1,6 +1,43 @@
 //! File operations: copy / move / name collision avoidance and recursive copy.
 
 use crate::prelude::*;
+use crate::*;
+
+/// Text shown in the bottom status bar while a batch is being copied/moved.
+pub(crate) fn transfer_progress(job: &TransferJob) -> String {
+    if job.is_move {
+        crate::tf!("Moving {} to {}", job.describe, job.dest_dir.display())
+    } else if job.is_paste {
+        crate::tf!("Pasting {} to {}", job.describe, job.dest_dir.display())
+    } else {
+        crate::tf!("Copying {} to {}", job.describe, job.dest_dir.display())
+    }
+}
+
+/// Completion summary and whether it is a warning / error. Shared by direct paste, the
+/// confirmation dialog and the background worker's result handler so all three agree.
+pub(crate) fn transfer_result_message(
+    job: &TransferJob,
+    done: usize,
+    failures: &[String],
+) -> (String, bool) {
+    let verb = if job.is_move {
+        crate::tr("Move")
+    } else if job.is_paste {
+        crate::tr("Paste")
+    } else {
+        crate::tr("Copy")
+    };
+    let mut message = if job.is_paste {
+        crate::tf!("{} {} items", verb, done)
+    } else {
+        crate::tf!("{} {} items to {}", verb, done, job.dest_dir.display())
+    };
+    if let Some(first) = failures.first() {
+        message.push_str(&crate::tf!(", {} failed ({})", failures.len(), first));
+    }
+    (message, !failures.is_empty())
+}
 
 /// Short description of the selection: name for a single item, count for multiple items.
 pub(crate) fn selection_summary(selected: &[(PathBuf, String)]) -> String {
