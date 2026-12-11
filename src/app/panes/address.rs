@@ -19,6 +19,12 @@ fn path_select_all(char_count: usize) -> egui::text::CCursorRange {
     )
 }
 
+/// Whether a left click at `pointer` lands on empty address-bar space rather than on a breadcrumb
+/// segment (which navigates) or the ellipsis (which opens a menu).
+fn is_blank_click(pointer: Option<egui::Pos2>, occupied: &[egui::Rect]) -> bool {
+    pointer.map_or(false, |pos| !occupied.iter().any(|rect| rect.contains(pos)))
+}
+
 impl FileExplorerApp {
     /// Level dropdown for the breadcrumb "...": lists each collapsed path level; clicking jumps to it.
     pub(crate) fn draw_crumb_menu(&mut self, ctx: &egui::Context) {
@@ -240,6 +246,9 @@ impl FileExplorerApp {
                     }
                     let mut x = rect.left() + 6.0;
                     let mut nav_target: Option<PathBuf> = None;
+                    // Rectangles already claimed by a crumb or the ellipsis; a click on any of
+                    // these keeps its own action, while clicks on the rest of the bar edit the path.
+                    let mut occupied: Vec<egui::Rect> = Vec::with_capacity(segments.len() + 1);
                     if ellipsis {
                         let ellipsis_rect = egui::Rect::from_min_size(
                             egui::pos2(x, rect.top() + 1.0),
@@ -266,6 +275,7 @@ impl FileExplorerApp {
                             crumb_request = Some((ellipsis_rect, segments[..first].to_vec()));
                             activate = true;
                         }
+                        occupied.push(ellipsis_rect);
                         x += ellipsis_width;
                     }
                     for index in first..segments.len() {
@@ -286,6 +296,7 @@ impl FileExplorerApp {
                             egui::pos2(x, rect.top() + 1.0),
                             Vec2::new(segment_width, rect.height() - 2.0),
                         );
+                        occupied.push(segment_rect);
                         let response = ui.interact(
                             segment_rect,
                             egui::Id::new(("crumb", pane_index, index, target.clone())),
@@ -313,8 +324,11 @@ impl FileExplorerApp {
                         }
                         x += segment_width;
                     }
-                    // Right-clicking the empty part of the breadcrumb also switches to input mode.
-                    if bar_response.secondary_clicked() {
+                    // Right-clicking the empty bar switches to input mode; a left click on empty
+                    // space does the same. Clicks on a crumb or the ellipsis keep their own actions.
+                    let left_blank = bar_response.clicked()
+                        && is_blank_click(bar_response.interact_pointer_pos(), &occupied);
+                    if bar_response.secondary_clicked() || left_blank {
                         tab.path_editing = true;
                         tab.path_edit_focus = true;
                         tab.path_input = tab.path.to_string_lossy().into_owned();
@@ -351,5 +365,33 @@ impl FileExplorerApp {
         }
 
         AddressOutcome { crumb_drops }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_blank_click;
+
+    fn rect(x: f32, w: f32) -> egui::Rect {
+        egui::Rect::from_min_size(egui::pos2(x, 0.0), egui::vec2(w, 10.0))
+    }
+
+    #[test]
+    fn empty_bar_area_is_a_blank_click() {
+        let occupied = [rect(10.0, 30.0), rect(45.0, 30.0)];
+        assert!(is_blank_click(Some(egui::pos2(90.0, 5.0)), &occupied));
+        assert!(is_blank_click(Some(egui::pos2(5.0, 5.0)), &occupied));
+    }
+
+    #[test]
+    fn crumbs_and_ellipsis_are_not_blank_clicks() {
+        let occupied = [rect(10.0, 30.0), rect(45.0, 30.0)];
+        assert!(!is_blank_click(Some(egui::pos2(20.0, 5.0)), &occupied));
+        assert!(!is_blank_click(Some(egui::pos2(55.0, 5.0)), &occupied));
+    }
+
+    #[test]
+    fn missing_pointer_is_not_a_blank_click() {
+        assert!(!is_blank_click(None, &[]));
     }
 }

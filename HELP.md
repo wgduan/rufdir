@@ -48,7 +48,7 @@ Highlights:
 
 - **Double-click a folder** to enter it; **double-click a file** to open it with the default Windows application. Pressing `Enter` on the selected item does the same.
 - **Address bar / breadcrumbs**: click a segment to navigate. Long paths are collapsed; click `…` to expand the hidden levels.
-- **Right-click a breadcrumb** to switch to an editable path field: type a folder path and press `Enter` to navigate, or `Esc` to cancel. Typing a **file path** jumps to the file's parent folder and selects/scrolls to that file. A UNC address such as `\\localhost` or `//server/share` is accepted too: `\\server` lists that host's shared folders, and Up from a share returns to the server.
+- **Right-click a breadcrumb, or left-click the empty space of the address bar** to switch to an editable path field: type a folder path and press `Enter` to navigate, or `Esc` to cancel. Typing a **file path** jumps to the file's parent folder and selects/scrolls to that file. A UNC address such as `\\localhost` or `//server/share` is accepted too: `\\server` lists that host's shared folders, and Up from a share returns to the server.
 - **Back / Forward / Up** (`←` / `→` / `↑` in the address bar, or `Backspace` for Up) restore the selection that was active in that folder before you left it. Items that were renamed or deleted are skipped.
 - Click a drive or favorite in the sidebar to jump there; when collapsed, pick one from the rail's popup menu.
 - Use the sidebar's refresh button to re-enumerate drives.
@@ -94,7 +94,7 @@ Click the Name / Size / Modified header to sort by that column; click again to r
 - Right-click a file or folder for the native Windows Shell menu (it applies to the whole selection). Right-click blank space — the area below the rows or to the right of the three data columns — for the current folder's background menu (New / Paste / View / Sort by / Refresh / Properties). Its **New** submenu lists the system entries directly (Folder, Shortcut, and registered file templates); the folder item's own menu does not include **New**. Selection and hover fills cover only the Name / Size / Modified columns. With a single file or folder selected, use **Rename** at the bottom of the menu, or press `F2`, to edit the name in place on the selected item. Type the new name and press `Enter` to apply, or click **×** / press `Esc` to cancel. The name cannot be empty, cannot contain invalid Windows characters, and must not clash with an existing item in the same folder. Open tabs, favorites and the current view follow the new name automatically.
 - Right-click a tab to add the current folder to favorites.
 - Right-click a favorite to remove it.
-- Right-click a breadcrumb to switch to path editing.
+- Right-click a breadcrumb or left-click the address bar's empty space to switch to path editing.
 
 ### 4.8 Favorites
 
